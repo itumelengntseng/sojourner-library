@@ -207,3 +207,6 @@ ul.plain li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .bmmsg:empty{display:none}
 .quiet li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:4px 0}
 .quiet li .btn{margin-left:auto}
+/* CL40: back to the furthest page, under the chapter's time left */
+.tofar{margin:-14px 0 18px}
+.tofar .btn{color:inherit;border-color:currentColor;font-family:Literata,Georgia,serif;font-weight:400}

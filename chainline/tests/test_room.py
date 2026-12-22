@@ -277,6 +277,21 @@ def pages_check(base, slug, b_pages):
         check("a reader writes the bookmark note on the reading page; typing doesn't turn the page; unmarked pages show no note field",
               shown == "Come back to this line" and where1 == where0 and kept2 == "Changed on the page" and hid and not res_r and wide_r <= 0,
               f"{shown!r} {where0}->{where1} {kept2!r} hidden {hid} {res_r} {wide_r}")
+        # CL40: an earlier page offers one click back to the furthest page reached
+        pg.goto(base + f"/read?book={slug}&p={int(target) + 1}", wait_until="networkidle")
+        pg.wait_for_selector("#tofar:not([hidden]) button", timeout=10000)
+        far_txt = pg.inner_text("#tofar")
+        far_n = int(far_txt.rsplit("(", 1)[1].rstrip(")"))
+        pg.add_script_tag(content=axe)
+        res_f = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        pg.click("#tofar button")
+        pg.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {far_n} of')")
+        far_hidden = pg.evaluate("document.querySelector('#tofar').hidden")
+        check("an earlier page offers 'Back to your furthest page', which opens it; the offer goes once there",
+              far_txt.startswith("Back to your furthest page (") and far_n > int(target) + 1 and far_hidden and not res_f,
+              f"{far_txt!r} hidden after {far_hidden} {res_f}")
+        pg.goto(base + "/room", wait_until="networkidle")
+        pg.wait_for_selector("#marks a", timeout=10000)
         mk = pg.inner_text("#marks")
         jump = pg.get_attribute("#marks a", "href")
         before = pg.evaluate("document.querySelectorAll('#marks button[data-unmark]').length")

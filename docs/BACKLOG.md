@@ -91,7 +91,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 24 (22 Dec; each adds something a reader or Itu can use)
 - [x] CL39 (22 Dec) The desk sends a short note to one reader (from One reader, or "Gone quiet" on the Pulse): shown at the top of that reader's Your room until they next open a page; logged.
-- [ ] CL40 The reading page offers "Back to your furthest page (N)" when a reader opens an earlier page (from a bookmark or the contents), one click back.
+- [x] CL40 (22 Dec) The reading page offers "Back to your furthest page (N)" when a reader opens an earlier page (from a bookmark or the contents), one click back.
 - [ ] L11 The halls show a series' works together in their series order (`works.series_order`, already in 0001), with the series name as a shelf label.
 - [ ] QA90 QA pass across both houses after CL39, CL40 and L11.
 

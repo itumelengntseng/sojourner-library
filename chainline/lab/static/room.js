@@ -134,8 +134,17 @@ if (page === "reader") {
   const key = "pos:" + book;
   let n = parseInt(store(key) || "0", 10), total = 1;
   const asked = parseInt(new URLSearchParams(location.search).get("p") || "", 10);  // ?p=12 opens page 12
+  let furthest = -1;  // CL40: the furthest page a signed-in reader has reached in this book
+  const progress = api("/api/progress").then(({data}) => (data && data[book]) || null);
+  progress.then(p => { if (p) { furthest = Math.max(furthest, p.furthest); drawFar(); } });
   const place = Number.isFinite(asked) && asked > 0 ? Promise.resolve(n = asked - 1)
-    : api("/api/progress").then(({data}) => { if (data && data[book]) n = data[book].page; });
+    : progress.then(p => { if (p) n = p.page; });
+  function drawFar() {
+    const el = $("#tofar"); if (!el) return;
+    el.hidden = !(furthest > n);
+    if (furthest > n) el.innerHTML = `<button type="button" class="btn small" id="tofarb">Back to your furthest page (${esc(furthest + 1)})</button>`;
+    const b = $("#tofarb"); if (b) b.onclick = () => show(furthest);
+  }
   const face = new FontFace("RoomSession", `url(/font/s?${Date.now()})`);
   const ready = face.load().then(f => document.fonts.add(f)).catch(() => toast("The reading font didn't load."));
   // paper, day (white) and night
@@ -200,6 +209,8 @@ if (page === "reader") {
     }
     if (status !== 200) { toast(data.message || data.error || "That page didn't open."); return; }
     n = data.n; total = data.total; store(key, n);
+    if (furthest >= 0) furthest = Math.max(furthest, n);
+    drawFar();
     $("#chapter").textContent = data.chapter || "";
     $("#left").textContent = data.left_min ? `About ${data.left_min} min left in this chapter` : "";
     gloss = data.gloss || [];
