@@ -269,7 +269,19 @@ if (page === "room") {
       <p id="dmsg" aria-live="polite">${esc(note || "")}</p></section>
       <section class="desk-like"><h2>Reading with a screen reader</h2><p>${data.accessible
         ? "Accessible mode is on for you: pages come as real text, so your screen reader reads them aloud."
-        : "Pages are drawn in a protected font that screen readers can't read. If you use one, ask the author to switch on accessible mode for your account."}</p></section>`;
+        : "Pages are drawn in a protected font that screen readers can't read. If you use one, ask the author to switch on accessible mode for your account."}</p></section>
+      <section class="desk-like"><h2>Your password</h2><form id="pwf" class="card" style="max-width:420px">
+      <label for="pwc">Current password</label><input id="pwc" type="password" autocomplete="current-password" required>
+      <label for="pwn">New password</label><input id="pwn" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="pwr">New password again</label><input id="pwr" type="password" autocomplete="new-password" minlength="8" required>
+      <p id="pwmsg" aria-live="polite"></p><button class="btn go">Change password</button></form></section>`;
+    $("#pwf").onsubmit = async e => {
+      e.preventDefault();
+      if ($("#pwn").value !== $("#pwr").value) { $("#pwmsg").textContent = "The two new passwords don't match."; return; }
+      const r = await api("/api/room/password", {current: $("#pwc").value, new: $("#pwn").value});
+      $("#pwmsg").textContent = r.data.message || r.data.error || "That didn't work.";
+      if (r.status === 200) e.target.reset();
+    };
     document.querySelectorAll("button[data-h]").forEach(b => b.onclick = async () => {
       const r = await api("/api/room/remove-device", {handle: b.dataset.h});
       if (r.data.signed_out) { location.href = "/"; return; }

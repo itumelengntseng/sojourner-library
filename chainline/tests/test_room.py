@@ -473,6 +473,15 @@ def main():
         st_all, _ = st_page("placeholder-edition-two")
         check("clearing holdings opens every book again", st_all == 200)
 
+        # CL11: change your password
+        st_bad, _ = call(q, "/api/room/password", {"current": "wrong-one", "new": "newpass789"})
+        st_short, _ = call(q, "/api/room/password", {"current": "testpass123", "new": "short"})
+        st_ok, _ = call(q, "/api/room/password", {"current": "testpass123", "new": "newpass789"})
+        st_old, _ = call(client(), "/api/login", {"email": "test@example.com", "password": "testpass123", "device": "fourth"})
+        st_still, _ = call(q, "/api/room")
+        check("a reader changes their password; the old one stops working, this device stays in",
+              (st_bad, st_short, st_ok, st_old, st_still) == (403, 400, 200, 401, 200), f"{st_bad} {st_short} {st_ok} {st_old} {st_still}")
+
         # CL10: contents
         st, toc = call(anon, f"/api/contents?book={slug}")
         chs = toc.get("chapters", [])

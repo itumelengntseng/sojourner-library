@@ -354,6 +354,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True, "kept": "room"})
         if path == "/api/quote":
             return self.quote(b)
+        if path == "/api/room/password":
+            return self.change_password(b)
         if path == "/api/room/remove-device":
             return self.remove_device(b)
         if path == "/api/desk/login":
@@ -539,6 +541,31 @@ class Handler(BaseHTTPRequestHandler):
         wait = max(0, int(last + REMOVE_EVERY_DAYS * 86400 - time.time()))
         return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "devices": devices, "max": MAX_DEVICES,
                                "remove_wait_days": -(-wait // 86400)})
+
+    def change_password(self, b):
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin"})
+        new = str(b.get("new", ""))
+        if len(new) < 8:
+            return self.send(400, {"error": "Choose a new password of at least 8 characters."})
+        if len(new) > 200:
+            return self.send(400, {"error": "That password is too long."})
+        with LOCK:
+            rs = readers()
+            r = rs[s["reader"]]
+            if not check_pw(str(b.get("current", "")), r["pw"]):
+                ok = False
+            else:
+                ok = True
+                r["pw"] = hash_pw(new)
+                r["session"] = sid  # this device stays signed in; any other is signed out
+                save("readers.json", rs)
+        if not ok:
+            time.sleep(1)
+            return self.send(403, {"error": "Your current password isn't right."})
+        log("password_changed", reader=s["reader"])
+        return self.send(200, {"ok": True, "message": "Your password is changed."})
 
     def remove_device(self, b):
         sid, s = self.session()
