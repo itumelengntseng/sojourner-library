@@ -43,6 +43,7 @@ PACE_BURST = 6          # pages a reader can turn quickly
 PACE_SECONDS = 8        # then one page every 8 seconds
 HOURLY_LIMIT = 150      # more pages than this in an hour pauses the account
 PUBLIC_CODE = 0         # mark used for the free first pages
+UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
 
 LOCK = threading.Lock()
 
@@ -168,8 +169,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-                         "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'")
+                         "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                         "font-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -207,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         path = u.path
-        pages = {"/": "index.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
+        pages = {"/": "index.html", "/book": "book.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
         if path in pages:
             return self.static(pages[path], "text/html; charset=utf-8")
         if path in ("/room.css", "/room.js"):
@@ -221,6 +222,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"reader": None})
             r = readers()[s["reader"]]
             return self.send(200, {"reader": r["name"], "code": r["code"], "devices": len(r["devices"])})
+        if path.startswith("/fonts/"):
+            # the room's own label type (Archivo, OFL), so pages need no internet
+            name = path[len("/fonts/"):]
+            if name in UI_FONTS:
+                return self.send(200, (ROOT / "fonts" / name).read_bytes(), "font/woff2")
+            return self.send(404, {"error": "not found"})
+        if path == "/font/literata":
+            # plain Literata for headings and the reading page's furniture (never the book text)
+            return self.send(200, (DATA / "fonts" / "base.ttf").read_bytes(), "font/ttf")
         if path.startswith("/font/"):
             return self.font()
         if path == "/api/page":

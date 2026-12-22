@@ -10,27 +10,50 @@ const api = async (url, body) => {
 };
 const toast = msg => { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 3500); };
 
-// looks
-const look = store("look") || "plinth";
-document.documentElement.dataset.look = look;
-document.querySelectorAll(".looks button").forEach(b => {
-  b.setAttribute("aria-pressed", b.dataset.look === look);
-  b.onclick = () => { store("look", b.dataset.look); location.reload(); };
+// each book brings its own colour; its title is set in black or white, whichever reads better on it
+const lum = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return 0;
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const inkOn = hex => { const L = lum(hex); return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.0575) ? "#fff" : "#111"; };
+const colourOf = b => /^#[0-9a-f]{6}$/i.test(b.colour || "") ? b.colour : "#121212";
+const field = (b, tag = "div") => `<${tag} class="field" style="background:${colourOf(b)};color:${inkOn(colourOf(b))}">${esc(b.title)}${b.subtitle ? `<span>${esc(b.subtitle)}</span>` : ""}</${tag}>`;
+const facts = b => `${b.chapters.length} chapter${b.chapters.length === 1 ? "" : "s"} · chapter one free`;
+const savedPage = slug => parseInt(store("pos:" + slug) || "0", 10) || 0;
+const who = () => api("/api/me").then(({data}) => {
+  const w = $("#who"); if (!w) return data;
+  w.innerHTML = data.reader ? `Reading as ${esc(data.reader)} · <a href="#" id="out">Sign out</a>` : `<a href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Sign in</a>`;
+  const o = $("#out"); if (o) o.onclick = async e => { e.preventDefault(); await api("/api/logout", {}); location.reload(); };
+  return data;
 });
 
 const page = document.body.dataset.page;
 
-// ---------- front room ----------
+// ---------- front room: the shelf is the whole home page ----------
 if (page === "front") {
+  who();
   api("/api/shelf").then(({data}) => {
-    $("#shelf").innerHTML = data.map(b => `<a class="book" href="/read?book=${encodeURIComponent(b.slug)}">
-      <div class="cover" style="background-color:${esc(b.colour)}"><span>${esc(b.title)}</span><small>${esc(b.subtitle)}</small></div>
-      <div class="label"><b>${esc(b.author)}</b>${esc(b.pages)} pages · first ${esc(b.free_pages)} free</div></a>`).join("")
-      + `<div class="soon">The gallery wing and the screening room come in the next phase.</div>`;
+    $("#shelf").innerHTML = data.length ? data.map(b => `<li><a class="work" href="/book?b=${encodeURIComponent(b.slug)}">${field(b)}
+      <span class="plate"><b>${esc(b.title)}</b><span class="by">${esc(b.author)}</span><span class="facts">${esc(facts(b))}</span></span></a></li>`).join("")
+      : `<li>The shelf is empty. Import an edition, then run prepare.py.</li>`;
   });
-  api("/api/me").then(({data}) => {
-    $("#who").innerHTML = data.reader ? `Reading as ${esc(data.reader)} · <a href="#" id="out">Sign out</a>` : `<a href="/login">Sign in</a>`;
-    const o = $("#out"); if (o) o.onclick = async e => { e.preventDefault(); await api("/api/logout", {}); location.reload(); };
+}
+
+// ---------- book page: one decision on one screen ----------
+if (page === "book") {
+  const slug = new URLSearchParams(location.search).get("b");
+  Promise.all([api("/api/shelf"), who()]).then(([{data}, me]) => {
+    const b = data.find(x => x.slug === slug);
+    if (!b) { $("#piece").innerHTML = `<div><h1>No such book.</h1><p><a href="/">Back to the shelf</a></p></div>`; return; }
+    document.title = `${b.title} · Chainline`;
+    const at = savedPage(slug), read = `/read?book=${encodeURIComponent(slug)}`;
+    let go, alt = "";
+    if (at > 0 && at < b.pages) go = `Continue at page ${at + 1}`;
+    else if (me.reader) go = "Start reading";
+    else { go = "Read chapter one free"; alt = `<p class="alt">Have an invitation? <a href="/login?next=${encodeURIComponent(read)}">Sign in</a> to read on after chapter one.</p>`; }
+    $("#piece").innerHTML = `${field(b)}<div class="plate"><p class="kicker">${esc(b.kind === "book" ? "Book" : b.kind || "Book")}</p>
+      <h1>${esc(b.title)}</h1>${b.subtitle ? `<p style="margin:0 0 6px">${esc(b.subtitle)}</p>` : ""}<span class="by">${esc(b.author)}</span>
+      ${b.blurb ? `<p class="blurb">${esc(b.blurb)}</p>` : ""}<p class="facts" style="margin:0">${esc(facts(b))} · ${esc(b.pages)} pages</p>
+      <p class="decide"><a class="btn go" href="${read}">${esc(go)}</a></p>${alt}<p class="alt"><a href="/">‹ The shelf</a></p></div>`;
   });
 }
 
@@ -53,11 +76,17 @@ if (page === "reader") {
   let n = parseInt(store(key) || "0", 10), total = 1;
   const face = new FontFace("RoomSession", `url(/font/s?${Date.now()})`);
   const ready = face.load().then(f => document.fonts.add(f)).catch(() => toast("The reading font didn't load."));
-  const paperModes = ["paper", "white", "night"];
-  let mode = store("paper") || "paper";
-  const setMode = m => { document.body.classList.remove("white", "night"); if (m !== "paper") document.body.classList.add(m); store("paper", m); };
+  // paper, day (white) and night
+  const paperModes = ["paper", "day", "night"], names = {paper: "Paper", day: "Day", night: "Night"};
+  let mode = store("paper") === "white" ? "day" : (store("paper") || "paper");
+  if (!paperModes.includes(mode)) mode = "paper";
+  const setMode = m => { document.body.classList.remove("day", "night"); if (m !== "paper") document.body.classList.add(m); store("paper", m);
+    $("#mode").textContent = names[m]; $("#mode").setAttribute("aria-label", `Paper colour: ${names[m]}. Change`); };
   setMode(mode);
   $("#mode").onclick = () => { mode = paperModes[(paperModes.indexOf(mode) + 1) % 3]; setMode(mode); };
+  api("/api/shelf").then(({data}) => { const b = data.find(x => x.slug === book); if (!b) return;
+    $("#title").textContent = b.title; $("#by").textContent = b.author; $("#back").href = `/book?b=${encodeURIComponent(book)}`;
+    document.title = `${b.title} · Chainline`; $("#h").textContent = `${b.title} by ${b.author}`; });
 
   const lines = gaps => {
     let x = 0; const stops = [];
@@ -74,7 +103,7 @@ if (page === "reader") {
     }
     if (status !== 200) { toast(data.message || data.error || "That page didn't open."); return; }
     n = data.n; total = data.total; store(key, n);
-    $("#chapter").textContent = "";
+    $("#chapter").textContent = data.chapter || "";
     $("#text").innerHTML = data.paras.map(p => {
       const html = p.map(([t, em]) => em ? `<em>${esc(t)}</em>` : esc(t)).join("");
       return `<p${p.length === 1 && p[0][0] === "· · ·" ? ' class="break"' : ""}>${html}</p>`;
@@ -94,20 +123,20 @@ if (page === "reader") {
 
 // ---------- desk ----------
 if (page === "desk") {
-  const pattern = gaps => { let x = 0; return `<svg class="pat" viewBox="0 0 ${gaps.reduce((a, b) => a + b, 0)} 22" preserveAspectRatio="none">${gaps.map(g => { x += g; return `<rect x="${x - 2}" width="2" height="22" fill="#1b2459"/>`; }).join("")}</svg>`; };
+  const pattern = gaps => { let x = 0; return `<svg class="pat" aria-hidden="true" viewBox="0 0 ${gaps.reduce((a, b) => a + b, 0)} 22" preserveAspectRatio="none">${gaps.map(g => { x += g; return `<rect x="${x - 2}" width="2" height="22" fill="#1b2459"/>`; }).join("")}</svg>`; };
   async function load() {
     const {status, data} = await api("/api/desk/readers");
     if (status === 401) { $("#in").hidden = false; $("#work").hidden = true; return; }
     $("#in").hidden = true; $("#work").hidden = false;
     $("#readers").innerHTML = data.length ? data.map(r => `<tr><td><b>${esc(r.name)}</b><br>${esc(r.email)}</td><td>${esc(String(r.code).padStart(4, "0"))}<br>${pattern(r.pattern)}</td>
       <td>${esc(r.status)}<br>${esc(r.devices)} of 3 devices</td>
-      <td><div class="row"><button class="btn" data-id="${esc(r.id)}" data-s="${r.status === "active" ? "paused" : "active"}">${r.status === "active" ? "Pause" : "Reopen"}</button>
-      <button class="btn" data-id="${esc(r.id)}" data-s="${esc(r.status)}" data-clear="1">Clear devices</button></div></td></tr>`).join("") : `<tr><td colspan="4">No readers yet. Add one below.</td></tr>`;
+      <td><div class="row"><button class="btn small" data-id="${esc(r.id)}" data-s="${r.status === "active" ? "paused" : "active"}">${r.status === "active" ? "Pause" : "Reopen"}</button>
+      <button class="btn small" data-id="${esc(r.id)}" data-s="${esc(r.status)}" data-clear="1">Clear devices</button></div></td></tr>`).join("") : `<tr><td colspan="4">No readers yet. Add one below.</td></tr>`;
     document.querySelectorAll("#readers button").forEach(b => b.onclick = async () => { await api("/api/desk/status", {id: b.dataset.id, status: b.dataset.s, clear_devices: !!b.dataset.clear}); load(); });
     const lg = await api("/api/desk/log");
     $("#log").innerHTML = lg.data.slice(0, 25).map(l => `<tr><td>${esc(l.t)}</td><td>${esc(l.event)}</td><td>${esc(l.reader || "")}</td><td>${esc(l.page ?? "")}</td></tr>`).join("");
   }
-  $("#inf").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/login", {password: $("#dpw").value}); if (r.status === 200) load(); else $("#derr").textContent = r.data.error; };
+  $("#in").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/login", {password: $("#dpw").value}); if (r.status === 200) load(); else $("#derr").textContent = r.data.error; };
   $("#add").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/add", {name: $("#an").value, email: $("#ae").value, password: $("#ap").value}); $("#amsg").textContent = r.data.message; if (r.status === 200) { e.target.reset(); load(); } };
   $("#tr").onsubmit = async e => {
     e.preventDefault(); const r = await api("/api/desk/trace", {text: $("#tt").value});

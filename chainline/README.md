@@ -81,4 +81,13 @@ Each book is a folder in `books/` with a `book.json` and its chapters as `.md` f
 - **Keep `data/` private.** It holds your key and your readers. Never upload it.
 - **This build is for testing on your own device.** Putting it online needs HTTPS and proper hosting first.
 
-The reading font is Literata, under the SIL Open Font License (`fonts/Literata-OFL.txt`).
+The reading font is Literata and the label type is Archivo, both under the SIL Open Font License (`fonts/Literata-OFL.txt`, `fonts/Archivo-OFL.txt`). The room serves both itself, so it needs no internet.
+
+## The look (Plinth)
+
+- **Front room** (`/`): the shelf is the whole page. Each book is a flat field of its own colour (`book.json` "colour"), with a museum label under it: title, author, chapters.
+- **Book page** (`/book?b=<slug>`): one decision on one screen: Read chapter one free, Start reading, or Continue at page N.
+- **Reading page** (`/read?book=<slug>`): calm paper in Literata, faint chain lines, and a Paper / Day / Night button.
+- **Desk** (`/desk`): museum-label type; on a phone the readers table stacks.
+
+`python chainline/tests/test_room.py --shots <folder>` also saves a 375px screenshot of each page.

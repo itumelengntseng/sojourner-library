@@ -1,67 +1,105 @@
-/* The room's three looks. Switch with data-look on <html>: plinth, mantle, overprint.
-   The reading page itself stays calm in every look. */
-@import url("https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=DM+Serif+Display&family=Manrope:wght@400;600;800&family=Syne:wght@600;800&family=Karla:wght@400;600&display=swap");
+/* Chainline · Plinth.
+   White gallery walls, black museum-label type in Archivo, each book bringing
+   its own colour as a flat field. The reading page stays calm paper in Literata,
+   with chain lines faint behind the text. Fonts are served by the room itself,
+   so it works with no internet. */
+@font-face{font-family:Archivo;font-weight:400;font-display:swap;src:url(/fonts/archivo-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Archivo;font-weight:600;font-display:swap;src:url(/fonts/archivo-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Archivo;font-weight:800;font-display:swap;src:url(/fonts/archivo-latin-800-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Archivo;font-weight:400;font-display:swap;src:url(/fonts/archivo-latin-ext-400-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Archivo;font-weight:600;font-display:swap;src:url(/fonts/archivo-latin-ext-600-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Archivo;font-weight:800;font-display:swap;src:url(/fonts/archivo-latin-ext-800-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Literata;font-display:swap;src:url(/font/literata) format("truetype")}
 
-:root{--room:#fff;--rink:#121212;--acc:#c8102e;--accink:#fff;--soft:#f1f1ef;--line:#e2e2de;
---tf:Archivo,system-ui,sans-serif;--tw:800;--uf:Archivo,system-ui,sans-serif;--pat:none}
-:root[data-look=mantle]{--room:#f2b705;--rink:#1a1208;--acc:#1d4ed8;--accink:#fff;--soft:#f7cf45;--line:#1a120833;
---tf:"DM Serif Display",Georgia,serif;--tw:400;--uf:Manrope,system-ui,sans-serif;
---pat:linear-gradient(#1a1208 0 0) top/100% 6px no-repeat,linear-gradient(#d62828 0 0) 0 9px/100% 10px no-repeat,linear-gradient(#1d4ed8 0 0) 0 22px/100% 4px no-repeat}
-:root[data-look=overprint]{--room:#f7f1e8;--rink:#17131f;--acc:#ff3ea5;--accink:#17131f;--soft:#efe6d8;--line:#17131f22;
---tf:Syne,system-ui,sans-serif;--tw:800;--uf:Karla,system-ui,sans-serif;
---pat:radial-gradient(circle at 85% 12%,#ff3ea5cc 0 90px,transparent 91px),radial-gradient(circle at 78% 20%,#0067c5bb 0 70px,transparent 71px)}
+:root{--wall:#fff;--ink:#111;--quiet:#555;--rule:#d9d9d6;--focus:#111;
+--label:Archivo,"Helvetica Neue",Arial,system-ui,sans-serif;--paper:#f6f2e8;--paperink:#1c1a14}
 
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--room);background-image:var(--pat);color:var(--rink);font:16px/1.55 var(--uf);min-height:100vh}
-:root[data-look=overprint] body{background-blend-mode:multiply}
+body{background:var(--wall);color:var(--ink);font:400 16px/1.5 var(--label);min-height:100vh;-webkit-text-size-adjust:100%}
 a{color:inherit}
-h1,h2{font-family:var(--tf);font-weight:var(--tw);line-height:1.05;margin:0 0 .3em}
-h1{font-size:clamp(34px,7vw,56px)}h2{font-size:26px}
-.wrap{max-width:980px;margin:0 auto;padding:28px max(4vw,16px) 60px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:34px}
-.mark{font-family:var(--tf);font-weight:var(--tw);font-size:22px}
-.looks{display:flex;gap:6px}
-.looks button,.btn{font:600 15px var(--uf);border-radius:12px;padding:10px 14px;border:2px solid var(--rink);background:transparent;color:var(--rink);cursor:pointer;min-height:44px}
-.looks button[aria-pressed=true],.btn.go{background:var(--acc);color:var(--accink);border-color:var(--acc)}
-.btn:focus-visible,.looks button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:22px;margin-top:26px}
-.book{display:flex;flex-direction:column;gap:10px;text-decoration:none}
-.cover{aspect-ratio:2/3;border-radius:4px 10px 10px 4px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;
-font-family:var(--tf);font-weight:var(--tw);font-size:24px;line-height:1.05;box-shadow:inset 6px 0 0 #0003,0 18px 30px -16px #0008}
-.cover small{font:600 13px var(--uf)}
-:root[data-look=mantle] .cover{background-image:linear-gradient(#0000 78%,#f2b705 78% 80%,#0000 80% 84%,#f2b70599 84% 85%,#0000 85%)!important}
-:root[data-look=overprint] .cover{mix-blend-mode:multiply}
-.label{font-size:14px}
-.label b{display:block;font-size:16px}
-.card{background:var(--soft);border-radius:16px;padding:18px 20px;border:1px solid var(--line)}
-.soon{border:2px dashed var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;aspect-ratio:2/3;padding:16px;text-align:center;font-size:14px}
-input,textarea{font:16px var(--uf);width:100%;padding:12px;border-radius:10px;border:2px solid var(--line);background:#fff;color:#111}
-label{display:block;font-weight:600;margin:12px 0 4px}
-.err{color:#b00020;font-weight:600;min-height:1.4em}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
-.scroll{overflow-x:auto}
-.pat{display:block;height:22px;width:160px;border-radius:4px;background:#f6f2e8}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* ----- the reading page ----- */
-body.reading{background:#f6f2e8;background-image:none;color:#1c1a14}
-body.reading.night{background:#121212;color:#d8d2c4}
-body.reading.white{background:#fff}
-.reader{max-width:640px;margin:0 auto;padding:18px max(5vw,18px) 110px;min-height:100vh;
+/* the wall */
+.wrap{max-width:1120px;margin:0 auto;padding:0 max(4vw,16px) 64px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;padding:28px 0 0;border-bottom:1px solid var(--ink);padding-bottom:12px}
+.mark{font:800 15px/1 var(--label);letter-spacing:.14em;text-transform:uppercase;margin:0;text-decoration:none}
+.top .who{font:400 14px var(--label)}
+.kicker{font:600 12px/1.3 var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);margin:0}
+h1,h2{font-family:var(--label);font-weight:800;line-height:1.05;letter-spacing:-.01em;margin:0 0 .35em}
+h1{font-size:clamp(30px,6vw,52px)}
+h2{font-size:22px}
+.foot{margin-top:56px;border-top:1px solid var(--rule);padding-top:14px;font-size:14px;color:var(--quiet)}
+.foot a{color:var(--ink)}
+
+/* the shelf: each book is a flat field of its own colour, with a label beside */
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:40px 28px;margin-top:32px;list-style:none;padding:0}
+.work{display:block;text-decoration:none}
+.field{aspect-ratio:4/5;padding:18px;display:flex;flex-direction:column;justify-content:flex-end;font:800 clamp(24px,3vw,30px)/1.02 var(--label);letter-spacing:-.01em}
+.field span{display:block;font:600 13px/1.3 var(--label);letter-spacing:.04em;margin-top:8px}
+.plate{margin-top:12px;font-size:14px;line-height:1.4}
+.plate b{display:block;font-size:15px;font-weight:800}
+.plate .by{display:block}
+.plate .facts{display:block;color:var(--quiet)}
+.work:hover .plate b,.work:focus-visible .plate b{text-decoration:underline}
+
+/* the book page: one decision on one screen */
+.piece{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;margin-top:28px;align-items:start}
+.piece .field{aspect-ratio:auto;min-height:min(62vh,520px)}
+.piece .plate{margin:0;font-size:15px}
+.piece .plate h1{margin:6px 0 4px}
+.piece .plate .by{font-weight:600;margin-bottom:16px}
+.piece .blurb{font-size:16px;max-width:38em;margin:0 0 18px}
+.decide{margin:22px 0 10px}
+.alt{font-size:14px;color:var(--quiet);margin:0}
+.alt a{color:var(--ink)}
+@media (max-width:720px){.piece{grid-template-columns:1fr;gap:18px}.piece .field{min-height:34vh}}
+
+/* buttons, forms, tables: museum-label plain */
+.btn{display:inline-flex;align-items:center;justify-content:center;font:600 15px/1.2 var(--label);padding:12px 18px;min-height:44px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;border-radius:0}
+.btn.go{background:var(--ink);color:var(--wall)}
+.btn.small{font-size:14px;padding:8px 12px;min-height:40px}
+.card{border:1px solid var(--ink);padding:18px 20px;background:var(--wall)}
+input,textarea{font:16px var(--label);width:100%;padding:12px;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink)}
+label{display:block;font:600 12px/1.3 var(--label);letter-spacing:.1em;text-transform:uppercase;margin:14px 0 6px}
+.err{color:#a3001b;font-weight:600;min-height:1.4em}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font:600 11px/1.3 var(--label);letter-spacing:.12em;text-transform:uppercase;text-align:left;padding:8px;border-bottom:2px solid var(--ink)}
+td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+.scroll{overflow-x:auto}
+.pat{display:block;height:22px;width:160px;background:var(--paper);margin-top:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.desk section{margin-top:36px}
+.desk h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;border-bottom:1px solid var(--ink);padding-bottom:8px}
+
+/* ----- the reading page: calm paper ----- */
+body.reading{background:var(--paper);color:var(--paperink)}
+body.reading.day{background:#fff;color:#1a1a1a}
+body.reading.night{background:#141414;color:#d8d2c4}
+.reader{max-width:640px;margin:0 auto;padding:12px max(5vw,18px) 120px;min-height:100vh;position:relative;
 -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.reader .meta{display:flex;justify-content:space-between;font:600 13px var(--uf);opacity:.7;padding:10px 0 18px}
-.text{font-family:RoomSession,Georgia,serif;font-size:19px;line-height:1.65;font-kerning:normal;font-feature-settings:"liga","kern"}
+.reader .meta{display:flex;justify-content:space-between;gap:12px;font:400 13px/1.35 Literata,Georgia,serif;padding:14px 0 6px;opacity:.8}
+.reader .meta a{text-decoration:none}
+.reader .running{font:italic 400 15px/1.4 Literata,Georgia,serif;opacity:.75;margin:10px 0 22px}
+.text{font-family:RoomSession,Literata,Georgia,serif;font-size:19px;line-height:1.68;font-kerning:normal;font-feature-settings:"liga","kern"}
 .text p{margin:0 0 .85em}
 .text p.break{text-align:center;opacity:.6}
-.chlines{position:fixed;inset:0;pointer-events:none;opacity:.08}
-.night .chlines{opacity:.07;filter:invert(1)}
+.chlines{position:fixed;inset:0;pointer-events:none;opacity:.07}
+.night .chlines{opacity:.06;filter:invert(1)}
 .bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:8px;
-padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom,0px));background:inherit;border-top:1px solid #0001;font:600 14px var(--uf)}
-body.reading .bar{background:#f6f2e8ee}body.reading.night .bar{background:#121212ee}body.reading.white .bar{background:#ffffffee}
-.bar .btn{border-color:currentColor;color:inherit}
-.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#1c1a14;color:#fff;border-radius:12px;padding:10px 14px;font:600 14px var(--uf);max-width:90vw}
-.gate{margin-top:30px}
-@media print{body *{display:none!important}body::after{content:"This book is read in the room, not printed.";display:block}}
+padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #0002;font:400 14px Literata,Georgia,serif}
+body.reading .bar{background:#f6f2e8f2}body.reading.day .bar{background:#fffffff2}body.reading.night .bar{background:#141414f2;border-top-color:#fff2}
+.bar .btn{border-color:currentColor;color:inherit;font-family:Literata,Georgia,serif;font-weight:400;padding:10px 14px}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 14px;font:600 14px var(--label);max-width:90vw;z-index:9}
+.gate{margin-top:30px;font-family:Literata,Georgia,serif}
+.gate h2{font-family:Literata,Georgia,serif;font-weight:400}
+.gate .btn{font-family:var(--label)}
+@media print{body *{display:none!important}body::after{content:"This book is read in Chainline, not printed.";display:block}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* the desk's readers table reads as stacked labels on a phone */
+@media (max-width:600px){
+.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.stack tr{display:block;border-bottom:1px solid var(--ink);padding:8px 0}
+.stack td{display:block;border:0;padding:4px 0}
+}

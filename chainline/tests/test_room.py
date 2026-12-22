@@ -2,6 +2,7 @@
 
     python chainline/tests/test_room.py            (from the repo root)
     python chainline/tests/test_room.py --books chainline/books   (your real shelf, also in a copy)
+    python chainline/tests/test_room.py --shots some/folder        (also save 375px screenshots of each page)
 
 It never touches chainline/data: keys and readers are made fresh in a temp folder.
 """
@@ -18,7 +19,10 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
+REPO = HERE.parent
 results = []
+skipped = []
+SHOTS = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None  # save page screenshots here
 
 
 def check(name, ok, detail=""):
@@ -49,6 +53,76 @@ def free_port():
     port = s.getsockname()[1]
     s.close()
     return port
+
+
+def axe_source():
+    for p in (REPO / "library" / "node_modules" / "axe-core" / "axe.min.js",):
+        if p.exists():
+            return p.read_text(encoding="utf-8")
+    return None
+
+
+def pages_check(base, slug):
+    """The Plinth pages at phone width: no sideways scroll, axe clean.
+    Needs Python Playwright and axe-core (library/node_modules, after npm ci)."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        skipped.append("page checks (no Playwright)")
+        return
+    axe = axe_source()
+    if not axe:
+        skipped.append("page checks (no axe-core: run npm ci in library/)")
+        return
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        ctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
+        pg = ctx.new_page()
+        pg.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+
+        def look(path, name, ready=None):
+            pg.goto(base + path, wait_until="networkidle")
+            if ready:
+                pg.wait_for_selector(ready, timeout=10000)
+            wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            if wide > 0:
+                culprits = pg.evaluate("""[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1)
+                    .slice(-3).map(e => e.tagName + '.' + e.className + '#' + e.id)""")
+                print("   wider than the screen:", culprits)
+            pg.add_script_tag(content=axe)
+            res = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']}))
+                .violations.map(v => v.id + ' (' + v.nodes.length + ')')""")
+            if SHOTS:
+                pg.screenshot(path=str(Path(SHOTS) / (name.replace(" ", "-").replace("(", "").replace(")", "") + ".png")), full_page=True)
+            check(f"{name} at 375px: no sideways scroll, axe clean", wide <= 0 and not res,
+                  f"{wide}px over" if wide > 0 else ", ".join(res))
+
+        look("/", "front room", ".work")
+        n_fields = pg.evaluate("document.querySelectorAll('.shelf .field').length")
+        check("the front room is the shelf, one colour field per book", n_fields >= 1)
+        look(f"/book?b={slug}", "book page", ".decide")
+        decisions = pg.evaluate("document.querySelectorAll('main .btn.go').length")
+        below = pg.evaluate("(() => { const r = document.querySelector('.decide').getBoundingClientRect(); return r.bottom > innerHeight; })()")
+        check("the book page holds one decision, on the first screen", decisions == 1 and not below,
+              pg.inner_text(".decide"))
+        look(f"/read?book={slug}", "reading page", ".text p:nth-child(2)")
+        bg = pg.evaluate("getComputedStyle(document.body).backgroundColor")
+        pg.click("#mode")
+        day = pg.evaluate("getComputedStyle(document.body).backgroundColor")
+        pg.click("#mode")
+        night = pg.evaluate("getComputedStyle(document.body).backgroundColor")
+        pg.click("#mode")
+        check("the reading page turns paper, day and night", len({bg, day, night}) == 3 and pg.inner_text("#mode") == "Paper",
+              f"{bg} / {day} / {night}")
+        by = pg.inner_text("#by")
+        check("the reading page names the author", by == "Itumeleng Ntseng", by)
+        look("/login", "sign-in page", "#f")
+        look("/desk", "desk (closed)", "#in:not([hidden])")
+        pg.fill("#dpw", "deskpass123")
+        pg.click("#in button")
+        pg.wait_for_selector("#work:not([hidden]) #readers tr")
+        look("/desk", "desk (open)", "#work:not([hidden]) #readers tr")
+        browser.close()
 
 
 def main():
@@ -135,11 +209,18 @@ def main():
         check("a fourth device is refused", st == 403)
         st, _ = call(r1, f"/api/page?book={slug}&n={min(fp + 2, b['pages'] - 1)}")
         check("a newer sign-in ends the older one", st == 401)
+
+        try:
+            pages_check(base, slug)
+        except Exception as e:  # a broken page shows as a failure, not a crash
+            check("page checks ran", False, f"{type(e).__name__}: {str(e)[:300]}")
     finally:
         srv.terminate()
         shutil.rmtree(tmp, ignore_errors=True)
 
     failed = [r for r in results if not r[1]]
+    for s in skipped:
+        print("SKIP " + s)
     print(f"\n{len(results) - len(failed)} of {len(results)} passed")
     sys.exit(1 if failed else 0)
 
