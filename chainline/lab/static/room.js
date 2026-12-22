@@ -132,7 +132,17 @@ if (page === "reader") {
       return;
     }
     if (status === 403 && data.error === "closed") {
-      $("#text").innerHTML = `<div class="gate"><h2>This book is closed to you for now.</h2><p>${esc(data.message)}</p><p><a class="btn go" href="/room">Your room</a></p></div>`;
+      $("#text").innerHTML = `<div class="gate"><h2>This book is closed to you for now.</h2><p>${esc(data.message)}</p>
+        <form id="askf" class="card"><h3 class="mini" style="margin-top:0">Ask the author for this book</h3>
+        <label for="askn">A note to the author (optional)</label><textarea id="askn" rows="2" maxlength="200"></textarea>
+        <p id="askmsg" aria-live="polite"></p><button class="btn go">Ask the author</button></form>
+        <p><a class="btn" href="/room">Your room</a></p></div>`;
+      $("#askf").onsubmit = async e => {
+        e.preventDefault();
+        const r = await api("/api/ask", {book, note: $("#askn").value});
+        $("#askmsg").textContent = r.data.message || r.data.error || "That didn't send.";
+        if (r.status === 200) e.target.querySelector("button").disabled = true;
+      };
       return;
     }
     if (status !== 200) { toast(data.message || data.error || "That page didn't open."); return; }
@@ -289,7 +299,8 @@ if (page === "room") {
     if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
     const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
-      <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}
+      <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.asked ? `Asked the author on ${esc(when(b.asked))}<br>`
+        : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}
       ${b.page === null ? "" : `<br><span class="bar-pct" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, b.pct))}%"></span></span>`}</td>
       <td><a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}">${b.page === null ? "Start" : "Continue"}<span class="sr"> ${esc(b.title)}</span></a></td></tr>`;
     const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>
@@ -318,6 +329,10 @@ if (page === "room") {
       $("#pwmsg").textContent = r.data.message || r.data.error || "That didn't work.";
       if (r.status === 200) e.target.reset();
     };
+    document.querySelectorAll("button[data-ask]").forEach(b => b.onclick = async () => {
+      const r = await api("/api/ask", {book: b.dataset.ask});
+      draw(r.data.message || r.data.error || "That didn't send.");
+    });
     document.querySelectorAll("button[data-h]").forEach(b => b.onclick = async () => {
       const r = await api("/api/room/remove-device", {handle: b.dataset.h});
       if (r.data.signed_out) { location.href = "/"; return; }
@@ -392,6 +407,16 @@ if (page === "desk") {
     const fillCard = () => { const b = sh.find(x => x.slug === cb.value); if (!b) return;
       $("#cc").value = colourOf(b); $("#cs").value = b.subtitle || ""; $("#cbl").value = b.blurb || ""; $("#cf").value = b.free_chapters || 1; $("#cf").max = b.chapters.length; };
     cb.onchange = fillCard; fillCard();
+    const rq = await api("/api/desk/requests");
+    const day = t => new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"});
+    $("#requests").innerHTML = (rq.data || []).map(x => `<tr><td><b>${esc(x.name)}</b><br>${esc(x.email)}</td><td><b>${esc(x.title)}</b><br>${esc(x.holding)} · asked ${esc(day(x.at))}${x.note ? `<br>“${esc(x.note)}”` : ""}</td>
+      <td><div class="row"><button class="btn small" data-rq="${esc(x.id)}" data-a="own">Own<span class="sr">: give ${esc(x.title)} to ${esc(x.name)}</span></button>
+      <button class="btn small" data-rq="${esc(x.id)}" data-a="borrow">Borrow 30 days<span class="sr">: lend ${esc(x.title)} to ${esc(x.name)}</span></button>
+      <button class="btn small" data-rq="${esc(x.id)}" data-a="dismiss">Dismiss<span class="sr"> ${esc(x.name)}'s request</span></button></div></td></tr>`).join("") || `<tr><td colspan="3">No requests waiting.</td></tr>`;
+    document.querySelectorAll("button[data-rq]").forEach(b => b.onclick = async () => {
+      const r = await api("/api/desk/request", {id: b.dataset.rq, action: b.dataset.a});
+      $("#rqmsg").textContent = r.data.message || r.data.error || ""; load();
+    });
     const iv = await api("/api/desk/invites");
     $("#invites").innerHTML = (iv.data || []).map(i => `<tr><td><b>${esc(i.name)}</b>${i.kind === "reset" ? " · password reset" : ""}<br>${esc(i.email)}</td><td>${esc(new Date(i.exp * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}</td>
       <td><button class="btn small" data-inv="${esc(i.id)}">Cancel<span class="sr"> the invitation for ${esc(i.name)}</span></button></td></tr>`).join("") || `<tr><td colspan="3">No invitations waiting.</td></tr>`;

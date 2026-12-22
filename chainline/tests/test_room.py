@@ -211,6 +211,21 @@ def pages_check(base, slug, b_pages):
         pg.click("#in button")
         pg.wait_for_selector("#work:not([hidden]) #readers tr")
         look("/desk", "desk (open)", "#work:not([hidden]) #readers tr")
+        # CL19 in the browser: a closed book offers "Ask the author", and the desk sees the request
+        two = pg.evaluate("""async () => { const rs = await (await fetch('/api/desk/readers')).json(); const r = rs.find(x => x.email === 'two@example.com');
+            await fetch('/api/desk/holding', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: r.id, book: 'placeholder-edition-two', kind: 'none'})});
+            const sh = await (await fetch('/api/shelf')).json(); return sh.find(b => b.slug === 'placeholder-edition-two').free_pages; }""")
+        pg.goto(base + f"/read?book=placeholder-edition-two&p={two + 1}", wait_until="networkidle")
+        pg.wait_for_selector("#askf", timeout=10000)
+        pg.add_script_tag(content=axe)
+        res = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        pg.fill("#askn", "Placeholder note from the browser check.")
+        pg.click("#askf button")
+        pg.wait_for_function("document.querySelector('#askmsg').textContent.startsWith('Asked')")
+        look("/desk", "desk with a request", "#requests button[data-rq]")
+        row = pg.inner_text("#requests")
+        check("a closed book offers 'Ask the author', and the desk lists the request", not res and "Placeholder note from the browser check." in row,
+              ", ".join(res) or row.replace("\n", " / ")[:120])
         browser.close()
 
 
@@ -484,6 +499,38 @@ def main():
         st_other, oth = st_page("placeholder-edition-two")
         check("a running borrow reads on; a book not held stops after chapter one",
               st_b == 200 and st_other == 403 and "Ask the author" in oth.get("message", ""), f"{st_b} {st_other}")
+
+        # CL19: a reader asks the author for a closed book; the desk answers
+        two_slug = "placeholder-edition-two"
+        st_ask, a1 = call(q, "/api/ask", {"book": two_slug, "note": "  Placeholder note\nfor the test.  "})
+        st_again, a2 = call(q, "/api/ask", {"book": two_slug})
+        st_open, _ = call(q, "/api/ask", {"book": slug})
+        st_long, _ = call(q, "/api/ask", {"book": two_slug, "note": "x" * 201})
+        st_anon, _ = call(anon, "/api/ask", {"book": two_slug})
+        asked = {x["slug"]: x["asked"] for x in call(q, "/api/room")[1]["books"]}
+        check("a reader asks for a closed book once; an open book, a long note and a visitor are refused",
+              (st_ask, st_again, st_open, st_long, st_anon) == (200, 200, 400, 400, 401) and "already" in a2.get("message", "")
+              and asked.get(two_slug) == a1.get("at") and asked.get(slug) is None, f"{st_ask} {st_again} {st_open} {st_long} {st_anon}")
+        st, rq = call(desk, "/api/desk/requests")
+        st_anon, _ = call(anon, "/api/desk/requests")
+        st_anon2, _ = call(anon, "/api/desk/request", {"id": rq[0]["id"] if rq else "", "action": "own"})
+        check("the desk lists the request with the reader's note; only the desk",
+              st == 200 and len(rq) == 1 and rq[0]["note"] == "Placeholder note for the test." and rq[0]["name"] == "Test Reader"
+              and rq[0]["title"] == "Placeholder Edition Two" and (st_anon, st_anon2) == (401, 401), str(rq))
+        st_g, g = call(desk, "/api/desk/request", {"id": rq[0]["id"], "action": "borrow"})
+        st_twice, _ = call(desk, "/api/desk/request", {"id": rq[0]["id"], "action": "own"})
+        st_read = call(q, f"/api/contents?book={two_slug}")[1]["chapters"][1]["open"]  # opens now (no page turned: the pace limit stays for later checks)
+        left = call(desk, "/api/desk/requests")[1]
+        lab = {x["slug"]: (x["holding"]["label"], x["asked"]) for x in call(q, "/api/room")[1]["books"]}
+        check("'Borrow 30 days' lends the book at once and closes the request",
+              st_g == 200 and st_twice == 404 and st_read is True and left == [] and lab[two_slug] == (f"Borrowed until {day(30)}", None),
+              f"{g.get('message')} {st_read} {lab[two_slug]}")
+        call(desk, "/api/desk/holding", {"id": tid, "book": two_slug, "kind": "none"})
+        call(q, "/api/ask", {"book": two_slug})
+        rid2 = call(desk, "/api/desk/requests")[1][0]["id"]
+        st_d, _ = call(desk, "/api/desk/request", {"id": rid2, "action": "dismiss"})
+        st_shut, _ = st_page(two_slug)
+        check("dismissing a request leaves the book closed", st_d == 200 and st_shut == 403 and call(desk, "/api/desk/requests")[1] == [])
         hold(kind="own")
         st_o, _ = st_page()
         st, mine = call(q, "/api/room")
@@ -495,7 +542,7 @@ def main():
         check("holdings are the desk's to set, and a borrow needs a date", st_bad == 400 and st_anon == 401)
         call(desk, "/api/desk/holding", {"id": tid, "kind": "open-all"})
         st_all, _ = st_page("placeholder-edition-two")
-        check("clearing holdings opens every book again", st_all == 200)
+        check("clearing holdings opens every book again", st_all == 200, str(st_all))
 
         # CL11: change your password
         st_bad, _ = call(q, "/api/room/password", {"current": "wrong-one", "new": "newpass789"})

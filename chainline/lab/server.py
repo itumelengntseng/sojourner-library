@@ -49,6 +49,9 @@ QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
 BOOKMARKS_PER_BOOK = 20
 RESET_DAYS = 3          # a password-reset link works once, for this many days
 INVITE_DAYS = 7         # an invite link works once, for this many days
+ASK_NOTE_MAX = 200      # characters in a reader's note asking for a book
+ASKS_OPEN_MAX = 10      # requests a reader can have waiting at once
+ASK_BORROW_DAYS = 30    # "Borrow 30 days" from a request at the desk
 REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can always clear them)
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
 
@@ -345,6 +348,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
             return self.reader_detail(q.get("id", ""))
+        if path == "/api/desk/requests":
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            rs, titles = readers(), {b["slug"]: b["title"] for b in ROOM.shelf}
+            return self.send(200, [{"id": k, "reader": v["reader"], "name": rs.get(v["reader"], {}).get("name", "A reader"),
+                                    "email": rs.get(v["reader"], {}).get("email", ""), "book": v["book"],
+                                    "title": titles.get(v["book"], v["book"]), "note": v.get("note", ""), "at": v["at"],
+                                    "holding": holding(rs[v["reader"]], v["book"])["label"] if v["reader"] in rs else ""}
+                                   for k, v in sorted(load("requests.json", {}).items(), key=lambda kv: kv[1]["at"])
+                                   if v["status"] == "open"])
         if path == "/api/desk/invites":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -412,6 +425,8 @@ class Handler(BaseHTTPRequestHandler):
                     mine.remove(n)
                 save("bookmarks.json", allb)
             return self.send(200, {"pages": mine})
+        if path == "/api/ask":
+            return self.ask(b)
         if path == "/api/welcome":
             return self.welcome(b)
         if path == "/api/quote":
@@ -486,6 +501,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         if path == "/api/desk/card":
             return self.edit_card(b)
+        if path == "/api/desk/request":
+            return self.answer_request(b)
         if path == "/api/desk/holding":
             kind, slug = b.get("kind"), b.get("book")
             until = str(b.get("until") or "")
@@ -627,6 +644,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(401, {"error": "signin"})
         r = readers()[s["reader"]]
         mine = progress_of(s["reader"])
+        asked = {v["book"]: v["at"] for v in load("requests.json", {}).values() if v["reader"] == s["reader"] and v["status"] == "open"}
         books = []
         for b in ROOM.shelf:
             p = mine.get(b["slug"])
@@ -635,7 +653,8 @@ class Handler(BaseHTTPRequestHandler):
             books.append({"slug": b["slug"], "title": b["title"], "author": b["author"], "colour": b.get("colour"),
                           "pages": b["pages"], "page": p["page"] if p else None,
                           "pct": round(100 * (p["page"] + 1) / b["pages"]) if p else 0, "at": p["at"] if p else None,
-                          "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"}})
+                          "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"},
+                          "asked": asked.get(b["slug"])})
         info = r.get("device_info", {})
         devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
@@ -673,6 +692,7 @@ class Handler(BaseHTTPRequestHandler):
             "holdings": r.get("holdings", "every book open (no holdings set)"),
             "quote_cards": load("quotes.json", {}).get(rid, []),
             "bookmarks": load("bookmarks.json", {}).get(rid, {}),
+            "book_requests": [{k: v for k, v in x.items() if k != "reader"} for x in load("requests.json", {}).values() if x["reader"] == rid],
             "activity": events,
             "not_included": "Your password is kept only as a scrambled hash, so it isn't in this file.",
         }
@@ -720,6 +740,62 @@ class Handler(BaseHTTPRequestHandler):
             "days": [{"day": d, "pages": per_day[d]} for d in days], "refused": refused,
             "books": books, "quotes_this_month": len(quotes), "quotes_left": max(0, QUOTES_A_MONTH - len(quotes)),
             "devices": [{"label": info.get(d, {}).get("label", "A device"), "last": info.get(d, {}).get("last")} for d in r["devices"]]})
+
+    def ask(self, b):
+        """A reader asks the author for a book that is closed to them. One open request a book."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin", "message": "Sign in to ask for a book."})
+        slug = b.get("book")
+        if slug not in ROOM.metas:
+            return self.send(404, {"error": "No such book."})
+        rid = s["reader"]
+        if holding(readers()[rid], slug)["open"]:
+            return self.send(400, {"error": "You can already read this book."})
+        note = re.sub(r"\s+", " ", str(b.get("note") or "")).strip()
+        if len(note) > ASK_NOTE_MAX:
+            return self.send(400, {"error": f"Keep the note to {ASK_NOTE_MAX} characters."})
+        with LOCK:
+            reqs = load("requests.json", {})
+            mine = [v for v in reqs.values() if v["reader"] == rid and v["status"] == "open"]
+            same = next((v for v in mine if v["book"] == slug), None)
+            if same:
+                return self.send(200, {"ok": True, "at": same["at"], "message": "You've already asked for this book. The author will see it at the desk."})
+            if len(mine) >= ASKS_OPEN_MAX:
+                return self.send(429, {"error": f"You have {ASKS_OPEN_MAX} requests waiting. The author will answer them first."})
+            at = int(time.time())
+            reqs[secrets.token_hex(6)] = {"reader": rid, "book": slug, "note": note, "at": at, "status": "open"}
+            save("requests.json", reqs)
+        log("asked", reader=rid, book=slug)
+        return self.send(200, {"ok": True, "at": at, "message": "Asked. The author will see your request at the desk."})
+
+    def answer_request(self, b):
+        """The desk answers a request: own, borrow for 30 days, or dismiss."""
+        action = b.get("action")
+        if action not in ("own", "borrow", "dismiss"):
+            return self.send(400, {"error": "Choose own, borrow or dismiss."})
+        with LOCK:
+            reqs = load("requests.json", {})
+            req = reqs.get(str(b.get("id", "")))
+            if not req or req["status"] != "open":
+                return self.send(404, {"error": "That request has already been answered."})
+            rs = readers()
+            r = rs.get(req["reader"])
+            until = ""
+            if r is None:
+                req["status"] = "dismissed"
+            elif action != "dismiss" and r.get("holdings") is not None:
+                # a reader with no holdings already reads every book; nothing to grant
+                until = time.strftime("%Y-%m-%d", time.localtime(time.time() + ASK_BORROW_DAYS * 86400))
+                r["holdings"][req["book"]] = {"kind": "own"} if action == "own" else {"kind": "borrow", "until": until}
+                save("readers.json", rs)
+            req["status"] = {"own": "granted_own", "borrow": "granted_borrow", "dismiss": "dismissed"}[action]
+            req["done_at"] = int(time.time())
+            save("requests.json", reqs)
+        log("request_" + req["status"], reader=req["reader"], book=req["book"], until=until if action == "borrow" else "")
+        title = ROOM.metas.get(req["book"], {}).get("title", req["book"])
+        msg = {"own": f"{title} is theirs now.", "borrow": f"{title} is lent until {until}.", "dismiss": "Dismissed."}[action]
+        return self.send(200, {"ok": True, "message": msg})
 
     def edit_card(self, b):
         """The desk edits a book's card. The title, text and author stay as imported."""
