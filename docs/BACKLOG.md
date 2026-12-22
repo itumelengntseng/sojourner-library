@@ -68,7 +68,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL30 (22 Dec) The front shelf, for a signed-in reader, marks each book with where they are ("Continue · 42%", "Finished", "2 new chapters since you last read", "Chapter one only", "Borrow ended … · your place is kept"), so the home page answers "where was I?" without opening Your room.
 - [x] CL31 (22 Dec) Pulse over time on the desk: readers active in the last 7 and 30 days, and pages read per week for each book (from room.log), to see whether a book is being read now.
 - [x] CL32 (22 Dec) The desk's "One reader" view lists the reader's open requests and bookmarks count, and links to their activity download (filtered to them).
-- [ ] QA85 QA pass across both houses after CL30–CL32.
+- [x] QA85 (22 Dec) QA pass across both houses after CL30–CL32.
+
+### Proposals, run 21b (22 Dec, after QA85; each adds something a reader or Itu can use)
+- [ ] CL33 Bookmarks in Your room: every bookmark the reader keeps, by book (page, chapter), each a jump to that page, with Remove; today they can only be found one book at a time in the Contents drawer.
+- [ ] CL34 The desk lends a book to every reader at once: on a book, "Lend to every reader until <date>" (or "Give to every reader"), setting the holding for each reader who doesn't already own it; logged once per reader.
+- [ ] L8 Send to Chainline (and the desk's card editor, CL13) warns when the chosen colour makes the subtitle hard to read on the shelf (under 4.5:1 with the ink Chainline picks), so Itu can nudge the colour before readers see it.
+- [ ] QA86 QA pass across both houses after CL33, CL34 and L8.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
