@@ -54,7 +54,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL24 (22 Dec) A "Finished" shelf in Your room: books the reader has read to the last page, with the day they first reached it.
 - [x] CL25 (22 Dec) Reading time in the Contents drawer: about how many minutes each chapter takes, and on the reading page "About N min left in this chapter".
 - [x] L6 (22 Dec) The Writer's Room shows how many glossary words each work carries beside "Send to Chainline" (so Itu sees whether the zip brings a glossary), and degrades quietly while migration 0015 is waiting.
-- [ ] QA83 QA pass across both houses after CL23–CL25 and L6.
+- [x] QA83 (22 Dec) QA pass across both houses after CL23–CL25 and L6.
+- [x] CL26 (22 Dec; defect found in QA83) Pausing or reopening a reader at the desk wasn't logged (so it never showed in the activity download), any status string was stored (a typo would lock a reader out for good), and an unknown reader answered "ok". Now: only active/paused, unknown → 404, and `reader_paused` / `reader_reopened` / `devices_cleared` are logged.
+
+### Ideas for run 20 (not started; each adds something a reader or Itu can use)
+- CL27 Recent activity on the desk shows reader names (not ids) and an event filter, using the same reading as the download.
+- CL28 "Your reading" in Your room: pages read per day for the last 14 days and total minutes, the reader's own (as the desk's one-reader view).
+- L7 Library: the Writer's Room previews the Chainline card (colour field, title, "Itumeleng Ntseng", subtitle) in the Send to Chainline form as Itu edits it.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

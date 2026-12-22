@@ -523,16 +523,26 @@ class Handler(BaseHTTPRequestHandler):
             msg = add_reader(b.get("name", ""), b.get("email", ""), b.get("password", ""))
             return self.send(200 if msg.startswith("Added") else 400, {"message": msg})
         if path == "/api/desk/status":
+            status = b.get("status", "active")
+            if status not in ("active", "paused"):
+                return self.send(400, {"error": "A reader is active or paused."})
             with LOCK:
                 rs = readers()
-                if b.get("id") in rs:
-                    r = rs[b["id"]]
-                    r["status"] = b.get("status", "active")
-                    if b.get("clear_devices"):
-                        r["devices"] = []
-                        r["device_info"] = {}
-                    r["session"] = None
-                    save("readers.json", rs)
+                if b.get("id") not in rs:
+                    return self.send(404, {"error": "No such reader."})
+                r = rs[b["id"]]
+                was = r["status"]
+                r["status"] = status
+                if b.get("clear_devices"):
+                    r["devices"] = []
+                    r["device_info"] = {}
+                r["session"] = None
+                save("readers.json", rs)
+            # logged, so the desk's activity download shows who paused or reopened a reader, and when
+            if was != status:
+                log("reader_paused" if status == "paused" else "reader_reopened", reader=b["id"])
+            if b.get("clear_devices"):
+                log("devices_cleared", reader=b["id"])
             return self.send(200, {"ok": True})
         if path == "/api/desk/invite":
             name, email = str(b.get("name", "")).strip()[:80], str(b.get("email", "")).strip().lower()[:200]

@@ -839,6 +839,21 @@ def main():
               and st_q == 200 and len(q_rows) == 10 and all(r[1] == "quote" and "mark=" in r[6] for r in q_rows)
               and st_old == 200 and len(body_old.splitlines()) == 2 and "2020-01-01" not in body_def,
               f"{len(rows) - 1} rows today, {len(q_rows)} quotes, {st_old} {st_def}")
+        # CL26: pausing and reopening a reader at the desk is logged, and only real states are taken
+        mid = next(x["id"] for x in call(desk, "/api/desk/readers")[1] if x["email"] == "minutes@example.com")
+        st_p, _ = call(desk, "/api/desk/status", {"id": mid, "status": "paused"})
+        st_in, _ = call(mr, "/api/room")
+        st_r, _ = call(desk, "/api/desk/status", {"id": mid, "status": "active"})
+        st_bad, _ = call(desk, "/api/desk/status", {"id": mid, "status": "deleted"})
+        st_none, _ = call(desk, "/api/desk/status", {"id": "nobody", "status": "paused"})
+        st_anon2, _ = call(anon, "/api/desk/status", {"id": mid, "status": "paused"})
+        evs = [r[1] for r in _csv.reader(raw(desk, f"/api/desk/log.csv?from={today_s}&to={today_s}")[1].lstrip("\ufeff").splitlines())
+               if len(r) > 2 and r[2] == "Minutes Reader"]
+        state = next(x["status"] for x in call(desk, "/api/desk/readers")[1] if x["id"] == mid)
+        check("pausing and reopening a reader is logged for the activity download; only active or paused is taken",
+              (st_p, st_in, st_r, st_bad, st_none, st_anon2) == (200, 401, 200, 400, 404, 401)
+              and "reader_paused" in evs and "reader_reopened" in evs and state == "active",
+              f"{st_p} {st_in} {st_r} {st_bad} {st_none} {st_anon2} {evs}")
         check("a bad range is refused, a formula stays text, and only the desk downloads",
               bad == [400, 400, 400] and st_anon == 401 and any(r[4] == "'=HYPERLINK(1)" for r in rows[1:]), f"{bad} {st_anon}")
 
