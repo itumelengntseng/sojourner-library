@@ -192,6 +192,15 @@ def pages_check(base, slug, b_pages):
             pg.locator("#foryou").screenshot(path=str(Path(SHOTS) / "your-room-note-from-the-author.png"))
         check("Your room shows the author's note to this reader at the top, signed Itumeleng Ntseng",
               "A NOTE FOR YOU FROM THE AUTHOR" in fy.upper() and "Placeholder note for the second reader." in fy and "Itumeleng Ntseng" in fy, fy[:120])
+        # CL41 in the browser: answer the note from Your room
+        if pg.query_selector("#ansf"):
+            pg.fill("#anstext", "Placeholder answer from the browser.")
+            pg.click("#ansf button[type=submit]")
+            pg.wait_for_selector("#ansdone")
+        ans_msg = pg.inner_text("#ansmsg") if pg.query_selector("#ansmsg") else ""
+        pg.reload(wait_until="networkidle")
+        check("Your room answers the author's note once: the form goes, and stays gone after a reload",
+              "with the author" in ans_msg and pg.query_selector("#ansf") is None and pg.query_selector("#ansdone") is not None, ans_msg)
         yr = pg.inner_text("#reading")
         bars = pg.evaluate("document.querySelectorAll('#reading .days li').length + 100 * document.querySelectorAll('#reading .strip span').length")
         check("Your room shows the reader's last 14 days as a strip (and a list for screen readers), with pages and minutes", bars == 1414 and " pages, about " in yr, yr[:80].replace("\n", " / "))
@@ -349,6 +358,8 @@ def pages_check(base, slug, b_pages):
             pg.click("#pulse button[data-oner]")
             pg.wait_for_function("document.querySelector('#rdetail').textContent.includes('Gone Quiet Reader')")
         foc = pg.evaluate("document.activeElement && document.activeElement.id")
+        answers_txt = pg.inner_text("#answers") if pg.query_selector("#answers") else ""
+        check("the desk lists readers' answers to its notes", "Second Reader" in answers_txt and "Placeholder answer from the browser." in answers_txt, answers_txt[:120])
         # CL39 in the browser: the One reader view shows the waiting note, and a new one can be left
         waiting_txt = pg.input_value("#rntext") if pg.query_selector("#rntext") else ""
         wait_line = pg.inner_text("#rnform") if pg.query_selector("#rnform") else ""
@@ -1084,6 +1095,29 @@ def main():
               and (exp_note or {}).get("text") == "Placeholder note to one reader." and gone is None and gone_desk is None
               and st_clr == 200 and "cleared" in clr["message"] and cleared is None,
               f"{st_nd} {st_bad} {st_long} {st_ok} {waiting} {still} {seen} {other} {exp_note} {gone} {gone_desk} {cleared}")
+        # CL41: a reader answers the author's note, once
+        st_a_anon, _ = call(anon, "/api/room/answer", {"text": "hi"})
+        st_a_none, _ = call(r2, "/api/room/answer", {"text": "hi"})
+        call(desk, "/api/desk/reader-note", {"id": tid, "text": "Placeholder note to answer."})
+        st_a_empty, _ = call(q, "/api/room/answer", {"text": "   "})
+        st_a_long, _ = call(q, "/api/room/answer", {"text": "x" * 201})
+        st_a_ok, a_ok = call(q, "/api/room/answer", {"text": " Placeholder   answer. "})
+        st_a_twice, _ = call(q, "/api/room/answer", {"text": "again"})
+        room_ans = (call(q, "/api/room")[1].get("note_for_you") or {}).get("answered")
+        st_da_anon, _ = call(anon, "/api/desk/answers")
+        desk_ans = call(desk, "/api/desk/answers")[1]
+        one_ans = call(desk, f"/api/desk/reader?id={tid}")[1].get("answers")
+        req = urllib.request.Request(base + "/api/room/export")
+        with q.open(req, timeout=30) as resp:
+            exp_ans = json.loads(resp.read().decode("utf-8")).get("answers_to_the_author")
+        call(desk, "/api/desk/reader-note", {"id": tid, "text": ""})
+        mine_a = [a for a in desk_ans if a["reader"] == tid]
+        check("a reader answers the author's note once (signed in, a note to answer, 1-200 characters); the desk lists it and One reader shows it; it is in their data",
+              st_a_anon == 401 and st_a_none == 404 and st_a_empty == 400 and st_a_long == 400 and st_a_ok == 200 and "with the author" in a_ok["message"]
+              and st_a_twice == 400 and room_ans is True and st_da_anon == 401
+              and mine_a and mine_a[0]["text"] == "Placeholder answer." and mine_a[0]["note"] == "Placeholder note to answer." and mine_a[0]["name"] == "Test Reader"
+              and one_ans and one_ans[0]["text"] == "Placeholder answer." and exp_ans and exp_ans[-1]["text"] == "Placeholder answer.",
+              f"{st_a_anon} {st_a_none} {st_a_empty} {st_a_long} {st_a_ok} {st_a_twice} {room_ans} {st_da_anon} {mine_a} {one_ans} {exp_ans}")
         call(desk, "/api/desk/reader-note", {"id": gq, "text": "Placeholder note for the quiet reader."})
 
         # CL21: a note from the author on the shelf and in every reader's room

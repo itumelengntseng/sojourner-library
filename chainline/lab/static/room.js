@@ -390,7 +390,7 @@ if (page === "room") {
       <td><a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}">${b.page === null ? "Start" : "Continue"}<span class="sr"> ${esc(b.title)}</span></a></td></tr>`;
     const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>
       <td><button class="btn small" data-h="${esc(d.handle)}"${data.remove_wait_days ? " disabled" : ""}>Remove<span class="sr"> ${esc(d.label)}</span></button></td></tr>`;
-    $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p>${data.note_for_you ? `<aside class="notice" id="foryou" aria-labelledby="foryouh"><h2 class="kicker" id="foryouh">A note for you from the author</h2><p>${esc(data.note_for_you.text)}</p><p class="facts">${esc(new Date(data.note_for_you.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}))} · Itumeleng Ntseng</p></aside>` : ""}<aside class="notice" id="notice" hidden></aside>
+    $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p>${data.note_for_you ? `<aside class="notice" id="foryou" aria-labelledby="foryouh"><h2 class="kicker" id="foryouh">A note for you from the author</h2><p>${esc(data.note_for_you.text)}</p><p class="facts">${esc(new Date(data.note_for_you.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}))} · Itumeleng Ntseng</p>${data.note_for_you.answered ? '<p class="facts" id="ansdone">You answered this note.</p>' : `<form id="ansf" class="ansf"><label for="anstext">Answer the author (once, up to 200 characters)</label><textarea id="anstext" rows="2" maxlength="200"></textarea><p class="row" style="margin-top:8px"><button class="btn small" type="submit">Send my answer</button></p></form>`}<p id="ansmsg" tabindex="-1" aria-live="polite"></p></aside>` : ""}<aside class="notice" id="notice" hidden></aside>
       <section class="desk-like"><h2 id="bookshead" tabindex="-1">Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
       <tbody>${started.concat(rest).map(row).join("")}</tbody></table></div></section>
       ${finished.length ? `<section class="desk-like" id="finished"><h2>Finished · ${esc(finished.length)} book${finished.length === 1 ? "" : "s"}</h2>
@@ -423,6 +423,13 @@ if (page === "room") {
       <label for="pwr">New password again</label><input id="pwr" type="password" autocomplete="new-password" minlength="8" required>
       <p id="pwmsg" aria-live="polite"></p><button class="btn go">Change password</button></form></section>`;
     notice($("#notice"));
+    if ($("#ansf")) $("#ansf").onsubmit = async e => {  // CL41: answer the author's note, once
+      e.preventDefault();
+      const r = await api("/api/room/answer", {text: $("#anstext").value});
+      $("#ansmsg").textContent = r.data.message || r.data.error || "That didn't send.";
+      if (r.status === 200) { $("#ansf").outerHTML = '<p class="facts" id="ansdone">You answered this note.</p>'; }
+      $("#ansmsg").focus();
+    };
     $("#pwf").onsubmit = async e => {
       e.preventDefault();
       if ($("#pwn").value !== $("#pwr").value) { $("#pwmsg").textContent = "The two new passwords don't match."; return; }
@@ -530,6 +537,7 @@ if (page === "desk") {
         <form id="rnform"><p class="facts" style="margin:0 0 6px">${d.note ? (d.note.seen ? `Seen ${esc(new Date(d.note.seen * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}; it goes when they next open a page.` : "Waiting: they haven't opened Your room since.") : "Shown at the top of their room until they next open a page after seeing it."}</p>
           <label for="rntext">Your note to ${esc(d.name)} (up to 280 characters)</label><textarea id="rntext" maxlength="280" rows="2">${esc(d.note ? d.note.text : "")}</textarea>
           <p class="row" style="margin-top:8px"><button class="btn go" type="submit">Leave the note</button>${d.note ? '<button class="btn" type="button" id="rnclear">Clear it</button>' : ""}</p><p id="rnmsg" tabindex="-1" aria-live="polite"></p></form>
+        ${d.answers.length ? `<h3 class="mini">Their answers to your notes</h3><ul class="plain">${d.answers.map(a => `<li>“${esc(a.text)}” · ${esc(new Date(a.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}<br><span class="facts">to your note “${esc(a.note)}”</span></li>`).join("")}</ul>` : ""}
         <h3 class="mini">Books</h3><ul class="plain">${d.books.map(b => `<li><b>${esc(b.title)}</b> · ${esc(b.holding)} · ${b.page ? `at page ${esc(b.page)} of ${esc(b.pages)}, furthest ${esc(b.furthest)}` : "not opened"}</li>`).join("")}</ul>
         <h3 class="mini">Asking for · ${esc(d.requests.length)} open</h3><ul class="plain">${d.requests.map(x => `<li><b>${esc(x.book)}</b> · asked ${esc(new Date(x.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}${x.note ? ` · “${esc(x.note)}”` : ""}</li>`).join("") || "<li>No requests waiting.</li>"}</ul>
         <h3 class="mini">Bookmarks · ${esc(d.bookmarks)}</h3>${d.bookmarks_by_book.length ? `<ul class="plain">${d.bookmarks_by_book.map(x => `<li><b>${esc(x.title)}</b> · ${esc(x.count)}</li>`).join("")}</ul>` : "<p>None yet.</p>"}
@@ -568,6 +576,8 @@ if (page === "desk") {
       const r = await api("/api/desk/request", {id: b.dataset.rq, action: b.dataset.a});
       $("#rqmsg").textContent = r.data.message || r.data.error || ""; load();
     });
+    const an = await api("/api/desk/answers");  // CL41
+    $("#answers").innerHTML = (an.data || []).map(a => `<li><b>${esc(a.name)}</b> · ${esc(day(a.at))}: “${esc(a.text)}”<br><span class="facts">to your note “${esc(a.note)}”</span></li>`).join("") || "<li>No answers in the last 30 days.</li>";
     const iv = await api("/api/desk/invites");
     $("#invites").innerHTML = (iv.data || []).map(i => `<tr><td><b>${esc(i.name)}</b>${i.kind === "reset" ? " · password reset" : ""}<br>${esc(i.email)}</td><td>${esc(new Date(i.exp * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}</td>
       <td><button class="btn small" data-inv="${esc(i.id)}">Cancel<span class="sr"> the invitation for ${esc(i.name)}</span></button></td></tr>`).join("") || `<tr><td colspan="3">No invitations waiting.</td></tr>`;

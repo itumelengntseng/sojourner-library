@@ -210,3 +210,6 @@ ul.plain li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
 /* CL40: back to the furthest page, under the chapter's time left */
 .tofar{margin:-14px 0 18px}
 .tofar .btn{color:inherit;border-color:currentColor;font-family:Literata,Georgia,serif;font-weight:400}
+/* CL41: answering the author's note in Your room */
+.notice .ansf{margin-top:10px}
+.notice .ansf textarea{width:100%}

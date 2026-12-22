@@ -459,6 +459,12 @@ class Handler(BaseHTTPRequestHandler):
                                     "holding": holding(rs[v["reader"]], v["book"])["label"] if v["reader"] in rs else ""}
                                    for k, v in sorted(load("requests.json", {}).items(), key=lambda kv: kv[1]["at"])
                                    if v["status"] == "open"])
+        if path == "/api/desk/answers":  # CL41: readers' answers to the author's notes, newest first, last 30 days
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            rs, since = readers(), time.time() - 30 * 86400
+            out = [{"reader": k, "name": rs[k]["name"], **a} for k, v in load("note_answers.json", {}).items() if k in rs for a in v if a["at"] >= since]
+            return self.send(200, sorted(out, key=lambda a: -a["at"]))
         if path == "/api/desk/invites":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -550,6 +556,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"pages": mine, "notes": notes_of(s["reader"], slug)})
         if path == "/api/ask":
             return self.ask(b)
+        if path == "/api/room/answer":
+            return self.answer_note(b)
         if path == "/api/welcome":
             return self.welcome(b)
         if path == "/api/quote":
@@ -847,7 +855,7 @@ class Handler(BaseHTTPRequestHandler):
             if mine_note and not mine_note.get("seen"):
                 mine_note["seen"] = int(time.time())
                 save("reader_notes.json", notes)
-        for_you = {"text": mine_note["text"], "at": mine_note["at"]} if mine_note else None
+        for_you = {"text": mine_note["text"], "at": mine_note["at"], "answered": bool(mine_note.get("answered"))} if mine_note else None
         return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "bookmarks": bookmarks, "note_for_you": for_you,
                                "devices": devices, "max": MAX_DEVICES,
                                "reading": reading,
@@ -884,6 +892,7 @@ class Handler(BaseHTTPRequestHandler):
             "bookmarks": load("bookmarks.json", {}).get(rid, {}),
             "bookmark_notes": load("bookmark_notes.json", {}).get(rid, {}),
             "note_from_the_author": {k: v for k, v in load("reader_notes.json", {}).get(rid, {}).items() if k in ("text", "at")} or None,
+            "answers_to_the_author": load("note_answers.json", {}).get(rid, []),
             "book_requests": [{k: v for k, v in x.items() if k != "reader"} for x in load("requests.json", {}).values() if x["reader"] == rid],
             "activity": events,
             "not_included": "Your password is kept only as a scrambled hash, so it isn't in this file.",
@@ -994,9 +1003,36 @@ class Handler(BaseHTTPRequestHandler):
             "bookmarks_by_book": [{"title": titles[k], "count": len(v)} for k, v in marks.items() if k in titles and v],
             "accessible": bool(r.get("accessible")),
             "note": load("reader_notes.json", {}).get(rid),
+            "answers": load("note_answers.json", {}).get(rid, [])[-3:][::-1],
             "days": [{"day": d, "pages": per_day[d]} for d in days], "refused": refused,
             "books": books, "quotes_this_month": len(quotes), "quotes_left": max(0, QUOTES_A_MONTH - len(quotes)),
             "devices": [{"label": info.get(d, {}).get("label", "A device"), "last": info.get(d, {}).get("last")} for d in r["devices"]]})
+
+    def answer_note(self, b):
+        """CL41: a reader answers the author's note to them, once, in a few words."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin", "message": "Sign in to answer."})
+        rid = s["reader"]
+        text = re.sub(r"\s+", " ", str(b.get("text") or "")).strip()
+        if not text:
+            return self.send(400, {"error": "Write a few words first."})
+        if len(text) > ASK_NOTE_MAX:
+            return self.send(400, {"error": f"Keep the answer to {ASK_NOTE_MAX} characters."})
+        with LOCK:
+            notes = load("reader_notes.json", {})
+            n = notes.get(rid)
+            if not n:
+                return self.send(404, {"error": "There is no note to answer."})
+            if n.get("answered"):
+                return self.send(400, {"error": "You have answered this note already."})
+            n["answered"] = int(time.time())
+            save("reader_notes.json", notes)
+            ans = load("note_answers.json", {})
+            ans[rid] = (ans.get(rid, []) + [{"note": n["text"], "text": text, "at": n["answered"]}])[-20:]
+            save("note_answers.json", ans)
+        log("note_answered", reader=rid, length=len(text))
+        return self.send(200, {"ok": True, "message": "Your answer is with the author."})
 
     def ask(self, b):
         """A reader asks the author for a book that is closed to them. One open request a book."""
