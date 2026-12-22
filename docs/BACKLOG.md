@@ -99,7 +99,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL41 (22 Dec) A reader can answer the author's note once, in up to 200 characters, from Your room; the answer shows in the desk's One reader view and the requests list, is logged, and is in "Download my data". Acceptance: one answer a note; desk-only to read; 400 over the limit.
 - [x] L12 (22 Dec) The work page shows "Before this in the series" and "Next in the series" (by `series_order`), with each one's reading time at the reader's own pace; nothing shows for a work in no series. Acceptance: unit tests for the neighbours; QA step on a local shared-series copy.
 - [x] L13 (22 Dec) The reading-time box answers "how long to finish the series?" and "can I finish the series by <date>?" for the work's series (words left across every work in it, from the reader's bookmarks). Acceptance: parser and engine unit tests; one end-to-end answer.
-- [ ] QA91 QA pass across both houses after CL41, L12 and L13.
+- [x] QA91 (22 Dec) QA pass across both houses after CL41, L12 and L13.
+
+### Ideas for run 26 (not started; each adds something a reader or Itu can use)
+- CL42 From a book's "Gone quiet" list on the desk, leave one note for every reader in it at once ("Leave this note for all N"), each shown in their own room as in CL39; logged once with the count. Acceptance: desk-only; readers outside the list get nothing; each reader's existing note is replaced only after a confirm.
+- L14 The ledger gains "Your series": for each series the reader has begun, works finished of N, the share of its words read, and the time left at their pace, linked to the next unfinished work. Acceptance: unit tests for the sums; QA step on a local shared-series copy.
+- L15 The reading-time box answers "what should I read next in the series?" with the first work in series order the reader hasn't finished (and how long it is at their pace), or says they've read the whole series. Acceptance: engine unit tests; one end-to-end answer.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

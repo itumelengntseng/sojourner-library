@@ -195,6 +195,8 @@ def pages_check(base, slug, b_pages):
         # CL41 in the browser: answer the note from Your room
         if pg.query_selector("#ansf"):
             pg.fill("#anstext", "Placeholder answer from the browser.")
+            if SHOTS:
+                pg.locator("#foryou").screenshot(path=str(Path(SHOTS) / "your-room-answer-the-author.png"))
             pg.click("#ansf button[type=submit]")
             pg.wait_for_selector("#ansdone")
         ans_msg = pg.inner_text("#ansmsg") if pg.query_selector("#ansmsg") else ""
@@ -359,6 +361,8 @@ def pages_check(base, slug, b_pages):
             pg.wait_for_function("document.querySelector('#rdetail').textContent.includes('Gone Quiet Reader')")
         foc = pg.evaluate("document.activeElement && document.activeElement.id")
         answers_txt = pg.inner_text("#answers") if pg.query_selector("#answers") else ""
+        if SHOTS and pg.query_selector("#answers"):
+            pg.locator("section:has(#answers)").screenshot(path=str(Path(SHOTS) / "desk-answers.png"))
         check("the desk lists readers' answers to its notes", "Second Reader" in answers_txt and "Placeholder answer from the browser." in answers_txt, answers_txt[:120])
         # CL39 in the browser: the One reader view shows the waiting note, and a new one can be left
         waiting_txt = pg.input_value("#rntext") if pg.query_selector("#rntext") else ""
