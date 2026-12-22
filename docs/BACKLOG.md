@@ -18,7 +18,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL5 (22 Dec) Pulse on the desk: where readers stop, by chapter (furthest page per reader from room.log), as a bar list.
 - [x] CL6 (22 Dec) Quote cards: highlight up to 280 characters, make a card image (title, "Itumeleng Ntseng", "Read chapter one free in Chainline"), 10 a month per reader, logged with the reader's mark.
 - [x] CL7 (22 Dec) "Both ways" saga map: two orders (lived / written) from `chainline/saga.json`, set by Itu; placeholder orders until then. The last page of a book opens the next one in the reader's chosen order.
-- [ ] CL8 Holdings without payment (Round 1, the invited room): per reader, per book, "own" or "borrow until <date>". The desk grants and ends them, and a book closes when its borrow ends (highlights wait).
+- [x] CL8 (22 Dec) Holdings without payment (Round 1, the invited room): per reader, per book, "own" or "borrow until <date>". The desk grants and ends them, and a book closes when its borrow ends (highlights wait).
 - [ ] CL9 Hosting plan for Round 1 online. Write `chainline/DEPLOY.md`: HTTPS, where the master key lives, backups, costs. Opening accounts goes under NEEDS ITU.
 
 ### The Library (`library/`)

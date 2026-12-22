@@ -298,6 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             rs = readers()
             return self.send(200, [{"id": k, "name": v["name"], "email": v["email"], "code": v["code"],
                                     "accessible": bool(v.get("accessible")),
+                                    "holdings": {b["slug"]: holding(v, b["slug"]) for b in ROOM.shelf},
                                     "status": v["status"], "devices": len(v["devices"]), "pattern": marks.chain_gaps(v["code"])}
                                    for k, v in rs.items()])
         if path == "/api/desk/pulse":
@@ -365,6 +366,29 @@ class Handler(BaseHTTPRequestHandler):
                     r["session"] = None
                     save("readers.json", rs)
             return self.send(200, {"ok": True})
+        if path == "/api/desk/holding":
+            kind, slug = b.get("kind"), b.get("book")
+            until = str(b.get("until") or "")
+            if kind not in ("own", "borrow", "none", "open-all") or (kind != "open-all" and slug not in ROOM.metas):
+                return self.send(400, {"error": "Choose a book and own, borrow or none."})
+            if kind == "borrow" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", until):
+                return self.send(400, {"error": "A borrow needs an end date."})
+            with LOCK:
+                rs = readers()
+                if b.get("id") not in rs:
+                    return self.send(404, {"error": "No such reader."})
+                r = rs[b["id"]]
+                if kind == "open-all":
+                    r.pop("holdings", None)
+                else:
+                    hs = r.setdefault("holdings", {})
+                    if kind == "none":
+                        hs.pop(slug, None)
+                    else:
+                        hs[slug] = {"kind": kind, **({"until": until} if kind == "borrow" else {})}
+                save("readers.json", rs)
+            log("holding", reader=b["id"], book=slug or "", kind=kind, until=until if kind == "borrow" else "")
+            return self.send(200, {"ok": True})
         if path == "/api/desk/accessible":
             with LOCK:
                 rs = readers()
@@ -426,6 +450,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, {"error": "No such page."})
         rid = s["reader"]
         me = readers()[rid]
+        if n >= meta.get("free_pages", 0) and not holding(me, slug)["open"]:
+            return self.send(403, {"error": "closed", "message": holding(me, slug)["message"]})
         font = None if me.get("accessible") else s["font"]
         inv = {} if font is None else {v: k for k, v in ROOM.perms[font].items()}
         squash = lambda t: " ".join(t.replace(marks.NBSP, " ").split())
@@ -467,7 +493,8 @@ class Handler(BaseHTTPRequestHandler):
                 p = {**p, "page": min(p["page"], b["pages"] - 1)}
             books.append({"slug": b["slug"], "title": b["title"], "author": b["author"], "colour": b.get("colour"),
                           "pages": b["pages"], "page": p["page"] if p else None,
-                          "pct": round(100 * (p["page"] + 1) / b["pages"]) if p else 0, "at": p["at"] if p else None})
+                          "pct": round(100 * (p["page"] + 1) / b["pages"]) if p else 0, "at": p["at"] if p else None,
+                          "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"}})
         info = r.get("device_info", {})
         devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
@@ -528,6 +555,11 @@ class Handler(BaseHTTPRequestHandler):
             code, who = me["code"], rid
             every = bool(me.get("accessible"))
             font = None if every else s["font"]
+            if n >= meta.get("free_pages", 0):
+                h = holding(me, slug)
+                if not h["open"]:
+                    log("closed", reader=rid, book=slug, page=n)
+                    return self.send(403, {"error": "closed", "message": h["message"]})
         else:
             if n >= meta.get("free_pages", 0):
                 return self.send(401, {"error": "signin", "message": "Sign in to keep reading."})
@@ -596,6 +628,27 @@ def mark_glossary(paras, pat, lookup):
                 new.append([text[last:], em])
         out.append(new)
     return out, used
+
+
+def holding(r, slug, today=None):
+    """What a reader holds of a book. Readers with no holdings at all (from before
+    holdings, or never set at the desk) read every book; once the desk sets any holding,
+    a reader reads past chapter one only in books they own or have on a running borrow."""
+    today = today or time.strftime("%Y-%m-%d")
+    hs = r.get("holdings")
+    if hs is None:
+        return {"kind": "open", "open": True, "label": "Open (no holdings set)"}
+    h = hs.get(slug)
+    if not h:
+        return {"kind": "none", "open": False, "label": "Chapter one only",
+                "message": "Chapter one is free. Ask the author to lend or give you this book to read on."}
+    if h.get("kind") == "own":
+        return {"kind": "own", "open": True, "label": "Yours"}
+    until = h.get("until", "")
+    if until >= today:
+        return {"kind": "borrow", "open": True, "until": until, "label": f"Borrowed until {until}"}
+    return {"kind": "ended", "open": False, "until": until, "label": f"Borrow ended {until}",
+            "message": f"Your borrow of this book ended on {until}. Your place is kept; ask the author to lend it again."}
 
 
 def saga():

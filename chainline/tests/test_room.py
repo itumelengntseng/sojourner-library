@@ -356,6 +356,36 @@ def main():
         st3, _ = call(q, "/api/saga/choose", {"order": "sideways"})
         check("a reader's chosen order is kept by the room", st == 200 and sg.get("chosen") == "lived" and st3 == 400)
 
+        # CL8: holdings
+        import datetime
+        day = lambda d: (datetime.date.today() + datetime.timedelta(days=d)).isoformat()
+        tid = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Test Reader")["id"]
+        past = min(fp + 1, b["pages"] - 1)
+        hold = lambda **kw: call(desk, "/api/desk/holding", {"id": tid, "book": slug, **kw})[0]
+        st_page = lambda book=slug: call(q, f"/api/page?book={book}&n={past}")
+        hold(kind="borrow", until=day(-1))
+        st, cl = st_page()
+        st_free, _ = call(q, f"/api/page?book={slug}&n=0")
+        check("a book closes when its borrow ends, chapter one stays free", st == 403 and cl.get("error") == "closed"
+              and "ended" in cl.get("message", "") and st_free == 200, cl.get("message", ""))
+        hold(kind="borrow", until=day(1))
+        st_b, _ = st_page()
+        st_other, oth = st_page("placeholder-edition-two")
+        check("a running borrow reads on; a book not held stops after chapter one",
+              st_b == 200 and st_other == 403 and "Ask the author" in oth.get("message", ""), f"{st_b} {st_other}")
+        hold(kind="own")
+        st_o, _ = st_page()
+        st, mine = call(q, "/api/room")
+        labels = {x["slug"]: x["holding"]["label"] for x in mine["books"]}
+        check("an owned book reads on, and your room says what you hold",
+              st_o == 200 and labels.get(slug) == "Yours" and labels.get("placeholder-edition-two") == "Chapter one only", str(labels))
+        st_bad = hold(kind="borrow", until="")
+        st_anon, _ = call(anon, "/api/desk/holding", {"id": tid, "book": slug, "kind": "own"})
+        check("holdings are the desk's to set, and a borrow needs a date", st_bad == 400 and st_anon == 401)
+        call(desk, "/api/desk/holding", {"id": tid, "kind": "open-all"})
+        st_all, _ = st_page("placeholder-edition-two")
+        check("clearing holdings opens every book again", st_all == 200)
+
         # CL5: pulse — where readers stop, by chapter
         st, pl = call(desk, "/api/desk/pulse")
         bk = next((x for x in pl if x["slug"] == slug), {}) if st == 200 else {}

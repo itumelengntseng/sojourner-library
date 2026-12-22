@@ -149,3 +149,4 @@ body.quoting .text{-webkit-user-select:text;user-select:text}
 .next .kicker{color:inherit;opacity:.7}
 .next .btn.go{background:#1c1a14;color:#f6f2e8;border-color:#1c1a14;font-family:var(--label)}
 .night .next .btn.go{background:#d8d2c4;color:#141414;border-color:#d8d2c4}
+select{font:16px var(--label);padding:10px;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);max-width:100%}

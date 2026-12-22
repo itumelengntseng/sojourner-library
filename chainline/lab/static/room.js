@@ -41,20 +41,24 @@ if (page === "front") {
 // ---------- book page: one decision on one screen ----------
 if (page === "book") {
   const slug = new URLSearchParams(location.search).get("b");
-  Promise.all([api("/api/shelf"), who(), api("/api/progress")]).then(([{data}, me, prog]) => {
+  Promise.all([api("/api/shelf"), who(), api("/api/progress"), api("/api/room")]).then(([{data}, me, prog, mine]) => {
+    const held = ((mine.data.books || []).find(x => x.slug === slug) || {}).holding;
     const b = data.find(x => x.slug === slug);
     if (!b) { $("#piece").innerHTML = `<div><h1>No such book.</h1><p><a href="/">Back to the shelf</a></p></div>`; return; }
     document.title = `${b.title} · Chainline`;
     // a signed-in reader's place is kept by the room, so it follows them to any device
     const at = me.reader ? ((prog.data[slug] || {}).page || 0) : savedPage(slug), read = `/read?book=${encodeURIComponent(slug)}`;
     let go, alt = "";
-    if (at > 0 && at < b.pages) go = `Continue at page ${at + 1}`;
+    const shut = held && !held.open;
+    if (shut && at < b.free_pages) go = at > 0 ? `Continue at page ${at + 1}` : "Read chapter one free";
+    else if (shut) { go = "See your room"; }
+    else if (at > 0 && at < b.pages) go = `Continue at page ${at + 1}`;
     else if (me.reader) go = "Start reading";
     else { go = "Read chapter one free"; alt = `<p class="alt">Have an invitation? <a href="/login?next=${encodeURIComponent(read)}">Sign in</a> to read on after chapter one.</p>`; }
     $("#piece").innerHTML = `${field(b)}<div class="plate"><p class="kicker">${esc(b.kind === "book" ? "Book" : b.kind || "Book")}</p>
       <h1>${esc(b.title)}</h1>${b.subtitle ? `<p style="margin:0 0 6px">${esc(b.subtitle)}</p>` : ""}<span class="by">${esc(b.author)}</span>
-      ${b.blurb ? `<p class="blurb">${esc(b.blurb)}</p>` : ""}<p class="facts" style="margin:0">${esc(facts(b))} · ${esc(b.pages)} pages</p>
-      <p class="decide"><a class="btn go" href="${read}">${esc(go)}</a></p>${alt}<p class="alt"><a href="/">‹ The shelf</a></p></div>`;
+      ${b.blurb ? `<p class="blurb">${esc(b.blurb)}</p>` : ""}<p class="facts" style="margin:0">${esc(facts(b))} · ${esc(b.pages)} pages</p>${held && held.kind !== "open" ? `<p style="margin:6px 0 0"><b>${esc(held.label)}</b></p>` : ""}
+      <p class="decide"><a class="btn go" href="${go === "See your room" ? "/room" : read}">${esc(go)}</a></p>${alt}<p class="alt"><a href="/">‹ The shelf</a></p></div>`;
   });
 }
 
@@ -103,6 +107,10 @@ if (page === "reader") {
     const {status, data} = await api(`/api/page?book=${encodeURIComponent(book)}&n=${i}`);
     if (status === 401) {
       $("#text").innerHTML = `<div class="gate card"><h2>The free pages end here.</h2><p>Sign in to keep reading.</p><a class="btn go" href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Sign in</a></div>`;
+      return;
+    }
+    if (status === 403 && data.error === "closed") {
+      $("#text").innerHTML = `<div class="gate"><h2>This book is closed to you for now.</h2><p>${esc(data.message)}</p><p><a class="btn go" href="/room">Your room</a></p></div>`;
       return;
     }
     if (status !== 200) { toast(data.message || data.error || "That page didn't open."); return; }
@@ -230,7 +238,7 @@ if (page === "room") {
     if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
     const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
-      <td>${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}
+      <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}
       ${b.page === null ? "" : `<br><span class="bar-pct" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, b.pct))}%"></span></span>`}</td>
       <td><a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}">${b.page === null ? "Start" : "Continue"}<span class="sr"> ${esc(b.title)}</span></a></td></tr>`;
     const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>
@@ -268,6 +276,26 @@ if (page === "desk") {
       <button class="btn small" data-acc="${esc(r.id)}" data-on="${r.accessible ? "" : "1"}">${r.accessible ? "Accessible mode off" : "Accessible mode on"}</button></div></td></tr>`).join("") : `<tr><td colspan="4">No readers yet. Add one below.</td></tr>`;
     document.querySelectorAll("#readers button[data-id]").forEach(b => b.onclick = async () => { await api("/api/desk/status", {id: b.dataset.id, status: b.dataset.s, clear_devices: !!b.dataset.clear}); load(); });
     document.querySelectorAll("#readers button[data-acc]").forEach(b => b.onclick = async () => { await api("/api/desk/accessible", {id: b.dataset.acc, on: !!b.dataset.on}); load(); });
+    // holdings: pick a reader, then own / borrow until / none per book
+    const pick = $("#hr"), keep = pick.value;
+    pick.innerHTML = data.map(r => `<option value="${esc(r.id)}">${esc(r.name)} · ${esc(r.email)}</option>`).join("");
+    if (data.some(r => r.id === keep)) pick.value = keep;
+    const drawHold = () => {
+      const r = data.find(x => x.id === pick.value); if (!r) { $("#hold").innerHTML = ""; return; }
+      const soon = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+      $("#hold").innerHTML = Object.entries(r.holdings).map(([slug, h]) => `<tr><td><b>${esc(slug)}</b></td><td>${esc(h.label)}</td>
+        <td><div class="row"><select aria-label="Holding for ${esc(slug)}" data-k="${esc(slug)}"><option value="own"${h.kind === "own" ? " selected" : ""}>Own</option>
+        <option value="borrow"${h.kind === "borrow" ? " selected" : ""}>Borrow until</option><option value="none"${["none", "ended", "open"].includes(h.kind) ? " selected" : ""}>None (chapter one only)</option></select>
+        <input type="date" aria-label="Borrow until, ${esc(slug)}" data-u="${esc(slug)}" value="${esc(h.until || soon)}" style="width:auto"></div></td>
+        <td><button class="btn small" data-save="${esc(slug)}">Save<span class="sr"> ${esc(slug)}</span></button></td></tr>`).join("");
+      document.querySelectorAll("#hold button[data-save]").forEach(btn => btn.onclick = async () => {
+        const k = btn.dataset.save, kind = document.querySelector(`select[data-k="${CSS.escape(k)}"]`).value;
+        const res = await api("/api/desk/holding", {id: r.id, book: k, kind, until: document.querySelector(`input[data-u="${CSS.escape(k)}"]`).value});
+        $("#hmsg").textContent = res.status === 200 ? "Saved." : (res.data.error || "That didn't save."); load();
+      });
+    };
+    pick.onchange = drawHold; drawHold();
+    $("#hopen").onclick = async () => { const res = await api("/api/desk/holding", {id: pick.value, kind: "open-all"}); $("#hmsg").textContent = res.status === 200 ? "Every book is open to this reader." : res.data.error; load(); };
     const pl = await api("/api/desk/pulse");
     $("#pulse").innerHTML = (pl.data || []).map(bk => {
       const top = Math.max(1, ...bk.chapters.map(c => c.stopped));
