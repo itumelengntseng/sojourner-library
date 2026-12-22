@@ -62,7 +62,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL28 (22 Dec) "Your reading" in Your room: the reader's own pages read per day for the last 14 days, as bars, and about how many minutes in all.
 - [x] CL29 (22 Dec; defect found building CL28) A reader who hit the pace limit while a page was opening was left on "Opening the page…" with a toast that vanished, and the page never opened. The room now says how many seconds to wait (`retry`), and the reading page shows it and opens the page by itself.
 - [x] L7 (22 Dec) The Send to Chainline form previews the Chainline card (colour field, title, subtitle, "Itumeleng Ntseng") live as Itu edits it.
-- [ ] QA84 QA pass across both houses after CL27, CL28 and L7.
+- [x] QA84 (22 Dec) QA pass across both houses after CL27–CL29 and L7.
+
+### Ideas for run 21 (not started; each adds something a reader or Itu can use)
+- CL30 The front shelf, for a signed-in reader, marks each book with where they are ("Continue · 42%", "Finished", "2 new chapters"), so the home page answers "where was I?" without opening Your room.
+- CL31 Pulse over time on the desk: readers active in the last 7 and 30 days, and pages read per week for each book (from room.log), to see whether a book is being read now.
+- CL32 The desk's "One reader" view lists the reader's open requests and bookmarks count, and links to their activity download (filtered to them).
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
