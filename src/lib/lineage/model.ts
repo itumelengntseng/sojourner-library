@@ -124,10 +124,17 @@ export function generations(l: Lineage): Map<string, number> {
     for (const k of l.links) {
       if (k.kind === "parent") {
         const want = (g.get(k.parent) ?? 0) + 1;
-        if ((g.get(k.child) ?? 0) < want) (g.set(k.child, want), (changed = true));
+        if ((g.get(k.child) ?? 0) < want) {
+          g.set(k.child, want);
+          changed = true;
+        }
       } else {
         const m = Math.max(g.get(k.a) ?? 0, g.get(k.b) ?? 0);
-        for (const x of [k.a, k.b]) if ((g.get(x) ?? 0) < m) (g.set(x, m), (changed = true));
+        for (const x of [k.a, k.b])
+          if ((g.get(x) ?? 0) < m) {
+            g.set(x, m);
+            changed = true;
+          }
       }
     }
     if (!changed) break;

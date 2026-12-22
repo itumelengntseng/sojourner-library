@@ -11,6 +11,7 @@ export function LineageExplorer({ lineage }: { lineage: Lineage }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState({ k: 1, tx: 0, ty: 0 });
   const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const nodeRefs = useRef(new Map<string, SVGGElement>());
 
   const data = useMemo(() => filterCanon(lineage, canon), [lineage, canon]);
@@ -22,8 +23,13 @@ export function LineageExplorer({ lineage }: { lineage: Lineage }) {
     const spouses = new Map<string, string[]>();
     const add = (m: Map<string, string[]>, k: string, v: string) => m.set(k, [...(m.get(k) ?? []), v]);
     for (const k of data.links) {
-      if (k.kind === "parent") (add(parents, k.child, k.parent), add(children, k.parent, k.child));
-      else (add(spouses, k.a, k.b), add(spouses, k.b, k.a));
+      if (k.kind === "parent") {
+        add(parents, k.child, k.parent);
+        add(children, k.parent, k.child);
+      } else {
+        add(spouses, k.a, k.b);
+        add(spouses, k.b, k.a);
+      }
     }
     return { parents, children, spouses };
   }, [data]);
@@ -88,20 +94,24 @@ export function LineageExplorer({ lineage }: { lineage: Lineage }) {
           onPointerDown={(e) => {
             if ((e.target as Element).closest("[data-person]")) return;
             drag.current = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty };
+            setDragging(true);
             (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
           }}
           onPointerMove={(e) => {
             const d = drag.current;
             if (d) setView((v) => ({ ...v, tx: d.tx + (e.clientX - d.x), ty: d.ty + (e.clientY - d.y) }));
           }}
-          onPointerUp={() => (drag.current = null)}
+          onPointerUp={() => {
+            drag.current = null;
+            setDragging(false);
+          }}
         >
           <svg
             viewBox={`${-pad} ${-pad} ${vbW} ${vbH}`}
             className="h-full w-full"
             role="group"
             aria-label={`Family tree, ${CANON_LABEL[canon].toLowerCase()}: ${lay.nodes.length} people. Use arrow keys to move between relatives.`}
-            style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.k})`, transformOrigin: "center", transition: drag.current ? "none" : "transform .2s" }}
+            style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.k})`, transformOrigin: "center", transition: dragging ? "none" : "transform .2s" }}
           >
             <defs>
               <pattern id="lineage-course" width="28" height="14" patternUnits="userSpaceOnUse">
@@ -161,7 +171,7 @@ export function LineageExplorer({ lineage }: { lineage: Lineage }) {
                   <h3 className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/70">{k === "spouses" ? "Partners" : k[0].toUpperCase() + k.slice(1)}</h3>
                   <ul className="flex flex-wrap gap-1">
                     {ids.map((id) => (
-                      <li key={id}><button onClick={() => (setSelected(id), focus(id))} className="rounded-sm border border-ink/30 px-2 py-0.5 font-display hover:border-clay">{byId.get(id)?.name ?? id}</button></li>
+                      <li key={id}><button onClick={() => { setSelected(id); focus(id); }} className="rounded-sm border border-ink/30 px-2 py-0.5 font-display hover:border-clay">{byId.get(id)?.name ?? id}</button></li>
                     ))}
                   </ul>
                 </div>
