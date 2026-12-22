@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { archiveAction, descriptionAction, hallAction, importAction, inviteAction, revokeAction, workSettingsAction, type RoomState } from "@/app/writers-room/actions";
+import { archiveAction, descriptionAction, glossaryAction, hallAction, importAction, inviteAction, revokeAction, workSettingsAction, type RoomState } from "@/app/writers-room/actions";
 import { formatDuration, minutesFor, DEFAULT_WPM } from "@/lib/engine/readingTime";
+import { glossaryText, parseGlossary, GLOSSARY_MAX_WORDS } from "@/lib/glossary";
 import { importPlan, parseManuscript, PLAN_LABEL, planSummary, slugify, type PlanStatus, type ShelvedWork } from "@/lib/manuscript";
 
 const initial: RoomState = { ok: false, message: "" };
@@ -136,6 +137,32 @@ export function DescriptionForm({ id, title, description }: { id: string; title:
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={pending || text.trim() === description.trim()} className="rounded border border-lamplight/60 px-2 py-1 text-lamplight hover:bg-lamplight hover:text-ink disabled:opacity-50">Save description</button>
           <span className="text-sandstone">{text.length}/2000</span>
+          {state.message && <span role="status" className={state.ok ? "text-lamplight" : "text-ember"}>{state.message}</span>}
+        </div>
+      </form>
+    </details>
+  );
+}
+
+/** L4: the work's glossary, one "word = meaning" per line, checked as you type. Starts empty. */
+export function GlossaryForm({ id, title, glossary }: { id: string; title: string; glossary: Record<string, string> }) {
+  const [state, action, pending] = useActionState(glossaryAction, initial);
+  const saved = glossaryText(glossary);
+  const [text, setText] = useState(saved);
+  const check = useMemo(() => parseGlossary(text), [text]);
+  const n = Object.keys(check.words).length;
+  return (
+    <details className="font-sans text-xs">
+      <summary className="cursor-pointer text-lamplight underline underline-offset-2">Glossary{Object.keys(glossary).length ? ` (${Object.keys(glossary).length})` : ""}<span className="sr-only"> of {title}</span></summary>
+      <form action={action} className="mt-2 flex flex-col gap-2">
+        <input type="hidden" name="id" value={id} />
+        <p className="text-sandstone">Your words and their meanings, one per line: <code>word = meaning</code>. Readers on Chainline tap a marked word to read your meaning.</p>
+        <label htmlFor={`g-${id}`} className="sr-only">Glossary of {title}</label>
+        <textarea id={`g-${id}`} name="glossary" rows={5} value={text} onChange={(e) => setText(e.target.value)} className={field} spellCheck={false} />
+        {!check.ok && <ul className="text-ember">{check.errors.slice(0, 3).map((e) => <li key={e}>{e}</li>)}</ul>}
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={pending || !check.ok || text.trim() === saved.trim()} className="rounded border border-lamplight/60 px-2 py-1 text-lamplight hover:bg-lamplight hover:text-ink disabled:opacity-50">Save glossary</button>
+          <span className="text-sandstone">{n}/{GLOSSARY_MAX_WORDS} words</span>
           {state.message && <span role="status" className={state.ok ? "text-lamplight" : "text-ember"}>{state.message}</span>}
         </div>
       </form>

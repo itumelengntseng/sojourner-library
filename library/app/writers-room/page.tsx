@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BackupLinks } from "@/components/BackupLinks";
 import { SendToChainline } from "@/components/SendToChainline";
-import { ArchiveButton, DescriptionForm, HallForm, InviteForm, ManuscriptImport, RevokeInvite, WorkSettings } from "@/components/WritersRoomForms";
+import { ArchiveButton, DescriptionForm, GlossaryForm, HallForm, InviteForm, ManuscriptImport, RevokeInvite, WorkSettings } from "@/components/WritersRoomForms";
 import { CANON_LABEL, formatWords } from "@/lib/workStats";
 import { AUTHOR } from "@/lib/site";
 import { changedLabel, glance } from "@/lib/glance";
@@ -112,7 +112,7 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
                 <p className="font-sans text-xs text-sandstone">
                   {CANON_LABEL[w.canonStatus]}{w.isPlaceholder ? " · placeholder" : ""}{live ? ` · ${formatWords(w.words)} · ${w.readers} reader${w.readers === 1 ? "" : "s"}, ${w.openLoans} on loan now, ${w.minutes} min read` : ""}{live && w.finished !== undefined ? ` · ${w.finished} read to the end` : ""}{live && changedLabel(w.updatedAt, now) ? ` · ${changedLabel(w.updatedAt, now)}` : ""}
                 </p>
-                {live && <div className="mt-1 flex flex-wrap items-start gap-4"><DescriptionForm id={w.id} title={w.title} description={w.description} /><ArchiveButton id={w.id} title={w.title} intent="archive" /></div>}
+                {live && <div className="mt-1 flex flex-wrap items-start gap-4"><DescriptionForm id={w.id} title={w.title} description={w.description} />{w.glossary && <GlossaryForm id={w.id} title={w.title} glossary={w.glossary} />}<ArchiveButton id={w.id} title={w.title} intent="archive" /></div>}
               </div>
               {live ? <WorkSettings id={w.id} visibility={w.visibility} canon={w.canonStatus} hall={w.hall} halls={room.halls} /> : <span className="font-sans text-xs text-sandstone">Settings open once connected</span>}
             </li>

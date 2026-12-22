@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { dueBackSoon, justBorrowed, justReturned, parsePreviewLoans, PREVIEW_COOKIE } from "./loanDesk";
 import { myOpenLoans, myRecentlyReturned } from "./loanStore";
 import { monthLoans, type MonthLoans } from "./glance";
+import { glossaryFromBody } from "./glossary";
 
 export interface RoomWork {
   id: string;
@@ -26,6 +27,8 @@ export interface RoomWork {
   finished?: number;
   /** Last change to the work row (library mode) — import, settings, description, sharing. */
   updatedAt?: string;
+  /** L4: the author's glossary; undefined until 0015 is applied to the live database. */
+  glossary?: Record<string, string>;
 }
 
 export interface RoomInvite {
@@ -100,6 +103,9 @@ export async function loadRoom(): Promise<Room> {
     // C165: the month's handed-back loans — times only (no reader, no work), compared below.
     supabase.from("loans").select("returned_at, due_at").gt("borrowed_at", new Date(nowMs - 30 * 86_400_000).toISOString()).not("returned_at", "is", null).limit(5000),
   ]);
+  // L4: each work's glossary; an error (0015 not applied yet) leaves glossaries off.
+  const glossRes = await supabase.from("glossaries").select("work_id, body").limit(1000);
+  const glossBy = glossRes.error ? null : new Map(((glossRes.data ?? []) as { work_id: string; body: unknown }[]).map((g) => [g.work_id, glossaryFromBody(g.body)]));
   const finishedBy = finishedRes.error ? null
     : new Map(((finishedRes.data ?? []) as { work_id: string; finished: number | string }[]).map((r) => [r.work_id, Number(r.finished)]));
   // What a re-import would touch: every shelved work (set-aside ones too) with its chapter list.
@@ -134,6 +140,7 @@ export async function loadRoom(): Promise<Room> {
       minutes: Number(by.get(w.id as string)?.minutes ?? 0),
       updatedAt: (w.updated_at as string | null) ?? undefined,
       ...(finishedBy ? { finished: finishedBy.get(w.id as string) ?? 0 } : {}),
+      ...(glossBy ? { glossary: glossBy.get(w.id as string) ?? {} } : {}),
     })),
     invites: (invites ?? []).map((i) => ({
       id: i.id as string, note: i.note as string, expiresAt: i.expires_at as string,

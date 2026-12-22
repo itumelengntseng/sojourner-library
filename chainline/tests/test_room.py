@@ -270,11 +270,14 @@ def main():
             z.write(ed2, "placeholder-edition-two-2026-12-22.md")
             z.writestr("book.json", json.dumps({"title": "Placeholder Edition Two", "author": "Itumeleng Ntseng", "colour": "#2a5db0",
                                                 "subtitle": "Placeholder subtitle", "blurb": "Placeholder blurb.", "free_chapters": 2}))
+            z.writestr("glossary.json", json.dumps({"from": "the Library", "words": {"placeholder": GLOSS_SAMPLE}}))
         subprocess.run([py, "lab/import_books.py", "edition", str(sent), "books"], cwd=room, check=True, capture_output=True)
         card = json.loads((room / "books" / "placeholder-edition-two" / "book.json").read_text())
         check("a Send to Chainline zip brings the book's card in one step",
               card.get("colour") == "#2a5db0" and card.get("subtitle") == "Placeholder subtitle" and card.get("free_chapters") == 2
               and card.get("author") == "Itumeleng Ntseng", str({k: card.get(k) for k in ("colour", "free_chapters", "free_pages")}))
+        g2 = json.loads((room / "books" / "placeholder-edition-two" / "glossary.json").read_text())
+        check("the zip's glossary (written in the Library) comes with it", g2.get("words") == {"placeholder": GLOSS_SAMPLE})
         # a placeholder saga order for the test only: the real orders are the author's to set
         (room / "saga.json").write_text(json.dumps({"lived": ["placeholder-edition", "placeholder-edition-two"], "written": []}))
         gl = room / "books" / "placeholder-edition" / "glossary.json"

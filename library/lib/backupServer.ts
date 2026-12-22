@@ -10,6 +10,7 @@ import { manuscriptMarkdown, type ExportChapter, type ExportWork } from "./manus
 import { ownerClient } from "./writersRoom";
 import type { ZipEntry } from "./zip";
 import type { CardWork } from "./chainlineCard";
+import { glossaryFromBody } from "./glossary";
 
 type Owner = Awaited<ReturnType<typeof ownerClient>>;
 type Sb = NonNullable<Owner["supabase"]>;
@@ -49,7 +50,9 @@ export async function loadCardWork(owner: Owner, slug: string): Promise<CardWork
   if (!owner.supabase) return null;
   const { data: w } = await owner.supabase.from("works").select("id, title, author, series, description, is_placeholder").eq("slug", slug).maybeSingle();
   if (!w) return null;
+  const { data: g } = await owner.supabase.from("glossaries").select("body").eq("work_id", w.id as string).maybeSingle(); // L4; absent until 0015
   return {
+    glossary: glossaryFromBody(g?.body),
     title: w.title as string, slug, author: withAuthor(w.author as string), series: (w.series as string | null) ?? null,
     description: (w.description as string | null) ?? "", isPlaceholder: Boolean(w.is_placeholder),
     chapters: await chaptersFor(owner.supabase, w.id as string),

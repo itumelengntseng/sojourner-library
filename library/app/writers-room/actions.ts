@@ -1,5 +1,6 @@
 "use server";
 
+import { parseGlossary } from "@/lib/glossary";
 import { revalidatePath } from "next/cache";
 import { importedMessage, parseManuscript, slugify } from "@/lib/manuscript";
 import { ownerClient } from "@/lib/writersRoom";
@@ -77,6 +78,20 @@ export async function descriptionAction(_: RoomState, form: FormData): Promise<R
   revalidatePath("/writers-room");
   revalidatePath("/", "layout");
   return { ok: true, message: description ? "Description saved." : "Description cleared." };
+}
+
+/** L4: save a work's glossary (the author's words and meanings). Never deletes; an empty glossary is saved as empty. */
+export async function glossaryAction(_: RoomState, form: FormData): Promise<RoomState> {
+  const { supabase, reason } = await ownerClient();
+  if (!supabase) return closed(reason);
+  const id = String(form.get("id") ?? "");
+  const checked = parseGlossary(String(form.get("glossary") ?? ""));
+  if (!checked.ok) return { ok: false, message: checked.errors.slice(0, 3).join(" ") };
+  const { error } = await supabase.from("glossaries").upsert({ work_id: id, body: { words: checked.words } }, { onConflict: "work_id" });
+  if (error) return { ok: false, message: /glossaries/.test(error.message) ? "The glossary needs one database change first (see NEEDS ITU)." : "Couldn't save the glossary." };
+  revalidatePath("/writers-room");
+  const n = Object.keys(checked.words).length;
+  return { ok: true, message: n ? `Glossary saved: ${n} word${n === 1 ? "" : "s"}. They travel with "Send to Chainline".` : "Glossary saved, empty." };
 }
 
 export async function inviteAction(_: RoomState, form: FormData): Promise<RoomState> {

@@ -203,6 +203,14 @@ def read_send(src):
             card = json.loads(z.read("book.json").decode("utf-8"))
         except ValueError:
             sys.exit("The zip's book.json isn't valid.")
+        words = {}
+        if "glossary.json" in names:  # the author's glossary, written in the Library
+            try:
+                words = json.loads(z.read("glossary.json").decode("utf-8")).get("words", {})
+            except (ValueError, AttributeError):
+                sys.exit("The zip's glossary.json isn't valid.")
+            words = {k: v for k, v in words.items() if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip()} \
+                if isinstance(words, dict) else {}
     card = {k: card[k] for k in CARD_FIELDS if k in card}
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(card.get("colour", ""))):
         card.pop("colour", None)
@@ -211,14 +219,14 @@ def read_send(src):
     for k in ("subtitle", "blurb", "blurb_status", "series"):
         if k in card and not isinstance(card[k], str):
             card.pop(k)
-    return text, card
+    return text, card, words
 
 
 def edition(src, out, slug=None):
     src, out = Path(src), Path(out)
-    card = {}
+    card, words = {}, {}
     if src.suffix.lower() == ".zip":
-        text, card = read_send(src)
+        text, card, words = read_send(src)
     else:
         text = src.read_text(encoding="utf-8")
     fm = front_matter(text)
@@ -237,6 +245,10 @@ def edition(src, out, slug=None):
     if not chapters:
         sys.exit("No '## Chapter' headings found, so there is nothing to shelve.")
     write_book(out, slug, meta, chapters)
+    if words:  # the Library's glossary replaces this book's; an empty one leaves it alone
+        (out / slug / "glossary.json").write_text(json.dumps({"note": GLOSSARY_NOTE, "from": "the Library", "words": words},
+                                                             indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"{slug}: glossary from the Library, {len(words)} word{'' if len(words) == 1 else 's'}")
 
 
 def drafts(up, out):

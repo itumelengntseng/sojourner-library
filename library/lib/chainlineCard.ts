@@ -5,7 +5,9 @@ import { AUTHOR } from "./site";
 import { exportFilename, manuscriptMarkdown, type ExportWork } from "./manuscriptExport";
 import type { ZipEntry } from "./zip";
 
-export interface CardWork extends ExportWork { series?: string | null; description?: string; isPlaceholder?: boolean }
+export interface CardWork extends ExportWork { series?: string | null; description?: string; isPlaceholder?: boolean;
+  /** L4: the author's glossary; travels as glossary.json when it has words. */
+  glossary?: Record<string, string> }
 export interface CardOptions { colour: string; subtitle: string; blurb: string; freeChapters: number }
 
 export const DEFAULT_COLOUR = "#121212";
@@ -54,5 +56,6 @@ export function chainlineEntries(w: CardWork, o: CardOptions, sentAt: Date): Zip
   return [
     { name: exportFilename(w.slug, "shelved", sentAt), data: manuscriptMarkdown(w, "shelved", sentAt) },
     { name: "book.json", data: JSON.stringify(chainlineCard(w, o, sentAt), null, 1) + "\n" },
+    ...(w.glossary && Object.keys(w.glossary).length ? [{ name: "glossary.json", data: JSON.stringify({ from: "the Library", words: w.glossary }, null, 1) + "\n" }] : []),
   ];
 }
