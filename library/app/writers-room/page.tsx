@@ -2,6 +2,7 @@ import { BackupEverything } from "@/components/BackupEverything";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BackupLinks } from "@/components/BackupLinks";
+import { cleanSeries, filterBySeries, seriesHref, seriesList } from "@/lib/seriesShelf";
 import { SendToChainline } from "@/components/SendToChainline";
 import { ArchiveButton, DescriptionForm, GlossaryForm, HallForm, InviteForm, ManuscriptImport, RevokeInvite, WorkSettings } from "@/components/WritersRoomForms";
 import { CANON_LABEL, formatWords } from "@/lib/workStats";
@@ -23,6 +24,7 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
   const room = await loadRoom();
   const params = await searchParams;
   const find = cleanQuery(params.find);
+  const seriesPick = cleanSeries(params.series);
   const now = Date.now();
   if (room.mode === "closed") {
     return (
@@ -36,7 +38,9 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
   const live = room.mode === "library";
   const tiles = glance(room.works, live ? room.setAside.length : 0, live ? room.cardHolders : null, room.dueSoon, room.returnedHour, room.borrowedHour, room.loansMonth);
   // C61: "Find a work" narrows the shelf list and the set-aside list (a GET form — no JavaScript needed).
-  const shownWorks = filterByTitle(room.works, find);
+  // L10: one series at a time (?series=), alongside the title search.
+  const allSeries = seriesList(room.works);
+  const shownWorks = filterBySeries(filterByTitle(room.works, find), seriesPick);
   const shownAside = live ? filterByTitle(room.setAside, find) : [];
   // C218: "replace with your manuscript" — the placeholder's title waits in the import form.
   const replacing = replaceTarget(room.works, params.replace);
@@ -95,16 +99,29 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
             <label htmlFor="room-find" className="sr-only">Find a work</label>
             <input id="room-find" name="find" type="search" defaultValue={find} maxLength={80} autoComplete="off" placeholder="Find a work by title…"
               className="min-w-0 flex-1 rounded-sm border border-timber bg-stone-wall/70 px-3 py-2 text-paper placeholder:text-sandstone/70" />
+            {seriesPick && <input type="hidden" name="series" value={seriesPick} />}
             <button type="submit" className="rounded-sm border border-lamplight/60 px-3 py-2 text-lamplight hover:bg-lamplight/10">Find</button>
-            {find && <Link href="/writers-room#shelves" className="text-sandstone underline underline-offset-2 hover:text-lamplight">Clear</Link>}
+            {find && <Link href={seriesHref(seriesPick)} className="text-sandstone underline underline-offset-2 hover:text-lamplight">Clear</Link>}
           </form>
         )}
+        {(allSeries.length > 0 || seriesPick) && (
+          <nav aria-label="Series" data-series-nav className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-sm">
+            <span className="text-sandstone">Series:</span>
+            <Link href={seriesHref("", find)} aria-current={seriesPick ? undefined : "page"} className={seriesPick ? "text-lamplight underline underline-offset-2" : "font-semibold text-paper"}>Every work</Link>
+            {allSeries.map((s) => {
+              const on = s.name.toLowerCase() === seriesPick.toLowerCase();
+              return <Link key={s.name} href={seriesHref(s.name, find)} aria-current={on ? "page" : undefined} className={on ? "font-semibold text-paper" : "text-lamplight underline underline-offset-2"}>{s.name} <span className="text-sandstone">({s.count})</span></Link>;
+            })}
+          </nav>
+        )}
+        {seriesPick && <p role="status" className="mt-2 font-sans text-sm text-sandstone">{shownWorks.length === 0 ? `No work on the shelves is in the series “${seriesPick}”.` : `The series “${seriesPick}”: ${shownWorks.length} ${shownWorks.length === 1 ? "work" : "works"}${find ? ` matching “${find}”` : ""}.`} <Link href={seriesHref("", find)} className="underline underline-offset-2 hover:text-lamplight">Show every work</Link></p>}
         {find && <p role="status" className="mt-2 font-sans text-sm text-sandstone">{shownWorks.length + shownAside.length === 0 ? `No work’s title matches “${find}”.` : `Matching “${find}”: ${shownWorks.length} on the shelves${live ? ` · ${shownAside.length} set aside` : ""}.`}</p>}
         <ul className="mt-4 divide-y divide-timber-dark/70 border-y border-timber-dark/70">
           {shownWorks.map((w) => (
             <li key={w.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <Link href={`/works/${w.slug}`} className="hover:text-lamplight">{w.title}</Link>
+                {w.series?.trim() && <Link href={seriesHref(w.series.trim(), find)} data-work-series className="ml-2 font-sans text-xs text-sandstone underline-offset-2 hover:text-lamplight hover:underline">· {w.series.trim()}<span className="sr-only"> series: show only this series</span></Link>}
                 <Link href={`/works/${w.slug}/proof`} className="ml-3 font-sans text-xs text-lamplight underline underline-offset-2">Read the proof</Link>
                 <span className="ml-3"><BackupLinks slug={w.slug} title={w.title} shelf={room.shelf[w.slug]} /></span>
                 <span className="ml-3"><SendToChainline slug={w.slug} title={w.title} description={w.description} chapters={room.shelf[w.slug]?.chapters.filter((c) => !c.archived).length ?? 1} glossaryWords={w.glossary ? Object.keys(w.glossary).length : undefined} series={w.series} /></span>

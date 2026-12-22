@@ -22,7 +22,7 @@ await page.goto(`${BASE}/works/placeholder-work-one`);
 await page.getByRole("button", { name: "Borrow this work" }).click();
 await page.getByRole("link", { name: /^Start reading/ }).waitFor();
 
-const routes = ["/", "/halls", "/halls?canon=all", "/halls?q=two", "/halls?sort=title", "/halls?q=placeholder&sort=recent", "/halls?q=zzzz", "/halls?q=chapter+5", "/writers-room?find=two", "/pitch-room?find=two", "/halls?q=three", "/card", "/works/placeholder-work-one", "/works/placeholder-work-one/read",
+const routes = ["/", "/halls", "/halls?canon=all", "/halls?q=two", "/halls?sort=title", "/halls?q=placeholder&sort=recent", "/halls?q=zzzz", "/halls?q=chapter+5", "/writers-room?find=two", "/writers-room?series=Placeholder+Series", "/pitch-room?find=two", "/halls?q=three", "/card", "/works/placeholder-work-one", "/works/placeholder-work-one/read",
   "/works/placeholder-work-three/read", "/works/placeholder-work-one/proof", "/works/placeholder-work-one/proof?ch=2", "/works/placeholder-work-one/read?ch=2", "/ledger", "/ledger?history=all", "/lineage", "/lineage?canon=all", "/timeline", "/timeline?canon=all", "/writers-room", "/writers-room/atlas", "/pitch-room", "/pitch-room/placeholder-work-one", "/pitch-room/placeholder-work-one/edit", "/p/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "/works/no-such-book"];
 let failures = 0;
 for (const width of WIDTHS) {
@@ -1065,6 +1065,30 @@ await axeCheck("375px reading room gate just returned");
     }
   }
   await ctx5.close();
+}
+
+// L10: a work's series label shows that series alone, marked in the series list
+{
+  const ctx10 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p10 = await ctx10.newPage();
+  await p10.goto(`${BASE}/writers-room`);
+  const label = p10.locator("[data-work-series]").first();
+  if (!(await label.count())) console.log("– Writer's Room series: no work on this shelf has a series (covered by unit tests and the ?series= route)");
+  else {
+    const name = new URL(await label.getAttribute("href"), BASE).searchParams.get("series") ?? "";
+    await label.click();
+    await p10.waitForURL(/series=/);
+    const current = await p10.locator("[data-series-nav] [aria-current=page]").innerText();
+    const rows = await p10.locator("#shelves ~ ul > li, section[aria-labelledby=shelves] > ul > li").count();
+    const labels = await p10.locator("[data-work-series]").allInnerTexts();
+    await p10.evaluate(axeSource);
+    const bad = (await p10.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    const over = await p10.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const same = labels.every((t) => t.toLowerCase().includes(name.toLowerCase()));
+    if (!current.startsWith(name) || !rows || !same || bad.length || over > 0) { failures++; console.log(`✗ Writer's Room series: current "${current}" rows ${rows} same ${same} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+    else console.log(`✓ Writer's Room shows one series at a time ("${name}", ${rows} works), axe clean at 375px`);
+  }
+  await ctx10.close();
 }
 
 // L3 (L1): "Send to Chainline" opens, passes axe, and downloads the edition + book.json zip.
