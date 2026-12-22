@@ -15,6 +15,14 @@ export interface ParsedManuscript {
   words: number;
   readingTime: string;
   warnings: string[];
+  /** C242: the file's front matter says it is placeholder text (a Library backup of a placeholder work). */
+  placeholderFile: boolean;
+}
+
+/** C242: true when the Markdown starts with front matter holding `placeholder: true`. */
+export function saysPlaceholder(md: string): boolean {
+  const fm = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(md);
+  return !!fm && /^placeholder:\s*true\s*$/m.test(fm[1]);
 }
 
 export const MAX_MANUSCRIPT_CHARS = 3_000_000;
@@ -58,7 +66,7 @@ export function parseManuscript(md: string): ParsedManuscript {
   if (chapters.length > MAX_CHAPTERS) warnings.push(`More than ${MAX_CHAPTERS} chapters — only the first ${MAX_CHAPTERS} will be saved.`);
   const kept = chapters.slice(0, MAX_CHAPTERS);
   const words = kept.reduce((s, c) => s + c.words, 0);
-  return { title, chapters: kept, words, readingTime: formatDuration(minutesFor(words, DEFAULT_WPM)), warnings };
+  return { title, chapters: kept, words, readingTime: formatDuration(minutesFor(words, DEFAULT_WPM)), warnings, placeholderFile: saysPlaceholder(md) };
 }
 
 export function slugify(title: string): string {
@@ -82,12 +90,14 @@ export interface ImportPlan {
   setAside: boolean;
   /** C221: the work being updated is still marked Placeholder. */
   placeholder: boolean;
+  /** C242: the file itself says it is placeholder text, so the work stays (or becomes) a placeholder. */
+  placeholderFile: boolean;
   rows: PlanRow[];
   counts: Record<PlanStatus, number>;
 }
 
 /** Mirrors import_manuscript(): chapters match by position; extra old chapters are set aside, never deleted. */
-export function importPlan(parsed: Pick<ParsedManuscript, "chapters">, shelved: ShelvedWork | undefined): ImportPlan {
+export function importPlan(parsed: Pick<ParsedManuscript, "chapters"> & { placeholderFile?: boolean }, shelved: ShelvedWork | undefined): ImportPlan {
   const counts: Record<PlanStatus, number> = { new: 0, changed: 0, same: 0, restored: 0, archive: 0 };
   const old = new Map((shelved?.chapters ?? []).map((c) => [c.position, c]));
   const rows: PlanRow[] = parsed.chapters.map((c) => {
@@ -100,7 +110,7 @@ export function importPlan(parsed: Pick<ParsedManuscript, "chapters">, shelved: 
     if (o.position > n && !o.archived) rows.push({ position: o.position, title: o.title, words: o.words, status: "archive" });
   }
   for (const r of rows) counts[r.status]++;
-  return { update: !!shelved, setAside: !!shelved?.setAside, placeholder: !!shelved?.placeholder, rows, counts };
+  return { update: !!shelved, setAside: !!shelved?.setAside, placeholder: !!shelved?.placeholder, placeholderFile: !!parsed.placeholderFile, rows, counts };
 }
 
 export const PLAN_LABEL: Record<PlanStatus, string> = {
@@ -111,11 +121,16 @@ export const PLAN_LABEL: Record<PlanStatus, string> = {
 /** C221: import_manuscript() sets is_placeholder = false, so the preview says so before Save. */
 export const OWN_WORDS_LINE = "Saving marks it as your own words — it stops being a placeholder.";
 
+/** C242: a backup of placeholder text keeps its Placeholder mark instead of passing as the author's words. */
+export const PLACEHOLDER_FILE_LINE = "This file says it is placeholder text, so the work stays marked Placeholder.";
+export const PLACEHOLDER_AGAIN_LINE = "This file says it is placeholder text — saving marks the work as a placeholder again.";
+
 export function planSummary(p: ImportPlan): string {
-  if (!p.update) return "A new work — it will be shelved as Only me until you share it.";
+  if (!p.update) return `A new work — it will be shelved as Only me until you share it.${p.placeholderFile ? ` ${PLACEHOLDER_FILE_LINE}` : ""}`;
+  const mark = p.placeholderFile ? ` ${p.placeholder ? PLACEHOLDER_FILE_LINE : PLACEHOLDER_AGAIN_LINE}` : p.placeholder ? ` ${OWN_WORDS_LINE}` : "";
   const bits = ([["changed", "changed"], ["new", "new"], ["restored", "back on the shelf"], ["archive", "set aside"], ["same", "unchanged"]] as const)
     .filter(([k]) => p.counts[k] > 0).map(([k, w]) => `${p.counts[k]} ${w}`);
-  return `Updates the work already on the shelves: ${bits.join(", ")}.${p.setAside ? " It is set aside — it stays off the shelves until you restore it." : ""}${p.placeholder ? ` ${OWN_WORDS_LINE}` : ""}`;
+  return `Updates the work already on the shelves: ${bits.join(", ")}.${p.setAside ? " It is set aside — it stays off the shelves until you restore it." : ""}${mark}`;
 }
 
 const CANON_WORD: Record<string, string> = { canon: "Canon", draft: "Draft", apocrypha: "Apocrypha" };
@@ -124,8 +139,9 @@ const CANON_WORD: Record<string, string> = { canon: "Canon", draft: "Draft", apo
  * C216: what the Writer's Room says after an import — the work's name, its size, and where it now stands
  * ("Draft · Only me" for a new import; a re-import keeps whatever sharing the work already had).
  */
-export function importedMessage(title: string, chapters: number, words: number, canon: string, visibility: "owner" | "members", replacedPlaceholder = false): string {
-  // C230: a save over a work still marked Placeholder says the mark is gone.
-  const where = `${CANON_WORD[canon] ?? "Draft"} · ${visibility === "members" ? "shared with card holders" : "Only me"}${replacedPlaceholder ? " · no longer a placeholder" : ""}`;
+export function importedMessage(title: string, chapters: number, words: number, canon: string, visibility: "owner" | "members", replacedPlaceholder = false, placeholderFile = false): string {
+  // C230: a save over a work still marked Placeholder says the mark is gone; C242: unless the file is placeholder text.
+  const mark = placeholderFile ? " · marked Placeholder (the file says it is placeholder text)" : replacedPlaceholder ? " · no longer a placeholder" : "";
+  const where = `${CANON_WORD[canon] ?? "Draft"} · ${visibility === "members" ? "shared with card holders" : "Only me"}${mark}`;
   return `Saved "${title}" — ${chapters} chapter${chapters === 1 ? "" : "s"}, ${words.toLocaleString("en-ZA").replace(/\s/g, " ")} words · ${where}.`;
 }

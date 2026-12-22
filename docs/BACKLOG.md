@@ -23,7 +23,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### The Library (`library/`)
 - [x] L1 (22 Dec) "Send to Chainline" in the Writer's Room: beside "Download Markdown", a download of the edition plus a `book.json` card (colour, subtitle, blurb, free chapters), so Chainline's import takes both in one step. Owner-only, read-only.
-- [ ] L2 C242 (a real defect): re-importing a placeholder backup marks it as Itu's own words. Mark placeholder backups in their front matter and warn in the import preview.
+- [x] L2 (22 Dec) C242 (a real defect): re-importing a placeholder backup marks it as Itu's own words. Mark placeholder backups in their front matter and warn in the import preview.
 - [ ] L3 QA pass across both houses after CL1–CL3 and L1.
 
 ### Parked (placeholder-only polish; don't start)
@@ -368,7 +368,7 @@ a. ~~Lineage Explorer~~ (done 2026-11-06) · ~~b. Canon Switcher~~ (done 2026-11
 - [x] C240 Ledger "Hours per book": a placeholder book carries a quiet "· placeholder" after its title (own rows; same mark as the notes export, C236).
 - [x] C241 Privacy pin: a test that the front hall's `keeperWaiting()` returns null for guests and signed-out visitors without reading the atlas, pitch kits or halls (mocked `ownerClient`).
 - [x] QA77 QA pass after C239–C241.
-- [ ] C242 Writer's Room import preview: a re-imported backup of placeholder text would be marked as Itu's own words (`import_manuscript()` always clears `is_placeholder`). Mark placeholder backups (C27/C31 front matter `placeholder: true`) and have the import preview warn "This file says it is placeholder text — saving marks it as your own words." No RPC change (a migration to respect the flag would go under NEEDS ITU).
+- [x] C242 (done as L2, 22 Dec: also keeps the mark on save, no RPC change) Writer's Room import preview: a re-imported backup of placeholder text would be marked as Itu's own words (`import_manuscript()` always clears `is_placeholder`). Mark placeholder backups (C27/C31 front matter `placeholder: true`) and have the import preview warn "This file says it is placeholder text — saving marks it as your own words." No RPC change (a migration to respect the flag would go under NEEDS ITU).
 - [ ] C243 Card page "On loan now" and "Recently returned": a placeholder book's line carries "· placeholder" (C240's mark).
 - [ ] C244 Pitch Room one-pager download: the file name ends "-placeholder.md" while the kit is still a placeholder.
 - [ ] QA78 QA pass after C242–C244.

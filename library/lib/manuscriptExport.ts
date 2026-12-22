@@ -3,7 +3,9 @@
 import { parseManuscript } from "./manuscript";
 
 export interface ExportChapter { position: number; title: string; body: string; archived: boolean }
-export interface ExportWork { title: string; slug: string; author: string; chapters: ExportChapter[] }
+export interface ExportWork { title: string; slug: string; author: string; chapters: ExportChapter[];
+  /** C242: still marked Placeholder — the backup says so, so re-importing it keeps the mark. */
+  isPlaceholder?: boolean }
 
 /** Front matter is stripped by the importer, so the author and date travel without becoming text. */
 export function manuscriptMarkdown(w: ExportWork, part: "shelved" | "set-aside", exportedAt: Date): string {
@@ -16,6 +18,7 @@ export function manuscriptMarkdown(w: ExportWork, part: "shelved" | "set-aside",
     `exported: ${exportedAt.toISOString()}`,
     `part: ${part}`,
     `chapters: ${chapters.length}`,
+    ...(w.isPlaceholder ? ["placeholder: true"] : []),
     "---",
   ].join("\n");
   const body = chapters.map((c) => `## ${c.title.replace(/\n/g, " ")}\n\n${c.body.trim()}\n`).join("\n");

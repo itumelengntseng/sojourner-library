@@ -37,11 +37,16 @@ export async function importAction(_: RoomState, form: FormData): Promise<RoomSt
     p_chapters: parsed.chapters.map((c) => ({ title: c.title, body: c.body, words: c.words })),
   });
   if (error) return { ok: false, message: `The import didn't go through: ${error.message}` };
+  // C242: import_manuscript() always clears the Placeholder mark; a file that says it is placeholder text puts it back.
+  if (parsed.placeholderFile) {
+    const { error: markError } = await supabase.from("works").update({ is_placeholder: true }).eq("slug", slug);
+    if (markError) return { ok: false, message: "Saved, but couldn't keep the Placeholder mark — set it again from the shelf." };
+  }
   revalidatePath("/writers-room");
   // C216: say where it now stands (a re-import keeps the work's sharing) and offer the proof copy.
   const { data: row } = await supabase.from("works").select("visibility").eq("slug", slug).maybeSingle();
   const visibility = row?.visibility === "members" ? "members" : "owner";
-  return { ok: true, message: importedMessage(title, parsed.chapters.length, parsed.words, canon, visibility, replacedPlaceholder), link: { href: `/works/${slug}/proof`, label: "Open the proof copy" } };
+  return { ok: true, message: importedMessage(title, parsed.chapters.length, parsed.words, canon, visibility, replacedPlaceholder, parsed.placeholderFile), link: { href: `/works/${slug}/proof`, label: "Open the proof copy" } };
 }
 
 export async function workSettingsAction(_: RoomState, form: FormData): Promise<RoomState> {

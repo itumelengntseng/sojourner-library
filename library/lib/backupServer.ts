@@ -27,16 +27,16 @@ async function chaptersFor(supabase: Sb, workId: string): Promise<ExportChapter[
 
 function previewWork(slug: string): ExportWork | null {
   const w = getWork(slug);
-  return w ? { title: w.title, slug: w.slug, author: w.author, chapters: w.chapters.map((c) => ({ position: c.position, title: c.title, body: c.body, archived: false })) } : null;
+  return w ? { title: w.title, slug: w.slug, author: w.author, isPlaceholder: w.isPlaceholder, chapters: w.chapters.map((c) => ({ position: c.position, title: c.title, body: c.body, archived: false })) } : null;
 }
 
 /** One work (set-aside works included), or null. Call only with an owner client or in preview. */
 export async function loadExportWork(owner: Owner, slug: string): Promise<ExportWork | null> {
   if (owner.reason === "preview") return previewWork(slug);
   if (!owner.supabase) return null;
-  const { data: w } = await owner.supabase.from("works").select("id, title, author").eq("slug", slug).maybeSingle();
+  const { data: w } = await owner.supabase.from("works").select("id, title, author, is_placeholder").eq("slug", slug).maybeSingle();
   if (!w) return null;
-  return { title: w.title as string, slug, author: withAuthor(w.author as string), chapters: await chaptersFor(owner.supabase, w.id as string) };
+  return { title: w.title as string, slug, author: withAuthor(w.author as string), isPlaceholder: Boolean(w.is_placeholder), chapters: await chaptersFor(owner.supabase, w.id as string) };
 }
 
 /** L1: a work plus what its Chainline card needs (series, description, placeholder flag). */
@@ -84,8 +84,8 @@ export async function backupEntries(owner: Owner, now: Date): Promise<ZipEntry[]
       sb.from("pitch_kits").select("*"),
       sb.from("atlas_documents").select("kind, body, updated_at"),
     ]);
-    for (const w of (works ?? []) as { id: string; slug: string; title: string; author: string }[]) {
-      add({ title: w.title, slug: w.slug, author: withAuthor(w.author), chapters: await chaptersFor(sb, w.id) });
+    for (const w of (works ?? []) as { id: string; slug: string; title: string; author: string; is_placeholder?: boolean }[]) {
+      add({ title: w.title, slug: w.slug, author: withAuthor(w.author), isPlaceholder: Boolean(w.is_placeholder), chapters: await chaptersFor(sb, w.id) });
     }
     entries.push({ name: "library/works.json", data: json(works ?? []) });
     entries.push({ name: "library/halls.json", data: json(halls ?? []) });

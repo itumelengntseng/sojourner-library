@@ -14,6 +14,6 @@ describe("import status after replacing a placeholder (C230)", () => {
     const read = a.indexOf('select("is_placeholder").eq("slug", slug).maybeSingle()');
     expect(read).toBeGreaterThan(0);
     expect(read).toBeLessThan(a.indexOf('supabase.rpc("import_manuscript"'));
-    expect(a).toContain("importedMessage(title, parsed.chapters.length, parsed.words, canon, visibility, replacedPlaceholder)");
+    expect(a).toContain("importedMessage(title, parsed.chapters.length, parsed.words, canon, visibility, replacedPlaceholder, parsed.placeholderFile)");
   });
 });
