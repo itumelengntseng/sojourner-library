@@ -182,6 +182,11 @@ def pages_check(base, slug, b_pages):
         with pg.expect_navigation(url=base + "/room"):
             pg.click("#f button")
         look("/room", "your room", "#notice:not([hidden])")
+        fin = pg.inner_text("#finished") if pg.query_selector("#finished") else ""
+        again = pg.get_attribute("#finished a.btn", "href") if fin else ""
+        check("Your room shows the Finished shelf, each book with its day and 'Read again'",
+              "finished · 2 books" in fin.lower() and fin.count("Finished on") == 2 and "Itumeleng Ntseng" in fin and again.endswith("&p=1"),
+              fin.replace("\n", " / ")[:140])
         pg.goto(base + f"/read?book={slug}&p=1", wait_until="networkidle")
         pg.wait_for_selector(".text p:nth-child(2)")
         pg.click("#toc")
@@ -759,6 +764,27 @@ def main():
               empty["text"] == "" and (st_long, st_anon, st_set, st_clr) == (400, 401, 200, 200)
               and shown["text"] == "Placeholder note from the test." and shown["at"] and cleared["text"] == "", str(shown))
         call(desk, "/api/desk/notice", {"text": "Placeholder note from the test."})
+
+        # CL24: the Finished shelf: books read to the last page, with the day
+        rid2 = two["id"]
+        st_last, _ = call(r2, f"/api/page?book={slug}&n={b['pages'] - 1}")
+        books2 = {x["slug"]: x for x in call(r2, "/api/room")[1]["books"]}
+        first = books2[slug]["finished"]
+        call(r2, f"/api/page?book={slug}&n=0")  # reading again keeps the first day
+        again_at = {x["slug"]: x["finished"] for x in call(r2, "/api/room")[1]["books"]}[slug]
+        # a place saved before the room kept the day: dated from room.log's first visit to the last page
+        two_pages = next(x["pages"] for x in shelf if x["slug"] == "placeholder-edition-two")
+        prog = json.loads((room / "data" / "progress.json").read_text())
+        prog[rid2]["placeholder-edition-two"] = {"page": two_pages - 1, "furthest": two_pages - 1, "at": int(time.time()), "known": 3}
+        (room / "data" / "progress.json").write_text(json.dumps(prog))
+        with open(room / "data" / "room.log", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": "2026-12-01 10:00:00", "event": "page", "reader": rid2, "book": "placeholder-edition-two", "page": two_pages - 1}) + "\n")
+        legacy = {x["slug"]: x["finished"] for x in call(r2, "/api/room")[1]["books"]}["placeholder-edition-two"]
+        not_yet = {x["slug"]: x["finished"] for x in call(q, "/api/room")[1]["books"]}
+        check("a book read to its last page is Finished, dated the first time; an older place is dated from the log",
+              st_last == 200 and first and abs(first - time.time()) < 120 and again_at == first
+              and legacy == int(time.mktime(time.strptime("2026-12-01 10:00:00", "%Y-%m-%d %H:%M:%S")))
+              and not any(not_yet.values()), f"{first} {again_at} {legacy} {not_yet}")
 
         # CL23: the desk downloads the activity log for a date range, as a spreadsheet file
         def raw(op, path):

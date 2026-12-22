@@ -218,8 +218,47 @@ def save_place(rid, slug, n):
         known = old.get("known", count) if old else count
         if at_ch >= known:
             known = count
-        mine[slug] = {"page": n, "furthest": max(n, old.get("furthest", 0)), "at": int(time.time()), "known": min(known, count)}
+        now = int(time.time())
+        mine[slug] = {"page": n, "furthest": max(n, old.get("furthest", 0)), "at": now, "known": min(known, count)}
+        # "finished": the day the reader first reached the book's last page; kept from then on
+        finished = old.get("finished") or (now if n == ROOM.metas[slug]["pages"] - 1 else None)
+        if finished:
+            mine[slug]["finished"] = finished
         save("progress.json", allp)
+
+
+def finished_at(rid, places):
+    """When this reader first reached the last page of each book they have finished: {slug: time}.
+    Places saved before the room kept the day are dated from the first last-page visit in room.log."""
+    out, missing = {}, {}
+    for slug, p in places.items():
+        if slug not in ROOM.metas:
+            continue
+        last = ROOM.metas[slug]["pages"] - 1
+        if p.get("finished"):
+            out[slug] = p["finished"]
+        elif p.get("furthest", p.get("page", 0)) >= last:
+            missing[slug] = last
+    if missing:
+        log_p = DATA / "room.log"
+        lines = log_p.read_text(encoding="utf-8").splitlines() if log_p.exists() else []
+        for line in lines:
+            if rid not in line or '"page"' not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            slug = e.get("book")
+            if e.get("event") == "page" and e.get("reader") == rid and slug in missing and slug not in out \
+                    and e.get("page", -1) >= missing[slug]:
+                try:
+                    out[slug] = int(time.mktime(time.strptime(e["t"], "%Y-%m-%d %H:%M:%S")))
+                except (KeyError, ValueError):
+                    pass
+        for slug in missing:  # finished, but before the log began: the day isn't known
+            out.setdefault(slug, places[slug].get("at") or 0)
+    return out
 
 
 def new_chapters(place, slug):
@@ -688,6 +727,7 @@ class Handler(BaseHTTPRequestHandler):
         r = readers()[s["reader"]]
         mine = progress_of(s["reader"])
         asked = {v["book"]: v["at"] for v in load("requests.json", {}).values() if v["reader"] == s["reader"] and v["status"] == "open"}
+        done = finished_at(s["reader"], mine)
         books = []
         for b in ROOM.shelf:
             p = mine.get(b["slug"])
@@ -697,7 +737,8 @@ class Handler(BaseHTTPRequestHandler):
                           "pages": b["pages"], "page": p["page"] if p else None,
                           "pct": round(100 * (p["page"] + 1) / b["pages"]) if p else 0, "at": p["at"] if p else None,
                           "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"},
-                          "asked": asked.get(b["slug"]), "new_chapters": new_chapters(mine.get(b["slug"]), b["slug"])})
+                          "asked": asked.get(b["slug"]), "new_chapters": new_chapters(mine.get(b["slug"]), b["slug"]),
+                          "finished": done.get(b["slug"])})
         info = r.get("device_info", {})
         devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]

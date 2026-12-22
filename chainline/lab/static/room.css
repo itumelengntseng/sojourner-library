@@ -175,3 +175,8 @@ ul.plain li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .notice{border-left:4px solid #111;padding:10px 14px;margin:18px 0;background:#fff;max-width:720px}
 .notice h2{margin:0 0 4px}
 .notice p{margin:0 0 4px}
+.finished{list-style:none;margin:0;padding:0}
+.finished li{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #ddd}
+.finished .field{flex:0 0 72px;min-height:96px;font-size:12px;padding:8px;overflow-wrap:anywhere}
+.finished .field span{display:none}
+.finished .fin{flex:1 1 160px}

@@ -320,6 +320,7 @@ if (page === "room") {
     const {status, data} = await api("/api/room");
     if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
     const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
+    const finished = data.books.filter(b => b.finished).sort((a, b) => b.finished - a.finished);
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
       <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.asked ? `Asked the author on ${esc(when(b.asked))}<br>`
         : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}${b.new_chapters ? `<br><b class="new">${esc(newWords(b.new_chapters))}</b>` : ""}
@@ -330,6 +331,9 @@ if (page === "room") {
     $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p><aside class="notice" id="notice" hidden></aside>
       <section class="desk-like"><h2>Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
       <tbody>${started.concat(rest).map(row).join("")}</tbody></table></div></section>
+      ${finished.length ? `<section class="desk-like" id="finished"><h2>Finished · ${esc(finished.length)} book${finished.length === 1 ? "" : "s"}</h2>
+      <ul class="finished">${finished.map(b => `<li>${field(b, "span").replace("<span class=", "<span aria-hidden=\"true\" class=")}<span class="fin"><b>${esc(b.title)}</b> · ${esc(b.author)}<br>${b.finished > 1 ? `Finished on ${esc(when(b.finished))}` : "Finished"}</span>
+        <a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}&amp;p=1">Read again<span class="sr"> ${esc(b.title)} from the start</span></a></li>`).join("")}</ul></section>` : ""}
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
       <p>Your place in each book follows you to any of these. Removing one frees its place for a new device${data.remove_wait_days ? `; you can remove another in ${esc(data.remove_wait_days)} day${data.remove_wait_days === 1 ? "" : "s"}` : "; you can remove one a week"}.</p>
       <div class="scroll"><table class="stack"><thead><tr><th>Device</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${data.devices.map(dev).join("")}</tbody></table></div>
