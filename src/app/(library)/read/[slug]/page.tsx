@@ -17,16 +17,16 @@ export default async function ReadPage({ params, searchParams }: { params: Promi
   if (!work) notFound();
   const version = work.versions.find((v) => v.meta.canon_version === canon) ?? work.versions[0];
   const manuscript = await getManuscript(member, version.key);
-  if (!manuscript) notFound();
   const other = work.versions.find((v) => v.key !== version.key);
   return (
     <Reader
-      key={manuscript.key}
+      key={version.key}
       workSlug={work.slug}
       title={work.title}
-      manuscriptKey={manuscript.key}
+      manuscriptKey={version.key}
       editionLabel={canonLabel(version.meta.canon_version)}
-      chapters={manuscript.chapters}
+      chapters={manuscript?.chapters ?? null}
+      chapterStats={version.chapters}
       otherEdition={other ? { href: `/read/${work.slug}?canon=${other.meta.canon_version}`, label: canonLabel(other.meta.canon_version) } : undefined}
     />
   );

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Chapter } from "@/lib/manuscripts/types";
 import type { Highlight, HighlightColor } from "@/lib/store/types";
@@ -23,14 +24,48 @@ export interface ReaderProps {
   title: string;
   manuscriptKey: string;
   editionLabel: string;
-  chapters: Chapter[];
+  /** Null when the server withheld the text (no active loan yet). */
+  chapters: Chapter[] | null;
+  chapterStats: { index: number; title: string; wordCount: number }[];
   otherEdition?: { href: string; label: string };
 }
 
 const TOOLBAR_PX = 64;
 const GAP = 48;
 
-export function Reader(p: ReaderProps) {
+export function Reader(props: ReaderProps) {
+  const router = useRouter();
+  const { loans } = useLoans();
+  const now = new Date();
+  const onLoan = loans ? Boolean(activeLoanFor(loans, props.workSlug, now)) : false;
+  // Text withheld by the server but the reader now holds a loan → fetch it.
+  useEffect(() => {
+    if (onLoan && !props.chapters) router.refresh();
+  }, [onLoan, props.chapters, router]);
+  if (!props.chapters) {
+    if (!loans || onLoan) return <p className="px-4 py-20 text-center font-display italic text-parchment-dim">Opening the book…</p>;
+    return <ShelfLock workSlug={props.workSlug} title={props.title} loans={loans} now={now} />;
+  }
+  return <OpenBook {...props} chapters={props.chapters} />;
+}
+
+function ShelfLock({ workSlug, title, loans, now }: { workSlug: string; title: string; loans: Loan[]; now: Date }) {
+  const lastLoan = loans.filter((l) => l.workSlug === workSlug).sort((a, b) => b.borrowedAt.localeCompare(a.borrowedAt))[0];
+  const returned = lastLoan && loanStatus(lastLoan, now) === "returned";
+  return (
+    <div className="mx-auto max-w-xl px-4 py-12" data-testid="reader-locked">
+      <h1 className="font-display text-3xl text-lamp-soft">{returned ? "Returned to the shelf" : "This book is on the shelf"}</h1>
+      <p className="mb-6 font-display text-lg italic text-parchment-dim">
+        {returned ? `Your loan of ${title} has ended. Your bookmark and notes are kept — borrow it again to carry on.` : `Borrow ${title} to open it.`}
+      </p>
+      {lastLoan && returned && <div className="mb-6"><DueSlip loan={lastLoan} title={title} now={now} /></div>}
+      <CheckoutPanel workSlug={workSlug} title={title} readHref={typeof window !== "undefined" ? window.location.pathname + window.location.search : `/read/${workSlug}`} />
+      <p className="mt-6"><Link href={`/works/${workSlug}`} className="font-display text-lamp-soft underline underline-offset-4">Back to the book&apos;s page</Link></p>
+    </div>
+  );
+}
+
+function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
   const { store, member } = useLibrary();
   const { loans, now, refresh: refreshLoans } = useLoans();
   const profile = useReadingProfile();
@@ -53,7 +88,6 @@ export function Reader(p: ReaderProps) {
   const pendingJump = useRef<number | null>(null);
 
   const loan: Loan | null = loans ? activeLoanFor(loans, p.workSlug, now) : null;
-  const lastLoan = loans?.filter((l) => l.workSlug === p.workSlug).sort((a, b) => b.borrowedAt.localeCompare(a.borrowedAt))[0];
   const onLoan = Boolean(loan);
   const chapter = p.chapters.find((c) => c.index === chapterIndex) ?? p.chapters[0];
   const chapterHls = useMemo(() => highlights.filter((h) => h.chapterIndex === chapter.index), [highlights, chapter.index]);
@@ -298,20 +332,7 @@ export function Reader(p: ReaderProps) {
   } as React.CSSProperties;
 
   // ── gate: not on loan ──
-  if (loans && !onLoan) {
-    const returned = lastLoan && loanStatus(lastLoan, now) === "returned";
-    return (
-      <div className="mx-auto max-w-xl px-4 py-12" data-testid="reader-locked">
-        <h1 className="font-display text-3xl text-lamp-soft">{returned ? "Returned to the shelf" : "This book is on the shelf"}</h1>
-        <p className="mb-6 font-display text-lg italic text-parchment-dim">
-          {returned ? `Your loan of ${p.title} has ended. Your bookmark and notes are kept — borrow it again to carry on.` : `Borrow ${p.title} to open it.`}
-        </p>
-        {lastLoan && returned && <div className="mb-6"><DueSlip loan={lastLoan} title={p.title} now={now} /></div>}
-        <CheckoutPanel workSlug={p.workSlug} title={p.title} readHref={typeof window !== "undefined" ? window.location.pathname + window.location.search : `/read/${p.workSlug}`} />
-        <p className="mt-6"><Link href={`/works/${p.workSlug}`} className="font-display text-lamp-soft underline underline-offset-4">Back to the book&apos;s page</Link></p>
-      </div>
-    );
-  }
+  if (loans && !onLoan) return <ShelfLock workSlug={p.workSlug} title={p.title} loans={loans} now={now} />;
 
   return (
     <div style={cssVars} className="reader min-h-dvh" data-theme={prefs.theme} data-mode={prefs.mode}>
