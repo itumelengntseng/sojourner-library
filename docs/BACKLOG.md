@@ -76,10 +76,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L8 (22 Dec) Send to Chainline (and the desk's card editor, CL13) warns when the chosen colour makes the subtitle hard to read on the shelf (under 4.5:1 with the ink Chainline picks), so Itu can nudge the colour before readers see it.
 - [x] QA86 (22 Dec) QA pass across both houses after CL33, CL34 and L8 (fixed: the desk's holdings named books by folder name).
 
-### Ideas for run 22 (not started; each adds something a reader or Itu can use)
-- CL35 A reader's bookmark can carry a short note of their own (up to 80 characters, plain text), shown in the Contents drawer and Your room; in "Download my data".
-- CL36 The desk's Pulse shows, per book, how many readers finished in the last 30 days and the median days from first page to last (from room.log), so Itu sees how long a book takes readers.
-- L9 The Writer's Room "Send to Chainline" form offers "Same colour as last time for this series": when another work in the same series was sent from this browser, its colour is one click away (series shelves look of a piece on Chainline).
+### Proposals, run 22 (22 Dec, after QA87; each adds something a reader or Itu can use)
+- [x] QA87 (22 Dec) Quick QA pass across both houses before run 22.
+- [ ] CL35 A reader's bookmark can carry a short note of their own (up to 80 characters, plain text), shown in the Contents drawer and Your room; in "Download my data".
+- [ ] CL36 The desk's Pulse shows, per book, how many readers finished in the last 30 days and the median days from first page to last (from room.log), so Itu sees how long a book takes readers.
+- [ ] L9 The Writer's Room "Send to Chainline" form offers "Same colour as last time for this series": when another work in the same series was sent from this browser, its colour is one click away (series shelves look of a piece on Chainline).
+- [ ] QA88 QA pass across both houses after CL35, CL36 and L9.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
