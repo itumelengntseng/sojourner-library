@@ -1,6 +1,6 @@
 # STATE — two houses: the Library and Chainline
 
-_Last updated: 2026-12-22 (with Itu in chat). The repo now holds two separate products; see README.md._
+_Last updated: 2026-12-22, run 17 (scheduled; CL1–CL17, L1–L4, QA79–80 built and pushed). The repo now holds two separate products; see README.md._
 
 ## Round 2 — what changed on 22 Dec 2026
 - Itu's decision: keep the Library (his own, back of house) and Chainline (for readers, the shopfront) as separate products in one repo.
@@ -36,9 +36,11 @@ _Last updated: 2026-12-22 (with Itu in chat). The repo now holds two separate pr
 - **QA79 done (22 Dec, run 17)** — Library: `next build` clean, `npm run qa` All clear (375/1280 axe, overflow, console; Send to Chainline download), 814/814 tests, typecheck clean. Chainline: 67/67, every page at 375 and 1280px axe clean with no sideways scroll (now including the welcome page, contents drawer and the desk's new sections). No new defects found.
 - **CL15 done (22 Dec, run 17)** — a reader's own data. New `/privacy` page ("What the room keeps about you": name and email, password only as a hash, devices, places, holdings, page log and quote counts, reading order and mode; why: marks, device limit and pace; who sees it: only the author; how to get a copy), linked from sign-in and welcome. "Your data → Download my data" in Your room gives the reader's own record as `chainline-my-data-<date>.json` (no password hash, no other reader), logged as `data_exported`. Verified: `test_room.py` 69/69 (export has the reader's places, quote cards and activity and nothing of another reader; signed-out 401; privacy page at 375/1280 axe clean). The privacy page's promises ("not sold, shared or used for advertising") speak for Itu → NEEDS ITU 6.
 - **CL16 done (22 Dec, run 17)** — bookmarks. A signed-in reader's "Bookmark" button beside Contents marks the page (pressed state shows "Bookmarked"); up to 20 a book, kept by the room (`data/bookmarks.json`) so they follow the reader; the Contents drawer lists "Your bookmarks" (page and chapter) above the chapters, each a jump. Included in "Download my data". Verified: `test_room.py` 71/71 (add/remove/list, signed-out 401, bad page 404; browser bookmark then find it in the contents, axe clean).
+- **CL17 done (22 Dec, run 17)** — forgotten password without email. "Reset link" on each reader at the desk makes a one-time `/welcome?t=…` link valid 3 days (a newer link replaces an older one); the page says "A new password, <name>", the reader chooses one, every session of theirs ends, and they land signed in. Waiting reset links show in the desk's invitations list ("· password reset") and can be cancelled. Verified: `test_room.py` 72/72 (old link dead once replaced, new one works once, old session ends, new password signs in, desk-only).
+- **QA80 done (22 Dec, run 17)** — Chainline 72/72 with every page at 375 and 1280px axe clean; the Library was not changed after QA79 (814/814, qa All clear). Security re-read of CL15–CL17: export only reads the signed-in reader's own records and leaves out the password hash; bookmarks and reset/welcome POSTs sit behind the origin check; reset tokens are stored only as hashes and are single-use.
 
 ## Next task
-CL17 — forgotten password without email: a one-time reset link from the desk (BACKLOG.md → ROUND 2 → Next proposals).
+Round 2's list and its proposals are done. Next run: run a full QA pass, then propose the next tasks from the Chainline design round and the Library vision (PROMPT.md step 7). Ideas worth weighing (not yet in BACKLOG): reader-side "Ask the author for this book" request from a closed book (logged for the desk), and the Library's "Sent to Chainline" date on each work.
 
 ## Earlier rounds (the Library)
 

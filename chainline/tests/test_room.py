@@ -562,6 +562,21 @@ def main():
               and rdt["quotes_left"] == 0 and bk.get("page") and len(rdt["devices"]) == 3 and st_anon == 401,
               f"today {today.get('pages')} pages, refused {rdt.get('refused')}, {bk}")
 
+        # CL17: a password-reset link from the desk
+        st, rs1 = call(desk, "/api/desk/reset", {"id": tid})
+        st, rs2 = call(desk, "/api/desk/reset", {"id": tid})
+        t1, t2 = rs1["link"].split("t=")[-1], rs2["link"].split("t=")[-1]
+        st_old, _ = call(anon, f"/api/invite?t={t1}")
+        st_kind, kd = call(anon, f"/api/invite?t={t2}")
+        st_set, _ = call(anon, "/api/welcome", {"token": t2, "password": "resetpass42"})
+        st_q, _ = call(q, "/api/room")
+        st_in, _ = call(q, "/api/login", {"email": "test@example.com", "password": "resetpass42", "device": "fourth"})
+        st_again, _ = call(anon, "/api/welcome", {"token": t2, "password": "another12345"})
+        st_anon, _ = call(anon, "/api/desk/reset", {"id": tid})
+        check("a reset link from the desk sets a new password once and ends the old session",
+              (st_old, st_kind, st_set, st_q, st_in, st_again, st_anon) == (404, 200, 200, 401, 200, 404, 401) and kd.get("kind") == "reset",
+              f"{st_old} {st_kind} {st_set} {st_q} {st_in} {st_again} {st_anon}")
+
         # CL16: bookmarks follow the reader
         call(q, "/api/bookmarks", {"book": slug, "n": 5, "on": True})
         call(q, "/api/bookmarks", {"book": slug, "n": 2, "on": True})

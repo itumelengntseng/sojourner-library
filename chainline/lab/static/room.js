@@ -79,7 +79,9 @@ if (page === "welcome") {
   const t = new URLSearchParams(location.search).get("t") || "";
   api(`/api/invite?t=${encodeURIComponent(t)}`).then(({status, data}) => {
     if (status !== 200) { $("#wl").textContent = data.error || "This invitation isn't right."; return; }
-    $("#wh").textContent = `Welcome, ${data.name}`; $("#wl").textContent = "Choose a password, and your room opens.";
+    const reset = data.kind === "reset";
+    $("#wh").textContent = reset ? `A new password, ${data.name}` : `Welcome, ${data.name}`;
+    $("#wl").textContent = reset ? "Choose a new password. Any device still signed in will be signed out." : "Choose a password, and your room opens.";
     $("#wf").hidden = false;
   });
   $("#wf").onsubmit = async e => {
@@ -336,8 +338,14 @@ if (page === "desk") {
       <td>${esc(r.status)}<br>${esc(r.devices)} of 3 devices${r.accessible ? "<br>Accessible mode (real text)" : ""}</td>
       <td><div class="row"><button class="btn small" data-id="${esc(r.id)}" data-s="${r.status === "active" ? "paused" : "active"}">${r.status === "active" ? "Pause" : "Reopen"}</button>
       <button class="btn small" data-id="${esc(r.id)}" data-s="${esc(r.status)}" data-clear="1">Clear devices</button>
+      <button class="btn small" data-reset="${esc(r.id)}" data-name="${esc(r.name)}">Reset link<span class="sr"> for ${esc(r.name)}</span></button>
       <button class="btn small" data-acc="${esc(r.id)}" data-on="${r.accessible ? "" : "1"}">${r.accessible ? "Accessible mode off" : "Accessible mode on"}</button></div></td></tr>`).join("") : `<tr><td colspan="4">No readers yet. Add one below.</td></tr>`;
     document.querySelectorAll("#readers button[data-id]").forEach(b => b.onclick = async () => { await api("/api/desk/status", {id: b.dataset.id, status: b.dataset.s, clear_devices: !!b.dataset.clear}); load(); });
+    document.querySelectorAll("#readers button[data-reset]").forEach(b => b.onclick = async () => {
+      const r = await api("/api/desk/reset", {id: b.dataset.reset});
+      $("#imsg").textContent = r.data.message || r.data.error || "";
+      if (r.status === 200) { const l = $("#ilink"); l.hidden = false; l.value = location.origin + r.data.link; l.focus(); l.select(); load(); }
+    });
     document.querySelectorAll("#readers button[data-acc]").forEach(b => b.onclick = async () => { await api("/api/desk/accessible", {id: b.dataset.acc, on: !!b.dataset.on}); load(); });
     // holdings: pick a reader, then own / borrow until / none per book
     const pick = $("#hr"), keep = pick.value;
@@ -385,7 +393,7 @@ if (page === "desk") {
       $("#cc").value = colourOf(b); $("#cs").value = b.subtitle || ""; $("#cbl").value = b.blurb || ""; $("#cf").value = b.free_chapters || 1; $("#cf").max = b.chapters.length; };
     cb.onchange = fillCard; fillCard();
     const iv = await api("/api/desk/invites");
-    $("#invites").innerHTML = (iv.data || []).map(i => `<tr><td><b>${esc(i.name)}</b><br>${esc(i.email)}</td><td>${esc(new Date(i.exp * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}</td>
+    $("#invites").innerHTML = (iv.data || []).map(i => `<tr><td><b>${esc(i.name)}</b>${i.kind === "reset" ? " · password reset" : ""}<br>${esc(i.email)}</td><td>${esc(new Date(i.exp * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}</td>
       <td><button class="btn small" data-inv="${esc(i.id)}">Cancel<span class="sr"> the invitation for ${esc(i.name)}</span></button></td></tr>`).join("") || `<tr><td colspan="3">No invitations waiting.</td></tr>`;
     document.querySelectorAll("button[data-inv]").forEach(b => b.onclick = async () => { await api("/api/desk/invite/cancel", {id: b.dataset.inv}); load(); });
     const pl = await api("/api/desk/pulse");

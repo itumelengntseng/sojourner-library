@@ -47,6 +47,7 @@ PUBLIC_CODE = 0         # mark used for the free first pages
 QUOTE_MAX = 280         # characters in a quote card
 QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
 BOOKMARKS_PER_BOOK = 20
+RESET_DAYS = 3          # a password-reset link works once, for this many days
 INVITE_DAYS = 7         # an invite link works once, for this many days
 REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can always clear them)
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
@@ -338,13 +339,13 @@ class Handler(BaseHTTPRequestHandler):
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
             now = time.time()
-            return self.send(200, [{"id": k[:12], "name": v["name"], "email": v["email"], "exp": v["exp"]}
+            return self.send(200, [{"id": k[:12], "name": v["name"], "email": v["email"], "exp": v["exp"], "kind": v.get("kind", "invite")}
                                    for k, v in load("invites.json", {}).items() if not v.get("used") and v["exp"] > now])
         if path == "/api/invite":
             inv = find_invite(q.get("t", ""))
             if not inv:
                 return self.send(404, {"error": "This invitation has been used, has run out, or isn't right. Ask the author for a new one."})
-            return self.send(200, {"name": inv[1]["name"]})
+            return self.send(200, {"name": inv[1]["name"], "kind": inv[1].get("kind", "invite")})
         if path == "/api/desk/log":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -449,6 +450,23 @@ class Handler(BaseHTTPRequestHandler):
             log("invited", email=email)
             return self.send(200, {"link": f"/welcome?t={token}", "days": INVITE_DAYS,
                                    "message": f"Send {name} this link. It works once, for {INVITE_DAYS} days."})
+        if path == "/api/desk/reset":
+            rs = readers()
+            r = rs.get(b.get("id"))
+            if not r:
+                return self.send(404, {"error": "No such reader."})
+            token = secrets.token_urlsafe(24)
+            with LOCK:
+                inv = load("invites.json", {})
+                for v in inv.values():  # an older reset link for this reader stops working
+                    if v.get("kind") == "reset" and v.get("reader") == b["id"] and not v.get("used"):
+                        v["used"] = "replaced"
+                inv[invite_key(token)] = {"kind": "reset", "reader": b["id"], "name": r["name"], "email": r["email"],
+                                          "exp": int(time.time() + RESET_DAYS * 86400)}
+                save("invites.json", inv)
+            log("reset_link", reader=b["id"])
+            return self.send(200, {"link": f"/welcome?t={token}",
+                                   "message": f"Send {r['name']} this link to choose a new password. It works once, for {RESET_DAYS} days."})
         if path == "/api/desk/invite/cancel":
             with LOCK:
                 inv = load("invites.json", {})
@@ -741,6 +759,22 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(1)
             return self.send(404, {"error": "This invitation has been used, has run out, or isn't right. Ask the author for a new one."})
         key, v = hit
+        if v.get("kind") == "reset":
+            with LOCK:
+                rs = readers()
+                r = rs.get(v.get("reader"))
+                if not r:
+                    return self.send(404, {"error": "This account no longer exists."})
+                r["pw"] = hash_pw(pw)
+                old = r.get("session")
+                r["session"] = None  # every session ends; the reader signs in afresh
+                save("readers.json", rs)
+                inv = load("invites.json", {})
+                inv[key]["used"] = int(time.time())
+                save("invites.json", inv)
+            ROOM.sessions.pop(old, None)
+            log("password_reset", reader=v["reader"])
+            return self.send(200, {"ok": True, "email": r["email"], "name": r["name"]})
         msg = add_reader(v["name"], v["email"], pw)  # refuses a second use: the email then has an account
         if not msg.startswith("Added"):
             return self.send(400, {"error": msg})
