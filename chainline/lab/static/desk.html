@@ -11,6 +11,10 @@
 <label for="hr">Reader</label><select id="hr"></select><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Now</th><th>Change to</th><th><span class="sr">Save</span></th></tr></thead><tbody id="hold"></tbody></table></div>
 <p><button class="btn small" id="hopen" type="button">Open every book to this reader (clear holdings)</button></p><p id="hmsg" aria-live="polite"></p></section>
 <section><h2>Pulse · where readers stop</h2><p style="margin-top:0">Each signed-in reader counts once per book, in the chapter of the furthest page they reached. Free-sample visitors aren't counted.</p><div id="pulse"></div></section>
+<section><h2>Invite a reader</h2><form id="inv" class="card"><p style="margin-top:0">Make a one-time link. The reader opens it and chooses their own password; it works for 7 days.</p>
+<div class="row"><div style="flex:1 1 180px"><label for="iname">Name</label><input id="iname" required></div><div style="flex:1 1 200px"><label for="iemail">Email</label><input id="iemail" type="email" required></div></div>
+<p id="imsg" aria-live="polite"></p><p><input id="ilink" readonly aria-label="Invitation link" hidden></p><button class="btn go">Make the link</button></form>
+<div class="scroll"><table class="stack"><thead><tr><th>Invited</th><th>Link works until</th><th><span class="sr">Cancel</span></th></tr></thead><tbody id="invites"></tbody></table></div></section>
 <section><h2>Add a test reader</h2><form id="add" class="card">
 <div class="row"><div style="flex:1 1 180px"><label for="an">Name</label><input id="an" required></div><div style="flex:1 1 200px"><label for="ae">Email</label><input id="ae" type="email" required></div><div style="flex:1 1 160px"><label for="ap">Password</label><input id="ap" type="password" autocomplete="new-password" minlength="8" required></div></div>
 <p id="amsg" aria-live="polite"></p><button class="btn go">Add reader</button></form></section>

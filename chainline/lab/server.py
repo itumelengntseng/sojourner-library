@@ -46,6 +46,7 @@ HOURLY_LIMIT = 150      # more pages than this in an hour pauses the account
 PUBLIC_CODE = 0         # mark used for the free first pages
 QUOTE_MAX = 280         # characters in a quote card
 QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
+INVITE_DAYS = 7         # an invite link works once, for this many days
 REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can always clear them)
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
 
@@ -264,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         path = u.path
-        pages = {"/": "index.html", "/book": "book.html", "/room": "room.html", "/saga": "saga.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
+        pages = {"/": "index.html", "/book": "book.html", "/room": "room.html", "/saga": "saga.html", "/welcome": "welcome.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
         if path in pages:
             return self.static(pages[path], "text/html; charset=utf-8")
         if path in ("/room.css", "/room.js"):
@@ -321,6 +322,17 @@ class Handler(BaseHTTPRequestHandler):
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
             return self.send(200, pulse())
+        if path == "/api/desk/invites":
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            now = time.time()
+            return self.send(200, [{"id": k[:12], "name": v["name"], "email": v["email"], "exp": v["exp"]}
+                                   for k, v in load("invites.json", {}).items() if not v.get("used") and v["exp"] > now])
+        if path == "/api/invite":
+            inv = find_invite(q.get("t", ""))
+            if not inv:
+                return self.send(404, {"error": "This invitation has been used, has run out, or isn't right. Ask the author for a new one."})
+            return self.send(200, {"name": inv[1]["name"]})
         if path == "/api/desk/log":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -352,6 +364,8 @@ class Handler(BaseHTTPRequestHandler):
                 rs[s["reader"]]["order"] = b["order"]
                 save("readers.json", rs)
             return self.send(200, {"ok": True, "kept": "room"})
+        if path == "/api/welcome":
+            return self.welcome(b)
         if path == "/api/quote":
             return self.quote(b)
         if path == "/api/room/password":
@@ -383,6 +397,27 @@ class Handler(BaseHTTPRequestHandler):
                         r["device_info"] = {}
                     r["session"] = None
                     save("readers.json", rs)
+            return self.send(200, {"ok": True})
+        if path == "/api/desk/invite":
+            name, email = str(b.get("name", "")).strip()[:80], str(b.get("email", "")).strip().lower()[:200]
+            if not name or "@" not in email:
+                return self.send(400, {"error": "Give a name and an email."})
+            if any(r["email"] == email for r in readers().values()):
+                return self.send(400, {"error": "That email already has an account."})
+            token = secrets.token_urlsafe(24)
+            with LOCK:
+                inv = load("invites.json", {})
+                inv[invite_key(token)] = {"name": name, "email": email, "exp": int(time.time() + INVITE_DAYS * 86400)}
+                save("invites.json", inv)
+            log("invited", email=email)
+            return self.send(200, {"link": f"/welcome?t={token}", "days": INVITE_DAYS,
+                                   "message": f"Send {name} this link. It works once, for {INVITE_DAYS} days."})
+        if path == "/api/desk/invite/cancel":
+            with LOCK:
+                inv = load("invites.json", {})
+                for k in [k for k in inv if k[:12] == str(b.get("id", ""))]:
+                    inv[k]["used"] = "cancelled"
+                save("invites.json", inv)
             return self.send(200, {"ok": True})
         if path == "/api/desk/holding":
             kind, slug = b.get("kind"), b.get("book")
@@ -542,6 +577,26 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "devices": devices, "max": MAX_DEVICES,
                                "remove_wait_days": -(-wait // 86400)})
 
+    def welcome(self, b):
+        """An invited reader sets their own password; the invitation is then used up."""
+        token, pw = str(b.get("token", "")), str(b.get("password", ""))
+        if len(pw) < 8 or len(pw) > 200:
+            return self.send(400, {"error": "Choose a password of at least 8 characters."})
+        hit = find_invite(token)
+        if not hit:
+            time.sleep(1)
+            return self.send(404, {"error": "This invitation has been used, has run out, or isn't right. Ask the author for a new one."})
+        key, v = hit
+        msg = add_reader(v["name"], v["email"], pw)  # refuses a second use: the email then has an account
+        if not msg.startswith("Added"):
+            return self.send(400, {"error": msg})
+        with LOCK:
+            inv = load("invites.json", {})
+            inv[key]["used"] = int(time.time())
+            save("invites.json", inv)
+        log("invite_used", email=v["email"])
+        return self.send(200, {"ok": True, "email": v["email"], "name": v["name"]})
+
     def change_password(self, b):
         sid, s = self.session()
         if not s:
@@ -651,6 +706,21 @@ class Handler(BaseHTTPRequestHandler):
             save_place(rid, slug, n)
         return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras, "gloss": gloss,
                                "lines": marks.chain_gaps(code), "code": f"{code:04d}", "accessible": every})
+
+
+def invite_key(token):
+    """Invitations are kept by a hash of their token, so the file alone can't be used to sign up."""
+    return hashlib.sha256(("invite|" + token).encode()).hexdigest()
+
+
+def find_invite(token):
+    if not token or len(token) > 100:
+        return None
+    k = invite_key(token)
+    v = load("invites.json", {}).get(k)
+    if not v or v.get("used") or v["exp"] < time.time():
+        return None
+    return k, v
 
 
 def gloss_finder(words):

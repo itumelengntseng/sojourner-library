@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 results = []
 skipped = []
+WELCOME = []  # an invite link for the browser check
 GLOSS_SAMPLE = "Sample meaning for the test only"
 SHOTS = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None  # save page screenshots here
 
@@ -146,6 +147,15 @@ def pages_check(base, slug, b_pages):
         by = pg.inner_text("#by")
         check("the reading page names the author", by == "Itumeleng Ntseng", by)
         look("/login", "sign-in page", "#f")
+        if WELCOME:
+            look(WELCOME[0], "welcome page", "#wf:not([hidden])")
+            pg.fill("#wp", "pagereader1")
+            pg.fill("#wp2", "pagereader1")
+            with pg.expect_navigation(url=base + "/room"):
+                pg.click("#wf button")
+            check("an invited reader lands in their room", "Page Reader" in pg.inner_text("header"))
+            pg.click("#out")
+            pg.wait_for_selector("#who a[href^='/login']")
         pg.goto(base + "/login?next=/room", wait_until="networkidle")
         pg.fill("#email", "two@example.com")
         pg.fill("#pw", "testpass456")
@@ -481,6 +491,29 @@ def main():
         st_still, _ = call(q, "/api/room")
         check("a reader changes their password; the old one stops working, this device stays in",
               (st_bad, st_short, st_ok, st_old, st_still) == (403, 400, 200, 401, 200), f"{st_bad} {st_short} {st_ok} {st_old} {st_still}")
+
+        # CL12: invite links
+        st, iv = call(desk, "/api/desk/invite", {"name": "Invited Reader", "email": "invited@example.com"})
+        token = iv.get("link", "").split("t=")[-1]
+        st_name, nm = call(anon, f"/api/invite?t={token}")
+        st_short, _ = call(anon, "/api/welcome", {"token": token, "password": "short"})
+        st_ok, wel = call(anon, "/api/welcome", {"token": token, "password": "invitedpass1"})
+        st_again, _ = call(anon, "/api/welcome", {"token": token, "password": "invitedpass2"})
+        st_in, _ = call(client(), "/api/login", {"email": "invited@example.com", "password": "invitedpass1", "device": "inv-phone"})
+        check("an invite link lets a reader choose their own password, once",
+              st == 200 and nm.get("name") == "Invited Reader" and (st_short, st_ok, st_again, st_in) == (400, 200, 404, 200),
+              f"{st} {st_name} {st_short} {st_ok} {st_again} {st_in}")
+        st_dup, _ = call(desk, "/api/desk/invite", {"name": "Again", "email": "test@example.com"})
+        st_anon, _ = call(anon, "/api/desk/invite", {"name": "X", "email": "x@example.com"})
+        st, iv2 = call(desk, "/api/desk/invite", {"name": "Page Reader", "email": "page@example.com"})
+        WELCOME.append(iv2["link"])
+        st, iv3 = call(desk, "/api/desk/invite", {"name": "Cancelled Reader", "email": "cancel@example.com"})
+        pending = call(desk, "/api/desk/invites")[1]
+        call(desk, "/api/desk/invite/cancel", {"id": next(i["id"] for i in pending if i["name"] == "Cancelled Reader")})
+        st_cancel, _ = call(anon, f"/api/invite?t={iv3['link'].split('t=')[-1]}")
+        pending = call(desk, "/api/desk/invites")[1]
+        check("the desk lists waiting invitations and can cancel one; only the desk invites, never an existing email",
+              st_dup == 400 and st_anon == 401 and st_cancel == 404 and [i["name"] for i in pending] == ["Page Reader"], str(pending))
 
         # CL10: contents
         st, toc = call(anon, f"/api/contents?book={slug}")

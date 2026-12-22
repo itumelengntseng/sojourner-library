@@ -74,6 +74,25 @@ if (page === "login") {
   };
 }
 
+// ---------- welcome: an invited reader chooses a password ----------
+if (page === "welcome") {
+  const t = new URLSearchParams(location.search).get("t") || "";
+  api(`/api/invite?t=${encodeURIComponent(t)}`).then(({status, data}) => {
+    if (status !== 200) { $("#wl").textContent = data.error || "This invitation isn't right."; return; }
+    $("#wh").textContent = `Welcome, ${data.name}`; $("#wl").textContent = "Choose a password, and your room opens.";
+    $("#wf").hidden = false;
+  });
+  $("#wf").onsubmit = async e => {
+    e.preventDefault();
+    if ($("#wp").value !== $("#wp2").value) { $("#werr").textContent = "The two passwords don't match."; return; }
+    const r = await api("/api/welcome", {token: t, password: $("#wp").value});
+    if (r.status !== 200) { $("#werr").textContent = r.data.error || "That didn't work."; return; }
+    let dev = store("device"); if (!dev) { dev = crypto.getRandomValues(new Uint32Array(4)).join("-"); store("device", dev); }
+    const li = await api("/api/login", {email: r.data.email, password: $("#wp").value, device: dev});
+    location.href = li.status === 200 ? "/room" : "/login";
+  };
+}
+
 // ---------- reader ----------
 if (page === "reader") {
   document.body.classList.add("reading");
@@ -325,6 +344,10 @@ if (page === "desk") {
     };
     pick.onchange = drawHold; drawHold();
     $("#hopen").onclick = async () => { const res = await api("/api/desk/holding", {id: pick.value, kind: "open-all"}); $("#hmsg").textContent = res.status === 200 ? "Every book is open to this reader." : res.data.error; load(); };
+    const iv = await api("/api/desk/invites");
+    $("#invites").innerHTML = (iv.data || []).map(i => `<tr><td><b>${esc(i.name)}</b><br>${esc(i.email)}</td><td>${esc(new Date(i.exp * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}</td>
+      <td><button class="btn small" data-inv="${esc(i.id)}">Cancel<span class="sr"> the invitation for ${esc(i.name)}</span></button></td></tr>`).join("") || `<tr><td colspan="3">No invitations waiting.</td></tr>`;
+    document.querySelectorAll("button[data-inv]").forEach(b => b.onclick = async () => { await api("/api/desk/invite/cancel", {id: b.dataset.inv}); load(); });
     const pl = await api("/api/desk/pulse");
     $("#pulse").innerHTML = (pl.data || []).map(bk => {
       const top = Math.max(1, ...bk.chapters.map(c => c.stopped));
@@ -338,6 +361,12 @@ if (page === "desk") {
     $("#log").innerHTML = lg.data.slice(0, 25).map(l => `<tr><td>${esc(l.t)}</td><td>${esc(l.event)}</td><td>${esc(l.reader || "")}</td><td>${esc(l.page ?? "")}</td></tr>`).join("");
   }
   $("#in").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/login", {password: $("#dpw").value}); if (r.status === 200) load(); else $("#derr").textContent = r.data.error; };
+  $("#inv").onsubmit = async e => {
+    e.preventDefault();
+    const r = await api("/api/desk/invite", {name: $("#iname").value, email: $("#iemail").value});
+    $("#imsg").textContent = r.data.message || r.data.error || "";
+    if (r.status === 200) { const l = $("#ilink"); l.hidden = false; l.value = location.origin + r.data.link; l.select(); e.target.querySelector("#iname").value = ""; $("#iemail").value = ""; load(); }
+  };
   $("#add").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/add", {name: $("#an").value, email: $("#ae").value, password: $("#ap").value}); $("#amsg").textContent = r.data.message; if (r.status === 200) { e.target.reset(); load(); } };
   $("#tr").onsubmit = async e => {
     e.preventDefault(); const r = await api("/api/desk/trace", {text: $("#tt").value});
