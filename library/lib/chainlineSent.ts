@@ -1,0 +1,31 @@
+// L5: the Writer's Room remembers, per browser, when each work was last sent to Chainline
+// and with which card, so the next send starts from the same colour, subtitle, blurb and
+// free chapters. Kept per browser like "Last backed up" (C35) — no new table.
+import { BLURB_MAX, DEFAULT_COLOUR, SUBTITLE_MAX } from "./chainlineCard";
+import { DESK_TIME_ZONE } from "./loanDesk";
+
+export const SENT_KEY_PREFIX = "soj:chainline-sent:";
+export const sentKey = (slug: string) => SENT_KEY_PREFIX + slug;
+
+export interface SentCard { at: number; colour: string; subtitle: string; blurb: string; free: number }
+
+/** A stored send, or null if missing, unreadable or impossible. Fields are clamped to what the form allows. */
+export function parseSent(raw: string | null | undefined, now: number, chapters: number): SentCard | null {
+  if (!raw) return null;
+  let v: unknown;
+  try { v = JSON.parse(raw); } catch { return null; }
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const at = Number(o.at);
+  if (!Number.isFinite(at) || at <= 0 || at > now + 60_000) return null;
+  const colour = typeof o.colour === "string" && /^#[0-9a-fA-F]{6}$/.test(o.colour) ? o.colour.toLowerCase() : DEFAULT_COLOUR;
+  const text = (x: unknown, max: number) => (typeof x === "string" ? x.slice(0, max) : "");
+  const free = Math.min(Math.max(Math.floor(Number(o.free)) || 1, 1), Math.max(chapters, 1));
+  return { at: Math.floor(at), colour, subtitle: text(o.subtitle, SUBTITLE_MAX), blurb: text(o.blurb, BLURB_MAX), free };
+}
+
+export function sentNote(sent: SentCard | null): string {
+  if (!sent) return "Not sent to Chainline from this browser yet.";
+  const when = new Date(sent.at).toLocaleString("en-ZA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DESK_TIME_ZONE });
+  return `Last sent to Chainline ${when} (from this browser); the card below is the one you sent.`;
+}

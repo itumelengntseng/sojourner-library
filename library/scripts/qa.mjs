@@ -1075,6 +1075,7 @@ await axeCheck("375px reading room gate just returned");
   const send = p6.locator("summary", { hasText: "Send to Chainline" }).first();
   await send.click();
   const form = p6.locator("details[open] form").first();
+  await form.getByRole("status").filter({ hasText: "Not sent to Chainline" }).waitFor(); // hydrated: the card is read from this browser
   await form.getByLabel("Subtitle").fill("QA subtitle");
   await p6.evaluate(axeSource);
   const bad = (await p6.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
@@ -1085,6 +1086,15 @@ await axeCheck("375px reading room gate just returned");
     && zip.includes("placeholder: true") && zip.includes('"author": "Itumeleng Ntseng"');
   if (bad.length || overflow > 0 || !ok) { failures++; console.log(`✗ Send to Chainline: ${bad.map((v) => v.id).join(", ")} overflow ${overflow} zip ${ok ? "ok" : "wrong"} (${dl.suggestedFilename()})`); }
   else console.log(`✓ Send to Chainline downloads ${dl.suggestedFilename()} (edition + card), axe clean at 375px`);
+  // L5: the next visit says when it was last sent and starts from that card
+  await p6.reload();
+  await p6.locator("summary", { hasText: "Send to Chainline" }).first().click();
+  const again = p6.locator("details[open] form").first();
+  await again.getByRole("status").filter({ hasText: "Last sent to Chainline" }).waitFor({ timeout: 5000 }).catch(() => {});
+  const status = await again.getByRole("status").innerText();
+  const kept = await again.getByLabel("Subtitle").inputValue();
+  if (!status.includes("Last sent to Chainline") || kept !== "QA subtitle") { failures++; console.log(`✗ Send to Chainline remembers the last send: "${status}" subtitle "${kept}"`); }
+  else console.log(`✓ Send to Chainline remembers the last send ("${status.slice(0, 40)}…") and its card`);
   await ctx6.close();
 }
 

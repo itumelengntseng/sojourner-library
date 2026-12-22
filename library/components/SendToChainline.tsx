@@ -1,23 +1,51 @@
+"use client";
+import { useEffect, useState } from "react";
 import { BLURB_MAX, DEFAULT_COLOUR, SUBTITLE_MAX } from "@/lib/chainlineCard";
+import { parseSent, sentKey, sentNote, type SentCard } from "@/lib/chainlineSent";
 
-/** L1: beside "Download Markdown" — the edition plus its Chainline card in one zip. Owner-only, read-only. */
+function read(key: string): string | null {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+function write(key: string, v: string) {
+  try { window.localStorage.setItem(key, v); } catch { /* private mode: the note just won't stick */ }
+}
+
+/** L1: beside "Download Markdown" — the edition plus its Chainline card in one zip. Owner-only, read-only.
+ *  L5: remembers (per browser) when this work was last sent, and starts the form from that card. */
 export function SendToChainline({ slug, title, description = "", chapters }: { slug: string; title: string; description?: string; chapters: number }) {
   const id = `cl-${slug.replace(/[^a-z0-9-]/g, "")}`;
+  const max = Math.max(chapters, 1);
+  const [colour, setColour] = useState(DEFAULT_COLOUR);
+  const [subtitle, setSubtitle] = useState("");
+  const [blurb, setBlurb] = useState(description.slice(0, BLURB_MAX));
+  const [free, setFree] = useState(1);
+  const [sent, setSent] = useState<SentCard | null | undefined>(undefined); // undefined = not read yet
+  useEffect(() => {
+    const s = parseSent(read(sentKey(slug)), Date.now(), max);
+    setSent(s);
+    if (s) { setColour(s.colour); setSubtitle(s.subtitle); setBlurb(s.blurb); setFree(s.free); }
+  }, [slug, max]);
+  const remember = () => {
+    const s: SentCard = { at: Date.now(), colour, subtitle: subtitle.slice(0, SUBTITLE_MAX), blurb: blurb.slice(0, BLURB_MAX), free: Math.min(Math.max(free || 1, 1), max) };
+    write(sentKey(slug), JSON.stringify(s));
+    setSent(s);
+  };
   const field = "mt-1 w-full rounded-sm border border-timber bg-stone-wall/70 px-2 py-1.5 font-sans text-sm text-paper";
   const label = "mt-2 block font-sans text-[0.65rem] uppercase tracking-wider text-sandstone";
   return (
     <details className="inline-block align-top font-sans text-xs">
       <summary className="cursor-pointer text-lamplight underline underline-offset-2">Send to Chainline<span className="sr-only">: {title}</span></summary>
-      <form method="get" action={`/writers-room/chainline/${encodeURIComponent(slug)}`} className="mt-2 max-w-sm rounded-sm border border-timber-dark bg-ink/40 p-3">
+      <form method="get" action={`/writers-room/chainline/${encodeURIComponent(slug)}`} onSubmit={remember} className="mt-2 max-w-sm rounded-sm border border-timber-dark bg-ink/40 p-3">
         <p className="text-sandstone">One zip with this work&apos;s edition and its Chainline card. On Chainline&apos;s side: <code>python lab/import_books.py edition &lt;the zip&gt; books</code>, then <code>python lab/prepare.py</code>.</p>
+        <p role="status" className="mt-1 min-h-4 text-sandstone">{sent !== undefined && sentNote(sent)}</p>
         <label htmlFor={`${id}-colour`} className={label}>Colour on Chainline&apos;s shelf</label>
-        <input id={`${id}-colour`} name="colour" type="color" defaultValue={DEFAULT_COLOUR} className="mt-1 h-9 w-16 rounded-sm border border-timber bg-stone-wall/70" />
+        <input id={`${id}-colour`} name="colour" type="color" value={colour} onChange={(e) => setColour(e.target.value)} className="mt-1 h-9 w-16 rounded-sm border border-timber bg-stone-wall/70" />
         <label htmlFor={`${id}-subtitle`} className={label}>Subtitle</label>
-        <input id={`${id}-subtitle`} name="subtitle" maxLength={SUBTITLE_MAX} className={field} />
+        <input id={`${id}-subtitle`} name="subtitle" maxLength={SUBTITLE_MAX} value={subtitle} onChange={(e) => setSubtitle(e.target.value)} className={field} />
         <label htmlFor={`${id}-blurb`} className={label}>Blurb</label>
-        <textarea id={`${id}-blurb`} name="blurb" maxLength={BLURB_MAX} rows={3} defaultValue={description.slice(0, BLURB_MAX)} className={field} />
+        <textarea id={`${id}-blurb`} name="blurb" maxLength={BLURB_MAX} rows={3} value={blurb} onChange={(e) => setBlurb(e.target.value)} className={field} />
         <label htmlFor={`${id}-free`} className={label}>Free chapters</label>
-        <input id={`${id}-free`} name="free" type="number" min={1} max={Math.max(chapters, 1)} defaultValue={1} className={`${field} w-20`} />
+        <input id={`${id}-free`} name="free" type="number" min={1} max={max} value={free} onChange={(e) => setFree(Number(e.target.value))} className={`${field} w-20`} />
         <button type="submit" className="mt-3 rounded-sm border border-lamplight/60 px-3 py-1.5 text-lamplight hover:bg-lamplight/10">Download for Chainline</button>
       </form>
     </details>
