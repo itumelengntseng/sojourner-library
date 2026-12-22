@@ -46,6 +46,7 @@ HOURLY_LIMIT = 150      # more pages than this in an hour pauses the account
 PUBLIC_CODE = 0         # mark used for the free first pages
 QUOTE_MAX = 280         # characters in a quote card
 QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
+BOOKMARKS_PER_BOOK = 20
 INVITE_DAYS = 7         # an invite link works once, for this many days
 REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can always clear them)
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
@@ -285,6 +286,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.your_room()
         if path == "/api/room/export":
             return self.export_mine()
+        if path == "/api/bookmarks":
+            sid, s = self.session()
+            if not s:
+                return self.send(200, {"signed_in": False, "pages": []})
+            return self.send(200, {"signed_in": True, "pages": load("bookmarks.json", {}).get(s["reader"], {}).get(q.get("book", ""), [])})
         if path == "/api/contents":
             return self.contents(q.get("book", ""))
         if path == "/api/saga":
@@ -370,6 +376,31 @@ class Handler(BaseHTTPRequestHandler):
                 rs[s["reader"]]["order"] = b["order"]
                 save("readers.json", rs)
             return self.send(200, {"ok": True, "kept": "room"})
+        if path == "/api/bookmarks":
+            sid, s = self.session()
+            if not s:
+                return self.send(401, {"error": "signin", "message": "Sign in to keep bookmarks."})
+            slug = b.get("book")
+            meta = ROOM.metas.get(slug)
+            try:
+                n = int(b.get("n", -1))
+            except (TypeError, ValueError):
+                n = -1
+            if not meta or not 0 <= n < meta["pages"]:
+                return self.send(404, {"error": "No such page."})
+            with LOCK:
+                allb = load("bookmarks.json", {})
+                mine = allb.setdefault(s["reader"], {}).setdefault(slug, [])
+                if b.get("on"):
+                    if n not in mine:
+                        if len(mine) >= BOOKMARKS_PER_BOOK:
+                            return self.send(429, {"error": f"Up to {BOOKMARKS_PER_BOOK} bookmarks a book. Remove one first."})
+                        mine.append(n)
+                        mine.sort()
+                elif n in mine:
+                    mine.remove(n)
+                save("bookmarks.json", allb)
+            return self.send(200, {"pages": mine})
         if path == "/api/welcome":
             return self.welcome(b)
         if path == "/api/quote":
@@ -613,6 +644,7 @@ class Handler(BaseHTTPRequestHandler):
             "places": progress_of(rid),
             "holdings": r.get("holdings", "every book open (no holdings set)"),
             "quote_cards": load("quotes.json", {}).get(rid, []),
+            "bookmarks": load("bookmarks.json", {}).get(rid, {}),
             "activity": events,
             "not_included": "Your password is kept only as a scrambled hash, so it isn't in this file.",
         }

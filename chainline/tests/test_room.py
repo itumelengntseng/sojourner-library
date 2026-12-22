@@ -171,6 +171,16 @@ def pages_check(base, slug, b_pages):
         pg.click(".tocitem >> nth=2")
         pg.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(target) + 1} ')")
         check("a signed-in reader jumps to a chapter from the contents", pg.is_hidden("#tocbox"), pg.inner_text("#where"))
+        pg.wait_for_selector("#bm:not([hidden])")
+        pg.click("#bm")
+        pg.wait_for_selector("#bm[aria-pressed=true]")
+        pg.click("#toc")
+        pg.wait_for_selector("#tocmarks .tocitem")
+        pg.add_script_tag(content=axe)
+        res = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        marked = pg.inner_text("#tocmarks")
+        pg.keyboard.press("Escape")
+        check("a reader bookmarks a page and finds it in the contents", f"Page {int(target) + 1}" in marked and not res, marked.replace("\n", " / "))
         look("/saga", "saga map", ".way li")
         pg.click("button[data-o=lived]")
         pg.wait_for_selector("button[data-o=lived][aria-pressed=true]")
@@ -551,6 +561,17 @@ def main():
               st == 200 and len(rdt["days"]) == 14 and today.get("pages", 0) >= 3 and rdt["quotes_this_month"] == 10
               and rdt["quotes_left"] == 0 and bk.get("page") and len(rdt["devices"]) == 3 and st_anon == 401,
               f"today {today.get('pages')} pages, refused {rdt.get('refused')}, {bk}")
+
+        # CL16: bookmarks follow the reader
+        call(q, "/api/bookmarks", {"book": slug, "n": 5, "on": True})
+        call(q, "/api/bookmarks", {"book": slug, "n": 2, "on": True})
+        call(q, "/api/bookmarks", {"book": slug, "n": 5, "on": False})
+        st, bm = call(q, "/api/bookmarks", {"book": slug, "n": 9, "on": True})
+        st_anon, _ = call(anon, "/api/bookmarks", {"book": slug, "n": 1, "on": True})
+        st_bad, _ = call(q, "/api/bookmarks", {"book": slug, "n": 9999, "on": True})
+        st_g, got = call(q, f"/api/bookmarks?book={slug}")
+        check("bookmarks are kept by the room: add, remove, list; signed-out and bad pages refused",
+              st == 200 and bm["pages"] == [2, 9] and got["pages"] == [2, 9] and st_anon == 401 and st_bad == 404, str(got))
 
         # CL15: a reader's own data
         req = urllib.request.Request(base + "/api/room/export")

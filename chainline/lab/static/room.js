@@ -145,11 +145,21 @@ if (page === "reader") {
       return `<p${p.length === 1 && p[0][0] === "· · ·" ? ' class="break"' : ""}>${html}</p>`;
     }).join("");
     if (n === total - 1) endOfBook();
+    if (!$("#bm").hidden) drawMark();
     $("#where").textContent = `Page ${n + 1} of ${total}`;
     $("#mark").textContent = `Reader mark ${data.code}`;
     lines(data.lines);
     window.scrollTo(0, 0);
   }
+  // bookmarks: kept by the room, so they follow a signed-in reader to any device
+  let marks = [];
+  const drawMark = () => { const on = marks.includes(n); $("#bm").setAttribute("aria-pressed", on); $("#bm").textContent = on ? "Bookmarked" : "Bookmark"; };
+  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; marks = data.pages; $("#bm").hidden = false; drawMark(); });
+  $("#bm").onclick = async () => {
+    const r = await api("/api/bookmarks", {book, n, on: !marks.includes(n)});
+    if (r.status === 200) { marks = r.data.pages; drawMark(); } else toast(r.data.message || r.data.error || "That didn't save.");
+  };
+
   // contents: every chapter, the free ones marked, jump to any you may open
   async function openContents() {
     const {status, data} = await api(`/api/contents?book=${encodeURIComponent(book)}`);
@@ -157,6 +167,9 @@ if (page === "reader") {
     let cur = -1; data.chapters.forEach((c, i) => { if (c.start <= n) cur = i; });
     $("#toclist").innerHTML = data.chapters.map((c, i) => `<li><button type="button" class="tocitem" data-p="${esc(c.start)}"${c.open ? "" : " disabled"}${i === cur ? ' aria-current="true"' : ""}>
       <span class="tt">${esc(c.title)}</span><span class="tm">page ${esc(c.start + 1)}${c.free ? " · free" : ""}${c.open ? "" : ` · ${esc(c.why)}`}${i === cur ? " · you are here" : ""}</span></button></li>`).join("");
+    const chapterAt = p => { let t = ""; data.chapters.forEach(c => { if (c.start <= p) t = c.title; }); return t; };
+    $("#tocmarks").innerHTML = marks.length ? `<h3 class="tocsub">Your bookmarks</h3><ol>${marks.map(p => `<li><button type="button" class="tocitem" data-p="${esc(p)}">
+      <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span></button></li>`).join("")}</ol><h3 class="tocsub">Chapters</h3>` : "";
     document.querySelectorAll(".tocitem").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
     $("#tocbox").hidden = false;
     (document.querySelector(".tocitem[aria-current]") || $("#tocclose")).focus();
