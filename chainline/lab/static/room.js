@@ -448,14 +448,15 @@ if (page === "desk") {
     const pick = $("#hr"), keep = pick.value;
     pick.innerHTML = data.map(r => `<option value="${esc(r.id)}">${esc(r.name)} · ${esc(r.email)}</option>`).join("");
     if (data.some(r => r.id === keep)) pick.value = keep;
+    const shelfNow = (await api("/api/shelf")).data || [], titleOf = slug => (shelfNow.find(x => x.slug === slug) || {}).title || slug;
     const drawHold = () => {
       const r = data.find(x => x.id === pick.value); if (!r) { $("#hold").innerHTML = ""; return; }
       const soon = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
-      $("#hold").innerHTML = Object.entries(r.holdings).map(([slug, h]) => `<tr><td><b>${esc(slug)}</b></td><td>${esc(h.label)}</td>
-        <td><div class="row"><select aria-label="Holding for ${esc(slug)}" data-k="${esc(slug)}"><option value="own"${h.kind === "own" ? " selected" : ""}>Own</option>
+      $("#hold").innerHTML = Object.entries(r.holdings).map(([slug, h]) => `<tr><td><b>${esc(titleOf(slug))}</b></td><td>${esc(h.label)}</td>
+        <td><div class="row"><select aria-label="Holding for ${esc(titleOf(slug))}" data-k="${esc(slug)}"><option value="own"${h.kind === "own" ? " selected" : ""}>Own</option>
         <option value="borrow"${h.kind === "borrow" ? " selected" : ""}>Borrow until</option><option value="none"${["none", "ended", "open"].includes(h.kind) ? " selected" : ""}>None (chapter one only)</option></select>
-        <input type="date" aria-label="Borrow until, ${esc(slug)}" data-u="${esc(slug)}" value="${esc(h.until || soon)}" style="width:auto"></div></td>
-        <td><button class="btn small" data-save="${esc(slug)}">Save<span class="sr"> ${esc(slug)}</span></button></td></tr>`).join("");
+        <input type="date" aria-label="Borrow until, ${esc(titleOf(slug))}" data-u="${esc(slug)}" value="${esc(h.until || soon)}" style="width:auto"></div></td>
+        <td><button class="btn small" data-save="${esc(slug)}">Save<span class="sr"> ${esc(titleOf(slug))}</span></button></td></tr>`).join("");
       document.querySelectorAll("#hold button[data-save]").forEach(btn => btn.onclick = async () => {
         const k = btn.dataset.save, kind = document.querySelector(`select[data-k="${CSS.escape(k)}"]`).value;
         const res = await api("/api/desk/holding", {id: r.id, book: k, kind, until: document.querySelector(`input[data-u="${CSS.escape(k)}"]`).value});
@@ -464,7 +465,7 @@ if (page === "desk") {
     };
     pick.onchange = drawHold; drawHold();
     // CL34: one book to every reader at once
-    const sh0 = (await api("/api/shelf")).data || [], hab = $("#hab"), keepHab = hab.value;
+    const sh0 = shelfNow, hab = $("#hab"), keepHab = hab.value;
     hab.innerHTML = sh0.map(b => `<option value="${esc(b.slug)}">${esc(b.title)}</option>`).join("");
     if (sh0.some(b => b.slug === keepHab)) hab.value = keepHab;
     if (!$("#hau").value) $("#hau").value = isoDay(new Date(Date.now() + 30 * 864e5));

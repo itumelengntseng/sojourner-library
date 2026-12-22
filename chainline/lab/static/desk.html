@@ -24,7 +24,7 @@
 <form id="hallf" class="card"><h3 class="mini" style="margin-top:0">One book to every reader</h3><p style="margin-top:0">Readers who already read every book (no holdings set), who own the book, or whose borrow runs longer are left as they are.</p>
 <div class="row"><div style="flex:1 1 180px"><label for="hab">Book</label><select id="hab"></select></div><div style="flex:1 1 150px"><label for="hak">Give or lend</label><select id="hak"><option value="borrow">Lend until</option><option value="own">Give to own</option></select></div>
 <div style="flex:1 1 150px"><label for="hau">Until</label><input id="hau" type="date"></div></div>
-<button class="btn go">Set it for every reader</button><p id="hamsg" aria-live="polite"></p></form></section>
+<button class="btn go" style="margin-top:14px">Set it for every reader</button><p id="hamsg" aria-live="polite"></p></form></section>
 <section><h2>Pulse · who is reading, and where readers stop</h2><p style="margin-top:0" id="pulsenow"></p><p>Each signed-in reader counts once per book, in the chapter of the furthest page they reached; "reading" means they opened a page in those days. Free-sample visitors aren't counted.</p><div id="pulse"></div></section>
 <section><h2>Invite a reader</h2><form id="inv" class="card"><p style="margin-top:0">Make a one-time link. The reader opens it and chooses their own password; it works for 7 days.</p>
 <div class="row"><div style="flex:1 1 180px"><label for="iname">Name</label><input id="iname" required></div><div style="flex:1 1 200px"><label for="iemail">Email</label><input id="iemail" type="email" required></div></div>

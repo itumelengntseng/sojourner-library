@@ -287,6 +287,9 @@ def pages_check(base, slug, b_pages):
         who_col = pg.eval_on_selector_all("#log tr td:nth-child(3)", "els => els.map(e => e.textContent)")
         check("the desk's recent activity shows one kind of event, with readers' names",
               kinds and all(k.startswith("login") for k in kinds) and any("Test Reader" in w for w in who_col), f"{len(kinds)} rows")
+        held_names = pg.eval_on_selector_all("#hold td b", "els => els.map(e => e.textContent)")
+        check("the desk's holdings name books by title, not by folder name",
+              held_names and all(n.startswith("Placeholder Edition") for n in held_names), str(held_names))
         # CL34 in the browser: one book to every reader, after a confirm
         pg.select_option("#hab", "placeholder-edition-two")
         pg.once("dialog", lambda d: d.accept())
