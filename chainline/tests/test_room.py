@@ -287,6 +287,13 @@ def pages_check(base, slug, b_pages):
         who_col = pg.eval_on_selector_all("#log tr td:nth-child(3)", "els => els.map(e => e.textContent)")
         check("the desk's recent activity shows one kind of event, with readers' names",
               kinds and all(k.startswith("login") for k in kinds) and any("Test Reader" in w for w in who_col), f"{len(kinds)} rows")
+        # CL34 in the browser: one book to every reader, after a confirm
+        pg.select_option("#hab", "placeholder-edition-two")
+        pg.once("dialog", lambda d: d.accept())
+        pg.click("#hallf button")
+        pg.wait_for_function("document.querySelector('#hamsg').textContent.length > 0")
+        hm = pg.inner_text("#hamsg")
+        check("the desk's 'one book to every reader' form asks first, then says what it did", hm.startswith("Lent to ") and "until " in hm, hm)
         # CL32 in the browser: one reader's activity, downloaded or shown alone
         pg.select_option("#lshow", "")
         pg.select_option("#rd", label="Test Reader")
@@ -696,6 +703,31 @@ def main():
         st_d, _ = call(desk, "/api/desk/request", {"id": rid2, "action": "dismiss"})
         st_shut, _ = st_page(two_slug)
         check("dismissing a request leaves the book closed", st_d == 200 and st_shut == 403 and call(desk, "/api/desk/requests")[1] == [])
+        # CL34: one book to every reader at once; readers who already read everything are left alone
+        snap = {x["id"]: x["holdings"][two_slug] for x in call(desk, "/api/desk/readers")[1]}
+        st_l1, l1 = call(desk, "/api/desk/holding-all", {"book": two_slug, "kind": "borrow", "until": day(10)})
+        mid1 = {x["id"]: x["holdings"][two_slug] for x in call(desk, "/api/desk/readers")[1]}
+        st_l2, l2 = call(desk, "/api/desk/holding-all", {"book": two_slug, "kind": "borrow", "until": day(5)})
+        mid2 = {x["id"]: x["holdings"][two_slug] for x in call(desk, "/api/desk/readers")[1]}
+        st_o1, o1 = call(desk, "/api/desk/holding-all", {"book": two_slug, "kind": "own"})
+        mid3 = {x["id"]: x["holdings"][two_slug] for x in call(desk, "/api/desk/readers")[1]}
+        bad_all = [call(desk, "/api/desk/holding-all", x)[0] for x in (
+            {"book": two_slug, "kind": "none"}, {"book": two_slug, "kind": "borrow", "until": "2020-01-01"},
+            {"book": two_slug, "kind": "borrow", "until": ""}, {"book": "no-such-book", "kind": "own"})]
+        st_anon_all, _ = call(anon, "/api/desk/holding-all", {"book": two_slug, "kind": "own"})
+        everyone = [k for k, h in snap.items() if h["kind"] == "open"]
+        check("the desk lends or gives one book to every reader, leaving alone those who read every book, own it, or borrow longer",
+              st_l1 == 200 and l1["changed"] >= 1 and mid1[tid]["kind"] == "borrow" and mid1[tid]["until"] == day(10)
+              and all(mid1[k]["kind"] == "open" for k in everyone) and l1["every"] == len(everyone)
+              and st_l2 == 200 and l2["changed"] == 0 and l2["longer"] == l1["changed"] and mid2[tid]["until"] == day(10)
+              and st_o1 == 200 and mid3[tid]["kind"] == "own" and all(mid3[k]["kind"] == "open" for k in everyone)
+              and bad_all == [400, 400, 400, 400] and st_anon_all == 401 and "Lent to" in l1["message"],
+              f"{l1.get('message')} / {l2.get('message')} / {o1.get('message')} {bad_all}")
+        for k, h in snap.items():  # put every reader back as they were
+            if h["kind"] in ("own", "borrow", "ended"):
+                call(desk, "/api/desk/holding", {"id": k, "book": two_slug, "kind": "own" if h["kind"] == "own" else "borrow", "until": h.get("until", "")})
+            elif h["kind"] == "none":
+                call(desk, "/api/desk/holding", {"id": k, "book": two_slug, "kind": "none"})
         hold(kind="own")
         st_o, _ = st_page()
         st, mine = call(q, "/api/room")

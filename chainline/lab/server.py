@@ -622,6 +622,8 @@ class Handler(BaseHTTPRequestHandler):
                 save("readers.json", rs)
             log("holding", reader=b["id"], book=slug or "", kind=kind, until=until if kind == "borrow" else "")
             return self.send(200, {"ok": True})
+        if path == "/api/desk/holding-all":
+            return self.holding_all(b)
         if path == "/api/desk/accessible":
             with LOCK:
                 rs = readers()
@@ -849,6 +851,49 @@ class Handler(BaseHTTPRequestHandler):
         name = f"chainline-activity-{who}{frm.isoformat()}-to-{to.isoformat()}.csv"
         return self.send(200, "\ufeff" + buf.getvalue(), "text/csv; charset=utf-8",
                          extra={"Content-Disposition": f'attachment; filename="{name}"', "X-Rows": str(len(rows))})
+
+    def holding_all(self, b):
+        """CL34: give or lend one book to every reader at once. Readers with no holdings set already
+        read every book, so they are left alone (a holding would close their other books); so are
+        readers who own it, and (for a lend) readers whose running borrow ends later."""
+        kind, slug, until = b.get("kind"), b.get("book"), str(b.get("until") or "")
+        if kind not in ("own", "borrow") or slug not in ROOM.metas:
+            return self.send(400, {"error": "Choose a book, and give or lend."})
+        today = time.strftime("%Y-%m-%d")
+        if kind == "borrow":
+            try:
+                datetime.date.fromisoformat(until)
+            except ValueError:
+                return self.send(400, {"error": "A lend needs an end date."})
+            if until < today:
+                return self.send(400, {"error": "Choose an end date from today on."})
+        done, every, owns, longer = [], 0, 0, 0
+        with LOCK:
+            rs = readers()
+            for rid, r in rs.items():
+                hs = r.get("holdings")
+                if hs is None:
+                    every += 1
+                    continue
+                h = hs.get(slug) or {}
+                if h.get("kind") == "own":
+                    owns += 1
+                    continue
+                if kind == "borrow" and h.get("kind") == "borrow" and h.get("until", "") >= until:
+                    longer += 1
+                    continue
+                hs[slug] = {"kind": kind, **({"until": until} if kind == "borrow" else {})}
+                done.append(rid)
+            if done:
+                save("readers.json", rs)
+        for rid in done:
+            log("holding", reader=rid, book=slug, kind=kind, until=until if kind == "borrow" else "", via="every reader")
+        verb = f"Lent to {len(done)} reader{'s' if len(done) != 1 else ''} until {until}" if kind == "borrow" \
+            else f"Given to {len(done)} reader{'s' if len(done) != 1 else ''}"
+        rest = [x for x in (f"{every} already read every book" if every else "", f"{owns} {'owns' if owns == 1 else 'own'} it already" if owns else "",
+                            f"{longer} {'has' if longer == 1 else 'have'} a longer borrow" if longer else "") if x]
+        return self.send(200, {"ok": True, "changed": len(done), "every": every, "owns": owns, "longer": longer,
+                               "message": verb + (f" (left alone: {', '.join(rest)})" if rest else "") + "."})
 
     def reader_detail(self, rid):
         """One reader at a glance, for the desk: pages a day (14 days), books, quote cards, devices."""

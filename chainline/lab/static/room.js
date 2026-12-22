@@ -459,6 +459,19 @@ if (page === "desk") {
       });
     };
     pick.onchange = drawHold; drawHold();
+    // CL34: one book to every reader at once
+    const sh0 = (await api("/api/shelf")).data || [], hab = $("#hab"), keepHab = hab.value;
+    hab.innerHTML = sh0.map(b => `<option value="${esc(b.slug)}">${esc(b.title)}</option>`).join("");
+    if (sh0.some(b => b.slug === keepHab)) hab.value = keepHab;
+    if (!$("#hau").value) $("#hau").value = isoDay(new Date(Date.now() + 30 * 864e5));
+    $("#hak").onchange = () => { $("#hau").disabled = $("#hak").value === "own"; };
+    $("#hallf").onsubmit = async e => {
+      e.preventDefault();
+      const kind = $("#hak").value, title = hab.options[hab.selectedIndex] ? hab.options[hab.selectedIndex].text : "this book";
+      if (!confirm(kind === "own" ? `Give ${title} to every reader?` : `Lend ${title} to every reader until ${$("#hau").value}?`)) return;
+      const res = await api("/api/desk/holding-all", {book: hab.value, kind, until: $("#hau").value});
+      $("#hamsg").textContent = res.data.message || res.data.error || "That didn't save."; load();
+    };
     $("#hopen").onclick = async () => { const res = await api("/api/desk/holding", {id: pick.value, kind: "open-all"}); $("#hmsg").textContent = res.status === 200 ? "Every book is open to this reader." : res.data.error; load(); };
     // one reader at a glance
     const rd = $("#rd"), keepR = rd.value;
