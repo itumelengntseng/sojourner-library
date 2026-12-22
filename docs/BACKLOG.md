@@ -51,7 +51,29 @@ Priority order, top first. Each task ≤ ~1 h. `[x]` = done & verified (see STAT
   - AC: owner-only route guarded; validation unit-tested.
 
 ## P3 — QA
-- [ ] **T22 Full QA pass** — a11y (axe-like checks, keyboard), 375 px mobile, performance (build size, LCP-heavy assets), RLS re-check; fix findings.
+- [x] **T22 Full QA pass** — a11y (axe-like checks, keyboard), 375 px mobile, performance (build size, LCP-heavy assets), RLS re-check; fix findings.
 
 ## NEXT ITERATION
-(written when the backlog above is empty)
+Recommended progression (from the brief). Each feature is broken into ≤ 1 h tasks; build in order.
+Content for all of these (family members, eras, scenes, rules, treatments) must come from Itu —
+the app ships empty structures and editors, never invented canon.
+
+### a. Lineage Explorer — interactive Ntseng family tree across eras
+- [ ] **L1 Data model** — `lineage/*.yaml` (or `lineage_people`, `lineage_links` tables with owner-write/member-read RLS): person {id, name, era, born?, died?, canon: historical|composite|both, notes_owner_only}, link {parent, child, kind}. Validation + unit tests.
+  - AC: parser rejects cycles and dangling ids; canon filter tested.
+- [ ] **L2 Layout engine** — generational layout (era bands left→right, generations top→bottom), pure function, unit-tested with a fixture of placeholder people ("Person A", "Person B").
+- [ ] **L3 Explorer page** `/lineage` — SVG tree with era bands styled as courtyard wall courses; pan/zoom; keyboard focus moves along relationships.
+  - AC: e2e navigates by keyboard; 375 px usable; axe clean.
+- [ ] **L4 Canon filter & person card** — toggle historical/composite/both; card shows only Itu-authored text; spoilers gated per person (`reveal_after_work`).
+- [ ] **L5 Owner editor** — add/edit people & links in the Owner's room with live validation.
+### b. Canon Switcher with side-by-side divergence view
+- [ ] C1 chapter alignment map (frontmatter `aligns_with`), C2 paragraph diff engine (unit-tested), C3 side-by-side reader with synced scrolling, C4 divergence markers in margin.
+### c. Harlem Timeline Map
+- [ ] H1 scene-pin data model (decade, place, work/chapter), H2 code-drawn Harlem street grid map, H3 decade scrubber, H4 pin → open reader at chapter (loan-aware).
+### d. Writer's Room (owner-only)
+- [ ] W1 continuity facts store, W2 craft notes, W3 rule definitions (e.g. names/dates per canon) + checker that flags violations in manuscripts, W4 report view.
+### e. Pitch Room
+- [ ] P1 password-gated route (separate from membership; hashed passphrase per pitch, expiring), P2 treatment pages from Markdown, P3 print/PDF styles.
+
+**Now building:** L1 (Lineage data model).
+

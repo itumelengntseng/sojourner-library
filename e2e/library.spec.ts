@@ -6,7 +6,7 @@ test("front hall shows one animated cover per work, with the author on every one
   const covers = page.getByRole("list", { name: "Books in the viewing room" }).getByRole("listitem");
   await expect(covers).toHaveCount(7); // drafts are not in the viewing room
   for (const li of await covers.all()) await expect(li).toContainText("Itumeleng Ntseng");
-  await expect(page.getByRole("link", { name: /Book One by Itumeleng Ntseng/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Book One Itumeleng Ntseng/ })).toBeVisible();
 });
 
 test("halls list shelves; drafts hall is owner-only", async ({ page }) => {
@@ -18,7 +18,7 @@ test("halls list shelves; drafts hall is owner-only", async ({ page }) => {
   expect(res?.status()).toBe(404);
   await page.goto("/halls/atlas");
   await expect(page.getByRole("heading", { level: 1, name: "The Atlas Room" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Atlas of the Invisible · Volume I by/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Atlas of the Invisible · Volume I Itumeleng Ntseng/ }).first()).toBeVisible();
 });
 
 test("guests cannot open owner-only drafts by URL", async ({ page }) => {

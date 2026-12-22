@@ -23,7 +23,7 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
   const placeholder = work.versions.every((v) => v.meta.status === "placeholder");
   return (
     <article className="mx-auto grid max-w-6xl gap-10 px-4 py-10 md:grid-cols-[minmax(0,20rem)_1fr]">
-      <div className="mx-auto w-full max-w-[20rem]">
+      <div className="mx-auto w-full max-w-[13rem] sm:max-w-[20rem]">
         <Cover slug={work.slug} title={work.title} series={work.series} size="lg" />
         <div className="timber mt-0 h-3 rounded-sm" aria-hidden="true" />
       </div>

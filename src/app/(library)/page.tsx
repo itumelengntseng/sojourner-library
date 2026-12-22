@@ -25,7 +25,7 @@ export default async function FrontHall() {
         <ul className="mt-10 grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 lg:grid-cols-4" aria-label="Books in the viewing room">
           {works.map((w, i) => (
             <li key={w.slug} className="flex flex-col items-center">
-              <Link href={`/works/${w.slug}`} className="block w-full max-w-[14rem] rounded-t-[50%_12%] bg-stone-850/70 p-3 pt-6 ring-1 ring-timber-700/60 transition hover:-translate-y-1 hover:ring-lamp/60" aria-label={`${w.title} by Itumeleng Ntseng`}>
+              <Link href={`/works/${w.slug}`} className="block w-full max-w-[14rem] rounded-t-[50%_12%] bg-stone-850/70 p-3 pt-6 ring-1 ring-timber-700/60 transition hover:-translate-y-1 hover:ring-lamp/60">
                 <Cover slug={w.slug} title={w.title} series={w.series} delay={i * 2.3} />
               </Link>
               <div className="timber mt-0 h-3 w-full max-w-[15rem] rounded-sm" aria-hidden="true" />

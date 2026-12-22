@@ -92,7 +92,7 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
   const chapter = p.chapters.find((c) => c.index === chapterIndex) ?? p.chapters[0];
   const chapterHls = useMemo(() => highlights.filter((h) => h.chapterIndex === chapter.index), [highlights, chapter.index]);
 
-  const tracker = useSessionTracker({ store, manuscriptKey: p.manuscriptKey, workSlug: p.workSlug, enabled: onLoan && restored });
+  const { report } = useSessionTracker({ store, manuscriptKey: p.manuscriptKey, workSlug: p.workSlug, enabled: onLoan && restored });
 
   // load prefs, bookmark, highlights
   useEffect(() => {
@@ -155,9 +155,9 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
   const setPosition = useCallback(
     (w: number) => {
       setWordOffset(w);
-      tracker.report(absoluteWord(stats, { chapterIndex, wordOffset: w }));
+      report(absoluteWord(stats, { chapterIndex, wordOffset: w }));
     },
-    [tracker.report, stats, chapterIndex],
+    [report, stats, chapterIndex],
   );
 
   // paged mode: keep column geometry in sync with the viewport (guarded to avoid loops)
@@ -168,13 +168,12 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
     if (!view || !text) return;
     const s = view.clientWidth + GAP;
     if (s !== stride) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setStride(s);
       return;
     }
     const n = Math.max(1, Math.ceil((text.scrollWidth + GAP) / s));
     if (n !== pages) setPages(n);
-  });
+  }, [prefs.mode, prefs.fontScale, chapterIndex, restored, onLoan, stride, pages]);
 
   // restore / jump to pending word after render
   useLayoutEffect(() => {
@@ -184,14 +183,13 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
     pendingJump.current = null;
     if (prefs.mode === "paged") {
       const span = spanForWord(textRef.current, target);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPage(span ? Math.floor(span.offsetLeft / stride) : 0);
     } else {
       const span = target > 0 ? spanForWord(textRef.current, target) : null;
       window.scrollTo({ top: span ? span.getBoundingClientRect().top + window.scrollY - TOOLBAR_PX - 24 : 0 });
     }
-    tracker.report(absoluteWord(stats, { chapterIndex, wordOffset: target }));
-  });
+    report(absoluteWord(stats, { chapterIndex, wordOffset: target }));
+  }, [restored, onLoan, prefs, stride, chapterIndex, wordOffset, report, stats]);
 
   // scroll mode: track position
   useEffect(() => {
@@ -339,12 +337,12 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
       {/* toolbar */}
       <div className="sticky top-0 z-30 border-b border-[var(--r-rule)] bg-[var(--r-bg)]/95 text-[var(--r-fg)] backdrop-blur" style={{ minHeight: TOOLBAR_PX }}>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-          <Link href={`/works/${p.workSlug}`} className="font-display text-sm underline-offset-4 hover:underline" aria-label="Back to the book's page">←</Link>
+          <Link href={`/works/${p.workSlug}`} className="font-display text-sm underline-offset-4 hover:underline"><span aria-hidden="true">←</span><span className="sr-only">Back to the book&apos;s page</span></Link>
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-base font-semibold leading-tight">{p.title}</p>
             <p className="truncate font-display text-xs italic text-[var(--r-dim)]">Itumeleng Ntseng · {p.editionLabel}</p>
           </div>
-          <div className="flex items-center gap-1 font-mono text-xs" role="toolbar" aria-label="Reader settings">
+          <div className="flex flex-wrap items-center gap-1 font-mono text-xs" role="toolbar" aria-label="Reader settings">
             <button onClick={() => setPanel(panel === "contents" ? null : "contents")} aria-expanded={panel === "contents"} className="rbtn">Contents</button>
             <button onClick={() => updatePrefs({ mode: prefs.mode === "scroll" ? "paged" : "scroll" })} className="rbtn" aria-label={`Switch to ${prefs.mode === "scroll" ? "paged" : "scroll"} mode`}>
               {prefs.mode === "scroll" ? "Paged" : "Scroll"}
@@ -354,8 +352,8 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
                 <button key={t} role="radio" aria-checked={prefs.theme === t} aria-label={THEMES[t].label} onClick={() => updatePrefs({ theme: t })} className="mx-0.5 h-6 w-6 rounded-full border-2" style={{ background: THEMES[t].bg, borderColor: prefs.theme === t ? "var(--ochre)" : THEMES[t].rule }} />
               ))}
             </div>
-            <button onClick={() => updatePrefs({ fontScale: Math.max(0.8, +(prefs.fontScale - 0.1).toFixed(1)) })} className="rbtn" aria-label="Smaller text">A−</button>
-            <button onClick={() => updatePrefs({ fontScale: Math.min(1.6, +(prefs.fontScale + 0.1).toFixed(1)) })} className="rbtn" aria-label="Larger text">A+</button>
+            <button onClick={() => updatePrefs({ fontScale: Math.max(0.8, +(prefs.fontScale - 0.1).toFixed(1)) })} className="rbtn"><span aria-hidden="true">A−</span><span className="sr-only">Smaller text</span></button>
+            <button onClick={() => updatePrefs({ fontScale: Math.min(1.6, +(prefs.fontScale + 0.1).toFixed(1)) })} className="rbtn"><span aria-hidden="true">A+</span><span className="sr-only">Larger text</span></button>
             <button onClick={() => setPanel(panel === "notes" ? null : "notes")} aria-expanded={panel === "notes"} className="rbtn">Notes{highlights.length ? ` (${highlights.length})` : ""}</button>
             <button onClick={() => setPanel(panel === "ask" ? null : "ask")} aria-expanded={panel === "ask"} className="rbtn">Ask</button>
           </div>
@@ -431,9 +429,9 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
               </div>
             </div>
             <div className="flex items-center justify-between py-3 font-mono text-xs text-[var(--r-dim)]">
-              <button onClick={() => turn(-1)} className="rbtn" aria-label="Previous page">‹ Prev</button>
+              <button onClick={() => turn(-1)} className="rbtn"><span aria-hidden="true">‹ Prev</span><span className="sr-only">Previous page</span></button>
               <span data-testid="page-indicator">Page {page + 1} of {pages}</span>
-              <button onClick={() => turn(1)} className="rbtn" aria-label="Next page">Next ›</button>
+              <button onClick={() => turn(1)} className="rbtn"><span aria-hidden="true">Next ›</span><span className="sr-only">Next page</span></button>
             </div>
           </div>
         )}
@@ -474,7 +472,7 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
       {/* footer */}
       <footer className="sticky bottom-0 z-20 border-t border-[var(--r-rule)] bg-[var(--r-bg)]/95 text-[var(--r-fg)] backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-3 py-2 font-mono text-[11px] text-[var(--r-dim)]">
-          <button disabled={ci <= 0} onClick={() => goChapter(p.chapters[ci - 1].index)} className="rbtn disabled:opacity-40" aria-label="Previous chapter">‹ Ch.</button>
+          <button disabled={ci <= 0} onClick={() => goChapter(p.chapters[ci - 1].index)} className="rbtn disabled:opacity-40"><span aria-hidden="true">‹ Ch.</span><span className="sr-only">Previous chapter</span></button>
           <div className="flex-1">
             <div className="h-1 overflow-hidden rounded-full bg-[var(--r-rule)]" role="progressbar" aria-label="Read so far" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full bg-[var(--ochre)]" style={{ width: `${pct}%` }} />
@@ -484,7 +482,7 @@ function OpenBook(p: ReaderProps & { chapters: Chapter[] }) {
               <span>{pct}%</span>
             </p>
           </div>
-          <button disabled={ci >= p.chapters.length - 1} onClick={() => goChapter(p.chapters[ci + 1].index)} className="rbtn disabled:opacity-40" aria-label="Next chapter">Ch. ›</button>
+          <button disabled={ci >= p.chapters.length - 1} onClick={() => goChapter(p.chapters[ci + 1].index)} className="rbtn disabled:opacity-40"><span aria-hidden="true">Ch. ›</span><span className="sr-only">Next chapter</span></button>
         </div>
       </footer>
     </div>
