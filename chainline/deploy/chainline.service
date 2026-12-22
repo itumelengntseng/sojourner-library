@@ -1,0 +1,18 @@
+# /etc/systemd/system/chainline.service — keeps the room running and restarts it if it stops.
+[Unit]
+Description=Chainline reading room
+After=network.target
+
+[Service]
+User=chainline
+WorkingDirectory=/srv/chainline
+ExecStart=/usr/bin/python3 lab/server.py run --proxy
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/chainline/data /var/backups/chainline
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -50,6 +50,7 @@ REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can 
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
 
 LOCK = threading.Lock()
+BEHIND_PROXY = False    # run --proxy: an HTTPS proxy (e.g. Caddy) on this machine forwards to the room
 
 
 # ---------- storage ----------------------------------------------------------
@@ -214,7 +215,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; style-src 'self' 'unsafe-inline'; "
                          "font-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+        if BEHIND_PROXY:
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         for k, v in (extra or {}).items():
+            if k == "Set-Cookie" and BEHIND_PROXY:
+                v += "; Secure"  # over HTTPS, cookies never travel in the clear
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
@@ -241,6 +246,14 @@ class Handler(BaseHTTPRequestHandler):
     def is_desk(self):
         sid = ROOM.unsign(self.cookie("desk"))
         return bool(sid and ROOM.sessions.get(sid, {}).get("desk"))
+
+    def ip(self):
+        """The visitor's address. Behind the local HTTPS proxy, it's the one the proxy saw."""
+        if BEHIND_PROXY and self.client_address[0] in ("127.0.0.1", "::1"):
+            fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+            if fwd:
+                return fwd[:64]
+        return self.client_address[0]
 
     def static(self, name, ctype):
         p = STATIC / name
@@ -536,7 +549,7 @@ class Handler(BaseHTTPRequestHandler):
         if s:
             k = s["font"]
         else:
-            k = public_font(self.client_address[0])
+            k = public_font(self.ip())
         return self.send(200, (DATA / "fonts" / f"room{k:02d}.ttf").read_bytes(), "font/ttf")
 
     def serve_page(self, q):
@@ -563,7 +576,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             if n >= meta.get("free_pages", 0):
                 return self.send(401, {"error": "signin", "message": "Sign in to keep reading."})
-            rid, code, font, who = None, PUBLIC_CODE, public_font(self.client_address[0]), self.client_address[0]
+            rid, code, font, who = None, PUBLIC_CODE, public_font(self.ip()), self.ip()
             every = False
         with LOCK:
             if not ROOM.pace_ok(who):
@@ -833,6 +846,29 @@ def add_reader(name, email, pw):
     return f"Added {name} with reader mark {code:04d}."
 
 
+def backup(folder, with_key=False):
+    """A dated zip of data/. The master key stays out unless asked for: a backup with
+    the key can open every page, so it belongs offline (see DEPLOY.md)."""
+    import zipfile
+    if not DATA.exists():
+        return "There's no data/ folder to back up yet."
+    folder.mkdir(parents=True, exist_ok=True)
+    name = folder / f"chainline-backup-{time.strftime('%Y%m%d-%H%M%S')}{'-WITH-KEY' if with_key else ''}.zip"
+    n = 0
+    with LOCK, zipfile.ZipFile(name, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(DATA.rglob("*")):
+            rel = p.relative_to(DATA)
+            if p.is_dir() or p.suffix == ".tmp" or (rel.parts[0] == "keys" and not with_key):
+                continue
+            z.write(p, "data/" + rel.as_posix())
+            n += 1
+    try:
+        os.chmod(name, 0o600)
+    except OSError:
+        pass
+    return f"Backed up {n} files to {name}" + ("" if with_key else " (without the master key).")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Your private reading room.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -844,7 +880,16 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("--lan", action="store_true")
     r.add_argument("--port", type=int, default=PORT)
+    r.add_argument("--proxy", action="store_true",
+                   help="online, behind an HTTPS proxy on this machine (see DEPLOY.md): secure cookies, HSTS")
+    bk = sub.add_parser("backup", help="zip data/ (readers, progress, logs, locked pages) into a folder")
+    bk.add_argument("folder")
+    bk.add_argument("--with-key", action="store_true", help="also include the master key (keep that zip offline)")
     args = ap.parse_args()
+
+    if args.cmd == "backup":
+        print(backup(Path(args.folder), args.with_key))
+        return
 
     if not (DATA / "shelf.json").exists():
         sys.exit("Lock the books first: python lab/prepare.py")
@@ -858,8 +903,11 @@ def main():
     if args.cmd == "add":
         print(add_reader(args.name, args.email, args.password))
         return
-    global ROOM
+    global ROOM, BEHIND_PROXY
     ROOM = Room()
+    BEHIND_PROXY = args.proxy
+    if args.proxy and args.lan:
+        sys.exit("Use --proxy (online, behind HTTPS) or --lan (home Wi-Fi), not both.")
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     print(f"The room is open at http://127.0.0.1:{args.port}  (desk: /desk). Press Ctrl+C to close it.")
     if args.lan:

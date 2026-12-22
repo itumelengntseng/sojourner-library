@@ -1,0 +1,3 @@
+# /etc/cron.d/chainline-backup — every night at 02:17 server time, a zip of data/ without the master key.
+# Nothing is deleted automatically; each zip is small. Copy them off the server too (DEPLOY.md, step 7).
+17 2 * * * chainline cd /srv/chainline && /usr/bin/python3 lab/server.py backup /var/backups/chainline >/dev/null

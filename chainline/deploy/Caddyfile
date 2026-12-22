@@ -1,0 +1,6 @@
+# Caddy gets and renews the HTTPS certificate by itself.
+# Replace read.example.com with Chainline's real address (NEEDS ITU: the domain and its DNS record).
+read.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8737
+}

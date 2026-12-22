@@ -169,6 +169,51 @@ def pages_check(base, slug, b_pages):
         browser.close()
 
 
+def online_check(room, py, slug):
+    """CL9: backups (key left out unless asked) and the --proxy mode for HTTPS."""
+    import zipfile
+    out = subprocess.run([py, "lab/server.py", "backup", str(room / "bk")], cwd=room, capture_output=True, text=True).stdout
+    out2 = subprocess.run([py, "lab/server.py", "backup", str(room / "bk"), "--with-key"], cwd=room, capture_output=True, text=True).stdout
+    zips = sorted((room / "bk").glob("*.zip"))
+    plain = [z for z in zips if "WITH-KEY" not in z.name]
+    keyed = [z for z in zips if "WITH-KEY" in z.name]
+    names = zipfile.ZipFile(plain[0]).namelist() if plain else []
+    knames = zipfile.ZipFile(keyed[0]).namelist() if keyed else []
+    check("a backup keeps readers and pages but leaves the key out unless asked",
+          "data/readers.json" in names and "data/progress.json" in names and not any("keys/" in n for n in names)
+          and "data/keys/master.key" in knames, out.strip()[-60:] + " | " + out2.strip()[-30:])
+
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    srv = subprocess.Popen([py, "lab/server.py", "run", "--proxy", "--port", str(port)], cwd=room,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(base + "/api/shelf", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+        req = urllib.request.Request(base + "/api/login", data=json.dumps(
+            {"email": "two@example.com", "password": "testpass456", "device": "reader-phone"}).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            cookie, hsts = r.headers.get("Set-Cookie", ""), r.headers.get("Strict-Transport-Security", "")
+        check("online (--proxy): cookies are Secure and HTTPS is pinned", "Secure" in cookie and "max-age" in hsts, cookie[-40:])
+
+        def page(ip):
+            rq = urllib.request.Request(base + f"/api/page?book={slug}&n=0", headers={"X-Forwarded-For": ip})
+            try:
+                return urllib.request.urlopen(rq, timeout=30).status
+            except urllib.error.HTTPError as e:
+                return e.code
+        a = [page("203.0.113.7") for _ in range(8)]
+        other = page("198.51.100.9")
+        check("online (--proxy): the pace limit counts each visitor's own address", 429 in a and other == 200, f"{a} then {other}")
+    finally:
+        srv.terminate()
+
+
 def main():
     books_arg = sys.argv[sys.argv.index("--books") + 1] if "--books" in sys.argv else None
     tmp = Path(tempfile.mkdtemp(prefix="chainline-test-"))
@@ -401,6 +446,9 @@ def main():
             pages_check(base, slug, b["pages"])
         except Exception as e:  # a broken page shows as a failure, not a crash
             check("page checks ran", False, f"{type(e).__name__}: {str(e)[:300]}")
+        srv.terminate()
+        srv.wait()
+        online_check(room, py, slug)
     finally:
         srv.terminate()
         shutil.rmtree(tmp, ignore_errors=True)
