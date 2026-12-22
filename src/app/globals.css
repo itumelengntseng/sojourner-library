@@ -95,3 +95,20 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
+
+/* ───────────── covers: two scenes dissolving into each other ───────────── */
+@keyframes cover-dissolve { 0%, 38% { opacity: 1; } 50%, 88% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes cover-drift { from { transform: translateX(0); } to { transform: translateX(-6px); } }
+@keyframes cover-twinkle { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+@keyframes cover-lamp { 0%, 100% { opacity: .85; } 50% { opacity: 1; } }
+.cover-scene-a { animation: cover-dissolve 16s ease-in-out infinite; }
+.cover:nth-of-type(2n) .cover-scene-a { animation-delay: -5s; }
+.cover-drift { animation: cover-drift 9s ease-in-out infinite alternate; }
+.cover-drift-slow { animation: cover-drift 14s ease-in-out infinite alternate; }
+.cover-twinkle { animation: cover-twinkle 3.5s ease-in-out infinite; }
+.cover-lamp { animation: cover-lamp 4s ease-in-out infinite; }
+.cover:hover .cover-scene-a, .cover:focus-within .cover-scene-a { animation-duration: 6s; }
+.cover-still .cover-scene-a, .cover-still * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .cover-scene-a, .cover-drift, .cover-drift-slow, .cover-twinkle, .cover-lamp { animation: none !important; }
+}
