@@ -14,8 +14,11 @@ _Last updated: 2026-12-22 (with Itu in chat). The repo now holds two separate pr
 - Manuscripts, editions and Chainline data are git-ignored. Itu has the three real books in his local test room zip.
 - The last build run (8 Nov) failed and the scheduled task was off until 22 Dec. Runs 15–16 drifted into placeholder relabelling, which PROMPT.md now forbids.
 
+## Round 2 build log (scheduled runs)
+- **CL1 done (22 Dec, run 17)** — Plinth look. Front room = the shelf (flat colour fields, title ink chosen by contrast, label with "Itumeleng Ntseng"); new book page `/book?b=<slug>` with one decision; reading page paper/day/night in Literata with the chain lines; desk in Archivo museum-label type, readers table stacks on phones. Archivo (OFL) and plain Literata are served by the room itself; Google Fonts dropped and CSP tightened to `'self'`. Fixed a real defect: the desk's password form never appeared (`#inf` in the HTML vs `#in` in the script). Verified: `test_room.py` 21/21 (adds 375px Playwright + axe checks on front, book, reading, sign-in, desk closed/open); library 799/799.
+
 ## Next task
-CL1 — Plinth look for Chainline's pages (BACKLOG.md → ROUND 2).
+CL2 — reading progress per reader, server-side, and a "Your room" page (BACKLOG.md → ROUND 2).
 
 ## Earlier rounds (the Library)
 

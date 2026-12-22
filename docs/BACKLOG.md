@@ -6,7 +6,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Chainline (`chainline/`)
 - [x] CL0 Repo layout: the Library moved to `library/`, the test room to `chainline/`. Per-book word swaps: a twin pair is used only where that book already uses both forms ≥5 times each (`book.json` "swaps" overrides). Edition import (`import_books.py edition`). `chainline/tests/test_room.py`: 11 checks on a placeholder edition.
-- [ ] CL1 Plinth look for the test room's pages (`lab/static`):
+- [x] CL1 (22 Dec) Plinth look for the test room's pages (`lab/static`):
   - front room = the shelf as the whole home page, each book a flat colour field from `book.json` "colour";
   - book page with one decision on one screen;
   - reading page in calm paper with Literata type, faint chain lines and day/paper/night;
