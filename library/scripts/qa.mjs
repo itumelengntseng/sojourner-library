@@ -1067,6 +1067,27 @@ await axeCheck("375px reading room gate just returned");
   await ctx5.close();
 }
 
+// L3 (L1): "Send to Chainline" opens, passes axe, and downloads the edition + book.json zip.
+{
+  const ctx6 = await browser.newContext({ acceptDownloads: true, viewport: { width: 375, height: 900 } });
+  const p6 = await ctx6.newPage();
+  await p6.goto(`${BASE}/writers-room`);
+  const send = p6.locator("summary", { hasText: "Send to Chainline" }).first();
+  await send.click();
+  const form = p6.locator("details[open] form").first();
+  await form.getByLabel("Subtitle").fill("QA subtitle");
+  await p6.evaluate(axeSource);
+  const bad = (await p6.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const overflow = await p6.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const [dl] = await Promise.all([p6.waitForEvent("download"), form.getByRole("button", { name: "Download for Chainline" }).click()]);
+  const zip = readFileSync(await dl.path()).toString("latin1");
+  const ok = /-for-chainline-\d{4}-\d{2}-\d{2}\.zip$/.test(dl.suggestedFilename()) && zip.includes("book.json") && zip.includes('"subtitle": "QA subtitle"')
+    && zip.includes("placeholder: true") && zip.includes('"author": "Itumeleng Ntseng"');
+  if (bad.length || overflow > 0 || !ok) { failures++; console.log(`✗ Send to Chainline: ${bad.map((v) => v.id).join(", ")} overflow ${overflow} zip ${ok ? "ok" : "wrong"} (${dl.suggestedFilename()})`); }
+  else console.log(`✓ Send to Chainline downloads ${dl.suggestedFilename()} (edition + card), axe clean at 375px`);
+  await ctx6.close();
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} problem(s)` : "\nAll clear");
 process.exit(failures ? 1 : 0);

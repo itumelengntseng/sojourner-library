@@ -24,7 +24,16 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### The Library (`library/`)
 - [x] L1 (22 Dec) "Send to Chainline" in the Writer's Room: beside "Download Markdown", a download of the edition plus a `book.json` card (colour, subtitle, blurb, free chapters), so Chainline's import takes both in one step. Owner-only, read-only.
 - [x] L2 (22 Dec) C242 (a real defect): re-importing a placeholder backup marks it as Itu's own words. Mark placeholder backups in their front matter and warn in the import preview.
-- [ ] L3 QA pass across both houses after CL1–CL3 and L1.
+- [x] L3 (22 Dec) QA pass across both houses after CL1–CL3 and L1.
+
+### Next proposals (22 Dec, after Round 2's list; each adds something a reader or Itu can use)
+- [ ] CL10 Contents on the reading page: a drawer listing the book's chapters (free ones marked, closed ones marked for a reader without the book), jump to any open chapter; the current chapter marked.
+- [ ] CL11 Change your password in "Your room" (current + new, 8+ characters); signs out the reader's other device.
+- [ ] CL12 Invite links: the desk makes a one-time link (valid 7 days) instead of choosing a reader's password; the reader opens it and sets their own.
+- [ ] CL13 The desk edits a book's card (colour, subtitle, blurb, free chapters) in a form, with the free pages worked out again, no JSON editing or re-import needed.
+- [ ] L4 Glossary in the Library: an owner-only glossary per work in the Writer's Room (word → meaning, written by Itu; starts empty), carried in the "Send to Chainline" zip as `glossary.json` and taken by Chainline's import. Never prefilled.
+- [ ] CL14 Reader page in the desk: one reader's activity (pages per day for 14 days, books, quote cards this month, devices) to decide on pauses.
+- [ ] QA79 QA pass across both houses after CL10–CL14 and L4.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

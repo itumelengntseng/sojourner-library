@@ -98,6 +98,13 @@ def pages_check(base, slug, b_pages):
                 pg.screenshot(path=str(Path(SHOTS) / (name.replace(" ", "-").replace("(", "").replace(")", "") + ".png")), full_page=True)
             check(f"{name} at 375px: no sideways scroll, axe clean", wide <= 0 and not res,
                   f"{wide}px over" if wide > 0 else ", ".join(res))
+            # and on a computer screen
+            pg.set_viewport_size({"width": 1280, "height": 900})
+            wide2 = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            res2 = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa']})).violations.map(v => v.id)""")
+            pg.set_viewport_size({"width": 375, "height": 812})
+            if wide2 > 0 or res2:
+                check(f"{name} at 1280px", False, f"{wide2}px over, " + ", ".join(res2))
 
         look("/", "front room", ".work")
         n_fields = pg.evaluate("document.querySelectorAll('.shelf .field').length")

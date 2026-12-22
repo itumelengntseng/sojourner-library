@@ -91,6 +91,10 @@ The reading font is Literata and the label type is Archivo, both under the SIL O
 - **Book page** (`/book?b=<slug>`): one decision on one screen: Read chapter one free, Start reading, or Continue at page N.
 - **Reading page** (`/read?book=<slug>`): calm paper in Literata, faint chain lines, and a Paper / Day / Night button.
 - **Your room** (`/room`): a signed-in reader's books with progress, and their devices (2 of 3) with Remove (one a week). Their place in each book is kept by the room, so it follows them to another device.
-- **Desk** (`/desk`): museum-label type; on a phone the readers table stacks.
+- **Desk** (`/desk`): museum-label type; on a phone the readers table stacks. It holds: readers (pause, clear devices, accessible mode), holdings (own / borrow until a date / none, per book), the Pulse (where readers stop, by chapter), add a reader, trace a leak, and recent activity.
+- **Both ways** (`/saga`): the saga in the order it happens or the order it was written (`saga.json`, yours to fill in). The last page of a book opens the next in the reader's order.
+- **Quote cards**: on the reading page, Quote → select up to 280 characters → a card image with the title, your name and "Read chapter one free in Chainline". 10 a month per reader, each logged with their mark.
+- **Accessible mode**: switched on per reader at the desk, for readers who use a screen reader: real text, a mark at every space, the same gate.
+- **Backups**: `python lab/server.py backup <folder>` zips `data/` without the master key (`--with-key` to include it; keep that zip offline). Going online: see `DEPLOY.md`.
 
 `python chainline/tests/test_room.py --shots <folder>` also saves a 375px screenshot of each page.
