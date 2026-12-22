@@ -78,7 +78,7 @@ def pages_check(base, slug, b_pages):
         return
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        ctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
+        ctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True, accept_downloads=True)
         pg = ctx.new_page()
         pg.on("pageerror", lambda e: print("   page error:", e))
         pg.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
@@ -230,6 +230,15 @@ def pages_check(base, slug, b_pages):
         pg.click("#in button")
         pg.wait_for_selector("#work:not([hidden]) #readers tr")
         look("/desk", "desk (open)", "#work:not([hidden]) #readers tr")
+        # CL23 in the browser: the activity form downloads a file and says how many events it holds
+        with pg.expect_download() as dl:
+            pg.click("#logf button")
+        name = dl.value.suggested_filename
+        csv_text = Path(dl.value.path()).read_text(encoding="utf-8-sig")
+        pg.wait_for_function("document.querySelector('#lmsg').textContent.startsWith('Downloaded')")
+        check("the desk's activity form downloads the file and counts its events",
+              name.startswith("chainline-activity-") and name.endswith(".csv") and csv_text.startswith("time,event,reader")
+              and "Downloaded" in pg.inner_text("#lmsg"), pg.inner_text("#lmsg"))
         # CL19 in the browser: a closed book offers "Ask the author", and the desk sees the request
         two = pg.evaluate("""async () => { const rs = await (await fetch('/api/desk/readers')).json(); const r = rs.find(x => x.email === 'two@example.com');
             await fetch('/api/desk/holding', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: r.id, book: 'placeholder-edition-two', kind: 'none'})});
@@ -750,6 +759,42 @@ def main():
               empty["text"] == "" and (st_long, st_anon, st_set, st_clr) == (400, 401, 200, 200)
               and shown["text"] == "Placeholder note from the test." and shown["at"] and cleared["text"] == "", str(shown))
         call(desk, "/api/desk/notice", {"text": "Placeholder note from the test."})
+
+        # CL23: the desk downloads the activity log for a date range, as a spreadsheet file
+        def raw(op, path):
+            try:
+                with op.open(urllib.request.Request(base + path), timeout=60) as r:
+                    return r.status, r.read().decode("utf-8"), dict(r.headers)
+            except urllib.error.HTTPError as e:
+                return e.code, e.read().decode("utf-8"), dict(e.headers)
+        import csv as _csv
+        import datetime as _dt
+        today_s = _dt.date.today().isoformat()
+        # a line made to look like a spreadsheet formula must stay text
+        with open(room / "data" / "room.log", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": today_s + " 00:00:01", "event": "card_changed", "book": "=HYPERLINK(1)"}) + "\n")
+            f.write(json.dumps({"t": "2020-01-01 10:00:00", "event": "page", "reader": tid, "book": slug, "page": 0}) + "\n")
+        st, body, hd = raw(desk, f"/api/desk/log.csv?from={today_s}&to={today_s}")
+        rows = list(_csv.reader(body.lstrip("\ufeff").splitlines()))
+        names = {r[2] for r in rows[1:]}
+        st_q, body_q, _ = raw(desk, f"/api/desk/log.csv?from={today_s}&to={today_s}&event=quote")
+        q_rows = list(_csv.reader(body_q.lstrip("\ufeff").splitlines()))[1:]
+        st_old, body_old, _ = raw(desk, "/api/desk/log.csv?from=2020-01-01&to=2020-01-01")
+        st_def, body_def, _ = raw(desk, "/api/desk/log.csv")
+        bad = [raw(desk, u)[0] for u in ("/api/desk/log.csv?from=yesterday", f"/api/desk/log.csv?from={today_s}&to=2020-01-01",
+                                         "/api/desk/log.csv?from=2020-01-01&to=2026-12-31")]
+        st_anon = raw(anon, "/api/desk/log.csv")[0]
+        check("the desk downloads the activity for chosen days as a spreadsheet, with names, books and one event if asked",
+              st == 200 and rows[0] == ["time", "event", "reader", "email", "book", "page", "details"]
+              and "Test Reader" in names and "free-sample visitor" in names and all(r[0].startswith(today_s) for r in rows[1:])
+              and any(r[4] == "Placeholder Edition" for r in rows[1:]) and "attachment" in hd.get("Content-Disposition", "")
+              and f"chainline-activity-{today_s}-to-{today_s}.csv" in hd.get("Content-Disposition", "")
+              and int(hd.get("X-Rows", 0)) == len(rows) - 1
+              and st_q == 200 and len(q_rows) == 10 and all(r[1] == "quote" and "mark=" in r[6] for r in q_rows)
+              and st_old == 200 and len(body_old.splitlines()) == 2 and "2020-01-01" not in body_def,
+              f"{len(rows) - 1} rows today, {len(q_rows)} quotes, {st_old} {st_def}")
+        check("a bad range is refused, a formula stays text, and only the desk downloads",
+              bad == [400, 400, 400] and st_anon == 401 and any(r[4] == "'=HYPERLINK(1)" for r in rows[1:]), f"{bad} {st_anon}")
 
         try:
             pages_check(base, slug, b["pages"])

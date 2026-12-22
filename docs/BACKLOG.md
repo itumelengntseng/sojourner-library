@@ -49,6 +49,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL22 (22 Dec) Text size on the reading page: "A−" / "A+" (five steps, 16–26px) beside the paper colour, kept per browser like the paper colour; the line length and the chain lines stay calm at every size, no sideways scroll at 375px.
 - [x] QA82 (22 Dec) QA pass after CL22.
 
+### Proposals, run 19 (22 Dec, after a full QA pass; each adds something a reader or Itu can use)
+- [x] CL23 (22 Dec) The desk downloads the room's activity as a spreadsheet (CSV) for chosen days (a year at most), optionally one kind of event: time, event, reader name and email, book title, page, details. Formula-looking cells stay text. Desk-only.
+- [ ] CL24 A "Finished" shelf in Your room: books the reader has read to the last page, with the day they first reached it.
+- [ ] CL25 Reading time in the Contents drawer: about how many minutes each chapter takes, and on the reading page "About N min left in this chapter".
+- [ ] L6 The Writer's Room shows how many glossary words each work carries beside "Send to Chainline" (so Itu sees whether the zip brings a glossary), and degrades quietly while migration 0015 is waiting.
+- [ ] QA83 QA pass across both houses after CL23–CL25 and L6.
+
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
 

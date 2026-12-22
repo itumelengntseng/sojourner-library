@@ -8,6 +8,9 @@
 Only Python's own library plus 'cryptography' is used here.
 """
 import argparse
+import csv
+import datetime
+import io
 import getpass
 import hashlib
 import hmac
@@ -53,6 +56,7 @@ NOTICE_MAX = 280        # characters in the author's note on the shelf
 ASK_NOTE_MAX = 200      # characters in a reader's note asking for a book
 ASKS_OPEN_MAX = 10      # requests a reader can have waiting at once
 ASK_BORROW_DAYS = 30    # "Borrow 30 days" from a request at the desk
+LOG_CSV_MAX_DAYS = 365  # the desk's activity download covers a year at most
 REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can always clear them)
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
 
@@ -394,6 +398,10 @@ class Handler(BaseHTTPRequestHandler):
             if not inv:
                 return self.send(404, {"error": "This invitation has been used, has run out, or isn't right. Ask the author for a new one."})
             return self.send(200, {"name": inv[1]["name"], "kind": inv[1].get("kind", "invite")})
+        if path == "/api/desk/log.csv":
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            return self.log_csv(q)
         if path == "/api/desk/log":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -734,6 +742,52 @@ class Handler(BaseHTTPRequestHandler):
         log("data_exported", reader=rid)
         return self.send(200, json.dumps(out, indent=1, ensure_ascii=False), "application/json; charset=utf-8",
                          extra={"Content-Disposition": f'attachment; filename="chainline-my-data-{time.strftime("%Y-%m-%d")}.json"'})
+
+    def log_csv(self, q):
+        """The room's activity log for a date range (both days included), as a spreadsheet file for the desk."""
+        today = datetime.date.today()
+        try:
+            to = datetime.date.fromisoformat(q["to"]) if q.get("to") else today
+            frm = datetime.date.fromisoformat(q["from"]) if q.get("from") else to - datetime.timedelta(days=29)
+        except ValueError:
+            return self.send(400, {"error": "Dates are written like 2026-12-22."})
+        if frm > to:
+            return self.send(400, {"error": "The first day comes after the last."})
+        if (to - frm).days > LOG_CSV_MAX_DAYS:
+            return self.send(400, {"error": f"Choose {LOG_CSV_MAX_DAYS + 1} days at most."})
+        event = q.get("event", "").strip()
+        rs, titles = readers(), {b["slug"]: b["title"] for b in ROOM.shelf}
+        lo, hi = frm.isoformat(), to.isoformat() + " 99"
+        rows = []
+        p = DATA / "room.log"
+        if p.exists():
+            for line in p.read_text(encoding="utf-8").splitlines():
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                t = str(e.get("t", ""))
+                if not lo <= t <= hi or (event and e.get("event") != event):
+                    continue
+                rid = e.get("reader", "")
+                r = rs.get(rid)
+                book = e.get("book", "")
+                rest = "; ".join(f"{k}={v}" for k, v in e.items() if k not in ("t", "event", "reader", "book", "page") and v != "")
+                rows.append([t, e.get("event", ""), r["name"] if r else ("free-sample visitor" if rid == "public" else rid),
+                             r["email"] if r else "", titles.get(book, book), e.get("page", ""), rest])
+
+        def cell(v):
+            v = str(v)
+            # a spreadsheet would run a cell that starts like a formula: keep it as text
+            return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["time", "event", "reader", "email", "book", "page", "details"])
+        for row in rows:
+            w.writerow([cell(v) for v in row])
+        name = f"chainline-activity-{frm.isoformat()}-to-{to.isoformat()}.csv"
+        return self.send(200, "\ufeff" + buf.getvalue(), "text/csv; charset=utf-8",
+                         extra={"Content-Disposition": f'attachment; filename="{name}"', "X-Rows": str(len(rows))})
 
     def reader_detail(self, rid):
         """One reader at a glance, for the desk: pages a day (14 days), books, quote cards, devices."""

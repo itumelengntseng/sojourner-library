@@ -459,6 +459,17 @@ if (page === "desk") {
     const lg = await api("/api/desk/log");
     $("#log").innerHTML = lg.data.slice(0, 25).map(l => `<tr><td>${esc(l.t)}</td><td>${esc(l.event)}</td><td>${esc(l.reader || "")}</td><td>${esc(l.page ?? "")}</td></tr>`).join("");
   }
+  const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  $("#lto").value = isoDay(new Date()); $("#lfrom").value = isoDay(new Date(Date.now() - 29 * 86400000));
+  $("#logf").onsubmit = async e => {
+    e.preventDefault();
+    const qs = new URLSearchParams({from: $("#lfrom").value, to: $("#lto").value, event: $("#lev").value});
+    const r = await fetch("/api/desk/log.csv?" + qs, {credentials: "same-origin"});
+    if (r.status !== 200) { $("#lmsg").textContent = (await r.json().catch(() => ({}))).error || "The activity couldn't be read."; return; }
+    const rows = r.headers.get("X-Rows") || "0", name = (/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "") || [])[1] || "chainline-activity.csv";
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.append(a); a.click(); a.remove();
+    $("#lmsg").textContent = `Downloaded ${name}: ${rows} event${rows === "1" ? "" : "s"}.`;
+  };
   $("#in").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/login", {password: $("#dpw").value}); if (r.status === 200) load(); else $("#derr").textContent = r.data.error; };
   $("#ntf").onsubmit = async e => {
     e.preventDefault();
