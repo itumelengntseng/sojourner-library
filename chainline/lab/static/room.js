@@ -149,6 +149,7 @@ if (page === "reader") {
   async function show(i) {
     await ready;
     const {status, data} = await api(`/api/page?book=${encodeURIComponent(book)}&n=${i}`);
+    if (status !== 200) $("#left").textContent = "";
     if (status === 401) {
       $("#text").innerHTML = `<div class="gate card"><h2>The free pages end here.</h2><p>Sign in to keep reading.</p><a class="btn go" href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Sign in</a></div>`;
       return;
@@ -170,6 +171,7 @@ if (page === "reader") {
     if (status !== 200) { toast(data.message || data.error || "That page didn't open."); return; }
     n = data.n; total = data.total; store(key, n);
     $("#chapter").textContent = data.chapter || "";
+    $("#left").textContent = data.left_min ? `About ${data.left_min} min left in this chapter` : "";
     gloss = data.gloss || [];
     quoting(false);
     closeGloss();
@@ -200,7 +202,7 @@ if (page === "reader") {
     if (status !== 200) { toast("The contents didn't open."); return; }
     let cur = -1; data.chapters.forEach((c, i) => { if (c.start <= n) cur = i; });
     $("#toclist").innerHTML = data.chapters.map((c, i) => `<li><button type="button" class="tocitem" data-p="${esc(c.start)}"${c.open ? "" : " disabled"}${i === cur ? ' aria-current="true"' : ""}>
-      <span class="tt">${esc(c.title)}</span><span class="tm">page ${esc(c.start + 1)}${c.new ? " · new" : ""}${c.free ? " · free" : ""}${c.open ? "" : ` · ${esc(c.why)}`}${i === cur ? " · you are here" : ""}</span></button></li>`).join("");
+      <span class="tt">${esc(c.title)}</span><span class="tm">page ${esc(c.start + 1)}${c.minutes ? ` · about ${esc(c.minutes)} min` : ""}${c.new ? " · new" : ""}${c.free ? " · free" : ""}${c.open ? "" : ` · ${esc(c.why)}`}${i === cur ? " · you are here" : ""}</span></button></li>`).join("");
     const chapterAt = p => { let t = ""; data.chapters.forEach(c => { if (c.start <= p) t = c.title; }); return t; };
     $("#tocmarks").innerHTML = marks.length ? `<h3 class="tocsub">Your bookmarks</h3><ol>${marks.map(p => `<li><button type="button" class="tocitem" data-p="${esc(p)}">
       <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span></button></li>`).join("")}</ol><h3 class="tocsub">Chapters</h3>` : "";
@@ -332,7 +334,7 @@ if (page === "room") {
       <section class="desk-like"><h2>Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
       <tbody>${started.concat(rest).map(row).join("")}</tbody></table></div></section>
       ${finished.length ? `<section class="desk-like" id="finished"><h2>Finished · ${esc(finished.length)} book${finished.length === 1 ? "" : "s"}</h2>
-      <ul class="finished">${finished.map(b => `<li>${field(b, "span").replace("<span class=", "<span aria-hidden=\"true\" class=")}<span class="fin"><b>${esc(b.title)}</b> · ${esc(b.author)}<br>${b.finished > 1 ? `Finished on ${esc(when(b.finished))}` : "Finished"}</span>
+      <ul class="finished">${finished.map(b => `<li><span class="field" aria-hidden="true" style="background:${colourOf(b)}"></span><span class="fin"><b>${esc(b.title)}</b> · ${esc(b.author)}<br>${b.finished > 1 ? `Finished on ${esc(when(b.finished))}` : "Finished"}</span>
         <a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}&amp;p=1">Read again<span class="sr"> ${esc(b.title)} from the start</span></a></li>`).join("")}</ul></section>` : ""}
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
       <p>Your place in each book follows you to any of these. Removing one frees its place for a new device${data.remove_wait_days ? `; you can remove another in ${esc(data.remove_wait_days)} day${data.remove_wait_days === 1 ? "" : "s"}` : "; you can remove one a week"}.</p>

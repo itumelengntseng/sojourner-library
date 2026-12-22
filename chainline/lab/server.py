@@ -56,6 +56,7 @@ NOTICE_MAX = 280        # characters in the author's note on the shelf
 ASK_NOTE_MAX = 200      # characters in a reader's note asking for a book
 ASKS_OPEN_MAX = 10      # requests a reader can have waiting at once
 ASK_BORROW_DAYS = 30    # "Borrow 30 days" from a request at the desk
+READ_WPM = 230          # words a minute for "about N min" (the Library's default pace)
 LOG_CSV_MAX_DAYS = 365  # the desk's activity download covers a year at most
 REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can always clear them)
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
@@ -712,12 +713,14 @@ class Handler(BaseHTTPRequestHandler):
         place = progress_of(s["reader"]).get(slug) if s else None
         known = place["known"] if new_chapters(place, slug) else None
         out = []
+        words = page_words(slug)
         for i, c in enumerate(sorted(starts)):
             start = starts[c]
             ok = start < free or bool(h and h["open"])
             why = "" if ok else ("sign in" if not s else "needs the book")
             out.append({"title": meta["chapters"][i] if i < len(meta["chapters"]) else f"Chapter {i + 1}",
-                        "start": start, "free": start < free, "open": ok, "why": why, "new": known is not None and i >= known})
+                        "start": start, "free": start < free, "open": ok, "why": why, "new": known is not None and i >= known,
+                        "minutes": minutes(sum(w for w, ch in zip(words, raw) if ch == c))})
         return self.send(200, {"chapters": out, "pages": meta["pages"]})
 
     def your_room(self):
@@ -1109,7 +1112,8 @@ class Handler(BaseHTTPRequestHandler):
         if rid:
             save_place(rid, slug, n)
         return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras, "gloss": gloss,
-                               "lines": marks.chain_gaps(code), "code": f"{code:04d}", "accessible": every})
+                               "lines": marks.chain_gaps(code), "code": f"{code:04d}", "accessible": every,
+                               "left_min": chapter_minutes_left(slug, n)})
 
 
 def invite_key(token):
@@ -1213,6 +1217,26 @@ def chapter_pages(slug):
     if key not in ROOM.words:
         ROOM.words[key] = [ROOM.page(slug, n)["ch"] for n in range(ROOM.metas[slug]["pages"])]
     return ROOM.words[key]
+
+
+def page_words(slug):
+    """How many words each page of a book holds (cached), for reading-time estimates."""
+    key = "words:" + slug
+    if key not in ROOM.words:
+        ROOM.words[key] = [sum(len(run[0].split()) for para in ROOM.page(slug, n)["paras"] for run in para)
+                           for n in range(ROOM.metas[slug]["pages"])]
+    return ROOM.words[key]
+
+
+def minutes(words):
+    """Minutes to read this many words at an ordinary pace (as the Library's engine: 230 a minute), at least 1."""
+    return max(1, -(-words // READ_WPM))
+
+
+def chapter_minutes_left(slug, n):
+    """About how long from the top of page n to the end of its chapter."""
+    raw, w = chapter_pages(slug), page_words(slug)
+    return minutes(sum(w[k] for k in range(n, len(raw)) if raw[k] == raw[n]))
 
 
 def pulse():

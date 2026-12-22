@@ -163,6 +163,11 @@ def pages_check(base, slug, b_pages):
         pg.keyboard.press("Escape")
         check("the contents drawer marks where you are and what needs signing in; Esc closes it",
               not res and items[:2] == [[False, True], [True, False]] and pg.is_hidden("#tocbox"), f"{items} {res}")
+        left = pg.inner_text("#left")
+        toc_tm = pg.eval_on_selector_all(".tocitem .tm", "els => els.map(e => e.textContent)")
+        check("the reading page says how long is left in the chapter, and the contents give each chapter's minutes",
+              left.startswith("About ") and left.endswith(" min left in this chapter")
+              and toc_tm and all(" · about " in t and " min" in t for t in toc_tm), f"{left} | {toc_tm[:2]}")
         by = pg.inner_text("#by")
         check("the reading page names the author", by == "Itumeleng Ntseng", by)
         look("/login", "sign-in page", "#f")
@@ -764,6 +769,21 @@ def main():
               empty["text"] == "" and (st_long, st_anon, st_set, st_clr) == (400, 401, 200, 200)
               and shown["text"] == "Placeholder note from the test." and shown["at"] and cleared["text"] == "", str(shown))
         call(desk, "/api/desk/notice", {"text": "Placeholder note from the test."})
+
+        # CL25: about how long each chapter takes, and how long is left in this one
+        mins = [c.get("minutes") for c in call(anon, f"/api/contents?book={slug}")[1]["chapters"]]
+        call(desk, "/api/desk/add", {"name": "Minutes Reader", "email": "minutes@example.com", "password": "minutespass1"})
+        mr = client()  # a reader of their own, so these page turns don't use up another reader's pace
+        call(mr, "/api/login", {"email": "minutes@example.com", "password": "minutespass1", "device": "min-phone"})
+        st_a, pa = call(mr, f"/api/page?book={slug}&n=0")
+        st_b, pb = call(mr, f"/api/page?book={slug}&n={fp - 1}")
+        st_c, pc = call(mr, f"/api/page?book={slug}&n={fp}")
+        page_words = len(" ".join("".join(r[0] for r in p) for p in pb["paras"]).split()) if st_b == 200 else 0
+        check("contents give each chapter's minutes; a page says how long is left in its chapter",
+              all(isinstance(m, int) and m >= 1 for m in mins)
+              and st_a == st_b == st_c == 200 and pa["left_min"] == mins[0] and pb["left_min"] == max(1, -(-page_words // 230))
+              and pb["left_min"] < pa["left_min"] and pc["left_min"] == mins[1],
+              f"chapters {mins}; page 1 {pa.get('left_min')}, last of ch1 {pb.get('left_min')}, ch2 {pc.get('left_min')}")
 
         # CL24: the Finished shelf: books read to the last page, with the day
         rid2 = two["id"]

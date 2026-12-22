@@ -152,6 +152,9 @@ body.quoting .text{-webkit-user-select:text;user-select:text}
 select{font:16px var(--label);padding:10px;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);max-width:100%}
 /* contents drawer on the reading page */
 .runrow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0 22px}
+.runrow:has(+ .left:not(:empty)){margin-bottom:4px}
+.reader .left{font:400 14px/1.4 Literata,Georgia,serif;opacity:.8;margin:0 0 20px}
+.reader .left:empty{display:none}
 .runrow .running{margin:0}
 .runrow .btn{color:inherit;border-color:currentColor;font-family:Literata,Georgia,serif;font-weight:400;flex:none}
 .toc{position:fixed;inset:0;background:#0008;z-index:10;display:flex;justify-content:flex-end}
@@ -177,6 +180,5 @@ ul.plain li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .notice p{margin:0 0 4px}
 .finished{list-style:none;margin:0;padding:0}
 .finished li{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #ddd}
-.finished .field{flex:0 0 72px;min-height:96px;font-size:12px;padding:8px;overflow-wrap:anywhere}
-.finished .field span{display:none}
+.finished .field{flex:0 0 48px;aspect-ratio:4/5;min-height:0;padding:0}
 .finished .fin{flex:1 1 160px}
