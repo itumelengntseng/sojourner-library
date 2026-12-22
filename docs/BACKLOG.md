@@ -3,41 +3,41 @@
 Priority order, top first. Each task ≤ ~1 h. `[x]` = done & verified (see STATE.md).
 
 ## P0 — Foundations
-- [ ] **T01 Scaffold & harness** — Next 16 + Tailwind + Vitest + Playwright configured; `npm test`, `npm run e2e`, `npm run build` work; `.env.example`.
+- [x] **T01 Scaffold & harness** — Next 16 + Tailwind + Vitest + Playwright configured; `npm test`, `npm run e2e`, `npm run build` work; `.env.example`.
   - AC: `npm test` runs a smoke test green; `npm run build` passes; `.env.local` git-ignored.
-- [ ] **T02 Manuscript parser & catalog** — frontmatter parsing, `##` chapter split, exact word counts, catalog grouping by work/canon; placeholder samples for every planned work.
+- [x] **T02 Manuscript parser & catalog** — frontmatter parsing, `##` chapter split, exact word counts, catalog grouping by work/canon; placeholder samples for every planned work.
   - AC: unit tests for word counting (markdown stripped, unicode, apostrophes), chapters, grouping; samples carry `status: placeholder` and no invented story content.
-- [ ] **T03 Reading-time engine** — estimates (finish, chapter left, by-date, per-day), wpm model, idle-aware activity timer.
+- [x] **T03 Reading-time engine** — estimates (finish, chapter left, by-date, per-day), wpm model, idle-aware activity timer.
   - AC: unit tests: 230 default, weighted learning, idle >120 s ignored, invalid sessions dropped, date math across days.
-- [ ] **T04 Natural-language query parser** — intents: finish, by-date, per-day (N days), chapter-left, at-N-min/day.
+- [x] **T04 Natural-language query parser** — intents: finish, by-date, per-day (N days), chapter-left, at-N-min/day.
   - AC: ≥ 15 phrasing tests incl. weekday names, "tomorrow", ISO dates, "Dec 3", "in N days/weeks", "end of the month".
-- [ ] **T05 Checkout logic** — periods, due date, status, renewals, expiry.
+- [x] **T05 Checkout logic** — periods, due date, status, renewals, expiry.
   - AC: unit tests: evening edge cases, renew limits (guest 3, owner ∞), expiry → returned, one active loan per work.
-- [ ] **T06 Store layer** — `LibraryStore` interface + `LocalStore` (localStorage) + React provider.
+- [x] **T06 Store layer** — `LibraryStore` interface + `LocalStore` (localStorage) + React provider.
   - AC: unit tests with an in-memory storage shim for loans, positions, sessions, highlights.
-- [ ] **T07 Design system** — palette tokens, fonts, litema SVG patterns, threshold arch, lamp glow, layout shell + Byline.
+- [x] **T07 Design system** — palette tokens, fonts, litema SVG patterns, threshold arch, lamp glow, layout shell + Byline.
   - AC: shell renders with header/nav; reduced-motion respected; AA contrast for text tokens.
-- [ ] **T08 Membership-card sign-in** — demo-mode card (access code) and Supabase mode (email + password / magic link, no sign-up); proxy gate; sign out.
+- [x] **T08 Membership-card sign-in** — demo-mode card (access code) and Supabase mode (email + password / magic link, no sign-up); proxy gate; sign out.
   - AC: e2e: unauthenticated → /card; wrong code rejected; right code → Front Hall; sign out works.
 
 ## P1 — The library
-- [ ] **T09 Front Hall viewing room** — animated, code-built cover per work (two-scene dissolve), keyboard navigable.
+- [x] **T09 Front Hall viewing room** — animated, code-built cover per work (two-scene dissolve), keyboard navigable.
   - AC: one cover per work (shared across canons); animation paused under reduced motion; e2e sees all covers.
-- [ ] **T10 Halls & shelves** — category halls with spines on timber shelves.
+- [x] **T10 Halls & shelves** — category halls with spines on timber shelves.
   - AC: each category route lists its works; drafts hall owner-only.
-- [ ] **T11 Book detail** — synopsis (or "forthcoming"), words, chapters, reading time at personal wpm, canon toggle, byline.
+- [x] **T11 Book detail** — synopsis (or "forthcoming"), words, chapters, reading time at personal wpm, canon toggle, byline.
   - AC: counts match parser; canon toggle switches stats; e2e.
-- [ ] **T12 Checkout dialog & due slip** — choose period, due-date slip, renew, return.
+- [x] **T12 Checkout dialog & due slip** — choose period, due-date slip, renew, return.
   - AC: e2e borrow → slip shown → reader opens; renew extends.
-- [ ] **T13 Reader (scroll)** — typography, dark/sepia/light, font size, position persistence, session tracking.
+- [x] **T13 Reader (scroll)** — typography, dark/sepia/light, font size, position persistence, session tracking.
   - AC: e2e: reopen resumes at bookmark; theme persists.
-- [ ] **T14 Reader (paged)** — CSS-column pagination, keyboard/touch paging, position mapping.
+- [x] **T14 Reader (paged)** — CSS-column pagination, keyboard/touch paging, position mapping.
   - AC: e2e: next/prev page; switching modes keeps position.
-- [ ] **T15 Loan expiry in reader** — lock on expiry with "returned to shelf" slip, renew inline, bookmark persists.
+- [x] **T15 Loan expiry in reader** — lock on expiry with "returned to shelf" slip, renew inline, bookmark persists.
   - AC: unit + e2e with fake clock.
-- [ ] **T16 Reading-time widgets & query box** — widgets on detail + reader; NL box answers.
+- [x] **T16 Reading-time widgets & query box** — widgets on detail + reader; NL box answers.
   - AC: e2e asks "can I finish by Friday" and gets an answer.
-- [ ] **T17 Highlights & margin notes** — select text → highlight / note; margin rail; persisted.
+- [x] **T17 Highlights & margin notes** — select text → highlight / note; margin rail; persisted.
   - AC: e2e highlight + note survive reload.
 - [ ] **T18 Reading ledger** — history, hours per book, streaks, notes export (Markdown download).
   - AC: unit tests for streaks/export; e2e sees ledger + downloads export.
