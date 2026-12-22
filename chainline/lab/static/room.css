@@ -103,3 +103,9 @@ body.reading .bar{background:#f6f2e8f2}body.reading.day .bar{background:#fffffff
 .stack tr{display:block;border-bottom:1px solid var(--ink);padding:8px 0}
 .stack td{display:block;border:0;padding:4px 0}
 }
+/* your room */
+.desk-like{margin-top:32px}
+.desk-like h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;border-bottom:1px solid var(--ink);padding-bottom:8px}
+.bar-pct{display:inline-block;width:140px;height:6px;background:var(--rule);vertical-align:middle;margin-top:6px}
+.bar-pct span{display:block;height:100%;background:var(--ink)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}

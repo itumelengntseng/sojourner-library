@@ -43,6 +43,7 @@ PACE_BURST = 6          # pages a reader can turn quickly
 PACE_SECONDS = 8        # then one page every 8 seconds
 HOURLY_LIMIT = 150      # more pages than this in an hour pauses the account
 PUBLIC_CODE = 0         # mark used for the free first pages
+REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can always clear them)
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
 
 LOCK = threading.Lock()
@@ -144,6 +145,35 @@ def readers():
     return load("readers.json", {})
 
 
+def handle(device):
+    """A short public name for a device id, so the id itself never leaves the device."""
+    return hashlib.sha256(("device|" + device).encode()).hexdigest()[:10]
+
+
+def device_label(ua):
+    ua = ua or ""
+    kind = ("iPad" if "iPad" in ua else "iPhone" if "iPhone" in ua else "Android phone" if "Android" in ua and "Mobile" in ua
+            else "Android tablet" if "Android" in ua else "Mac" if "Macintosh" in ua else "Windows PC" if "Windows" in ua
+            else "Linux PC" if "Linux" in ua else "Device")
+    app = ("Edge" if "Edg/" in ua else "Firefox" if "Firefox/" in ua else "Chrome" if "Chrome/" in ua
+           else "Safari" if "Safari/" in ua else "")
+    return f"{kind} · {app}" if app else kind
+
+
+def progress_of(rid):
+    """This reader's place in each book: {slug: {page, furthest, at}}."""
+    return load("progress.json", {}).get(rid, {})
+
+
+def save_place(rid, slug, n):
+    with LOCK:
+        allp = load("progress.json", {})
+        mine = allp.setdefault(rid, {})
+        old = mine.get(slug, {})
+        mine[slug] = {"page": n, "furthest": max(n, old.get("furthest", 0)), "at": int(time.time())}
+        save("progress.json", allp)
+
+
 # ---------- web --------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
@@ -208,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         path = u.path
-        pages = {"/": "index.html", "/book": "book.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
+        pages = {"/": "index.html", "/book": "book.html", "/room": "room.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
         if path in pages:
             return self.static(pages[path], "text/html; charset=utf-8")
         if path in ("/room.css", "/room.js"):
@@ -216,6 +246,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/shelf":
             return self.send(200, [{k: b[k] for k in ("slug", "title", "subtitle", "author", "colour", "blurb",
                                                        "pages", "chapters", "free_pages", "kind")} for b in ROOM.shelf])
+        if path == "/api/progress":
+            sid, s = self.session()
+            if not s:
+                return self.send(200, {})
+            last = {k: ROOM.metas[k]["pages"] - 1 for k in ROOM.metas}  # a re-import may shorten a book
+            return self.send(200, {k: {"page": min(v["page"], last[k]), "furthest": min(v.get("furthest", v["page"]), last[k])}
+                                   for k, v in progress_of(s["reader"]).items() if k in ROOM.metas})
+        if path == "/api/room":
+            return self.your_room()
         if path == "/api/me":
             sid, s = self.session()
             if not s:
@@ -262,6 +301,8 @@ class Handler(BaseHTTPRequestHandler):
             if s:
                 ROOM.sessions.pop(sid, None)
             return self.send(200, {"ok": True}, extra={"Set-Cookie": "room=; Max-Age=0; Path=/"})
+        if path == "/api/room/remove-device":
+            return self.remove_device(b)
         if path == "/api/desk/login":
             desk = load("desk.json", None)
             if desk and check_pw(b.get("password", ""), desk["pw"]):
@@ -284,6 +325,7 @@ class Handler(BaseHTTPRequestHandler):
                     r["status"] = b.get("status", "active")
                     if b.get("clear_devices"):
                         r["devices"] = []
+                        r["device_info"] = {}
                     r["session"] = None
                     save("readers.json", rs)
             return self.send(200, {"ok": True})
@@ -309,6 +351,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(403, {"error": f"This account already reads on {MAX_DEVICES} devices. "
                                                      "Ask the author to clear one."})
                 r["devices"].append(device)
+            info = r.setdefault("device_info", {}).setdefault(device, {"first": int(time.time())})
+            info["label"] = device_label(self.headers.get("User-Agent"))
+            info["last"] = int(time.time())
             sid = secrets.token_urlsafe(18)
             if r.get("session"):
                 ROOM.sessions.pop(r["session"], None)  # one device reads at a time
@@ -319,6 +364,53 @@ class Handler(BaseHTTPRequestHandler):
         log("login", reader=rid, devices=len(r["devices"]))
         return self.send(200, {"ok": True, "name": r["name"]}, extra={
             "Set-Cookie": f"room={ROOM.sign(sid)}; HttpOnly; SameSite=Strict; Path=/; Max-Age={3600 * SESSION_HOURS}"})
+
+    def your_room(self):
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin"})
+        r = readers()[s["reader"]]
+        mine = progress_of(s["reader"])
+        books = []
+        for b in ROOM.shelf:
+            p = mine.get(b["slug"])
+            if p:
+                p = {**p, "page": min(p["page"], b["pages"] - 1)}
+            books.append({"slug": b["slug"], "title": b["title"], "author": b["author"], "colour": b.get("colour"),
+                          "pages": b["pages"], "page": p["page"] if p else None,
+                          "pct": round(100 * (p["page"] + 1) / b["pages"]) if p else 0, "at": p["at"] if p else None})
+        info = r.get("device_info", {})
+        devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
+                    "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
+        last = r.get("removed_at", 0)
+        wait = max(0, int(last + REMOVE_EVERY_DAYS * 86400 - time.time()))
+        return self.send(200, {"reader": r["name"], "books": books, "devices": devices, "max": MAX_DEVICES,
+                               "remove_wait_days": -(-wait // 86400)})
+
+    def remove_device(self, b):
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin"})
+        with LOCK:
+            rs = readers()
+            r = rs[s["reader"]]
+            dev = next((d for d in r["devices"] if handle(d) == b.get("handle")), None)
+            if not dev:
+                return self.send(404, {"error": "That device isn't on this account."})
+            if time.time() - r.get("removed_at", 0) < REMOVE_EVERY_DAYS * 86400:
+                return self.send(429, {"error": "You can remove one device a week. The author can clear devices sooner."})
+            r["devices"].remove(dev)
+            r.get("device_info", {}).pop(dev, None)
+            r["removed_at"] = int(time.time())
+            current = dev == s.get("device")
+            if current:
+                r["session"] = None
+            save("readers.json", rs)
+        log("device_removed", reader=s["reader"])
+        if current:
+            ROOM.sessions.pop(sid, None)
+            return self.send(200, {"ok": True, "signed_out": True}, extra={"Set-Cookie": "room=; Max-Age=0; Path=/"})
+        return self.send(200, {"ok": True})
 
     def font(self):
         sid, s = self.session()
@@ -361,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
         paras = marks.mark_page(page["paras"], ROOM.mark_key, code, page_id, ROOM.swaps[slug])
         paras = ROOM.scramble(paras, font)
         log("page", reader=rid or "public", book=slug, page=n)
+        if rid:
+            save_place(rid, slug, n)
         return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras,
                                "lines": marks.chain_gaps(code), "code": f"{code:04d}"})
 

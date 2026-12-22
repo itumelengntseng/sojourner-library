@@ -78,6 +78,7 @@ def pages_check(base, slug):
         browser = pw.chromium.launch()
         ctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
         pg = ctx.new_page()
+        pg.on("pageerror", lambda e: print("   page error:", e))
         pg.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
 
         def look(path, name, ready=None):
@@ -117,6 +118,12 @@ def pages_check(base, slug):
         by = pg.inner_text("#by")
         check("the reading page names the author", by == "Itumeleng Ntseng", by)
         look("/login", "sign-in page", "#f")
+        pg.goto(base + "/login?next=/room", wait_until="networkidle")
+        pg.fill("#email", "two@example.com")
+        pg.fill("#pw", "testpass456")
+        with pg.expect_navigation(url=base + "/room"):
+            pg.click("#f button")
+        look("/room", "your room", "#yours table")
         look("/desk", "desk (closed)", "#in:not([hidden])")
         pg.fill("#dpw", "deskpass123")
         pg.click("#in button")
@@ -209,6 +216,29 @@ def main():
         check("a fourth device is refused", st == 403)
         st, _ = call(r1, f"/api/page?book={slug}&n={min(fp + 2, b['pages'] - 1)}")
         check("a newer sign-in ends the older one", st == 401)
+
+        # CL2: the place follows the reader; your room lists books and devices
+        laptop = client()
+        call(laptop, "/api/login", {"email": "test@example.com", "password": "testpass123", "device": "laptop"})
+        st, prog = call(laptop, "/api/progress")
+        read_at = min(fp + 1, b["pages"] - 1)
+        check("the reader's place follows them to another device", st == 200 and prog.get(slug, {}).get("page") == read_at,
+              str(prog))
+        st, mine = call(laptop, "/api/room")
+        bk = next((x for x in mine.get("books", []) if x["slug"] == slug), {})
+        check("your room shows progress per book", st == 200 and bk.get("pct") == round(100 * (read_at + 1) / b["pages"]),
+              f"{bk.get('pct')}%")
+        devs = mine.get("devices", [])
+        check("your room lists 3 of 3 devices, this one marked", len(devs) == 3 and sum(d["current"] for d in devs) == 1)
+        other = next(d for d in devs if not d["current"])
+        st, _ = call(laptop, "/api/room/remove-device", {"handle": other["handle"]})
+        st2, _ = call(laptop, "/api/room/remove-device", {"handle": next(d for d in devs if not d["current"] and d != other)["handle"]})
+        st3, mine = call(laptop, "/api/room")
+        check("a reader removes a device, once a week", st == 200 and st2 == 429 and len(mine["devices"]) == 2, f"{st} {st2}")
+        st, _ = call(client(), "/api/login", {"email": "test@example.com", "password": "testpass123", "device": "fourth"})
+        check("the freed place takes a new device", st == 200)
+        st, _ = call(anon, "/api/room")
+        check("your room needs sign-in", st == 401)
 
         try:
             pages_check(base, slug)

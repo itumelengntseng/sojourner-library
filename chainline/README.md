@@ -88,6 +88,7 @@ The reading font is Literata and the label type is Archivo, both under the SIL O
 - **Front room** (`/`): the shelf is the whole page. Each book is a flat field of its own colour (`book.json` "colour"), with a museum label under it: title, author, chapters.
 - **Book page** (`/book?b=<slug>`): one decision on one screen: Read chapter one free, Start reading, or Continue at page N.
 - **Reading page** (`/read?book=<slug>`): calm paper in Literata, faint chain lines, and a Paper / Day / Night button.
+- **Your room** (`/room`): a signed-in reader's books with progress, and their devices (2 of 3) with Remove (one a week). Their place in each book is kept by the room, so it follows them to another device.
 - **Desk** (`/desk`): museum-label type; on a phone the readers table stacks.
 
 `python chainline/tests/test_room.py --shots <folder>` also saves a 375px screenshot of each page.

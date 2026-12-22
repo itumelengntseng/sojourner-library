@@ -16,9 +16,10 @@ _Last updated: 2026-12-22 (with Itu in chat). The repo now holds two separate pr
 
 ## Round 2 build log (scheduled runs)
 - **CL1 done (22 Dec, run 17)** — Plinth look. Front room = the shelf (flat colour fields, title ink chosen by contrast, label with "Itumeleng Ntseng"); new book page `/book?b=<slug>` with one decision; reading page paper/day/night in Literata with the chain lines; desk in Archivo museum-label type, readers table stacks on phones. Archivo (OFL) and plain Literata are served by the room itself; Google Fonts dropped and CSP tightened to `'self'`. Fixed a real defect: the desk's password form never appeared (`#inf` in the HTML vs `#in` in the script). Verified: `test_room.py` 21/21 (adds 375px Playwright + axe checks on front, book, reading, sign-in, desk closed/open); library 799/799.
+- **CL2 done (22 Dec, run 17)** — a signed-in reader's place in each book is kept by the room (`data/progress.json`: page, furthest page, time), so it follows them to any device; the book page's "Continue at page N" and the reading page start there. New "Your room" page `/room`: each book with % and page, Start/Continue, and the account's devices ("2 of 3", label like "Android phone · Chrome", last sign-in, "this device") with Remove. Device ids never leave the device: the page sees a short hash. Verified: `test_room.py` 28/28 (place follows to a second device, % right, 3 of 3 listed with one current, remove works once then 429, freed slot takes a new device, /api/room needs sign-in, your room at 375px axe clean).
 
 ## Next task
-CL2 — reading progress per reader, server-side, and a "Your room" page (BACKLOG.md → ROUND 2).
+CL3 — glossary: tap a marked Sesotho word to see Itu's meaning (BACKLOG.md → ROUND 2).
 
 ## Earlier rounds (the Library)
 
@@ -389,6 +390,9 @@ C242 — import preview warns when a file says it is placeholder text (BACKLOG.m
 4. **One end-to-end check (after 1 and 2, ~5 minutes, optional but recommended)**: on your computer in the repo, `npm install`, then `E2E_BASE=https://<your-preview-url> node scripts/e2e.mjs --login` — a browser window opens at the front desk; sign in with your email link in that window, then press Enter in the terminal. Then `E2E_BASE=https://<your-preview-url> npm run e2e`. It prints ✓/✗ per step; send the build team the output if anything fails. It leaves one Draft, Only-me placeholder work called "E2E Placeholder Check" on your shelves (archive it any time).
 
 ## DECISIONS (reversible)
+- Chainline (CL2): a reader can remove one of their own devices once every 7 days (`REMOVE_EVERY_DAYS` in `lab/server.py`), so Remove can't be used to rotate an account round many devices; the desk's "Clear devices" has no limit. Removing the device you're on signs you out.
+- Chainline (CL2): progress is the last page served to the reader (their place), plus the furthest page reached (kept for the desk's Pulse, CL5). Signed-out visitors keep their place in the browser only, as before.
+- Chainline (CL1): label type is Archivo and the reading page furniture is plain Literata, both served by the room (no Google Fonts), so the test room works offline on a phone.
 - Default speed 230 wpm; personal speed half-life 14 days.
 - "Evening" loan = 4 hours.
 - Weekday deadlines roll forward ("by Thursday" on a Thursday = next Thursday).

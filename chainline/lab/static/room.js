@@ -21,7 +21,7 @@ const facts = b => `${b.chapters.length} chapter${b.chapters.length === 1 ? "" :
 const savedPage = slug => parseInt(store("pos:" + slug) || "0", 10) || 0;
 const who = () => api("/api/me").then(({data}) => {
   const w = $("#who"); if (!w) return data;
-  w.innerHTML = data.reader ? `Reading as ${esc(data.reader)} · <a href="#" id="out">Sign out</a>` : `<a href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Sign in</a>`;
+  w.innerHTML = data.reader ? `<a href="/room">Your room</a> · ${esc(data.reader)} · <a href="#" id="out">Sign out</a>` : `<a href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Sign in</a>`;
   const o = $("#out"); if (o) o.onclick = async e => { e.preventDefault(); await api("/api/logout", {}); location.reload(); };
   return data;
 });
@@ -41,11 +41,12 @@ if (page === "front") {
 // ---------- book page: one decision on one screen ----------
 if (page === "book") {
   const slug = new URLSearchParams(location.search).get("b");
-  Promise.all([api("/api/shelf"), who()]).then(([{data}, me]) => {
+  Promise.all([api("/api/shelf"), who(), api("/api/progress")]).then(([{data}, me, prog]) => {
     const b = data.find(x => x.slug === slug);
     if (!b) { $("#piece").innerHTML = `<div><h1>No such book.</h1><p><a href="/">Back to the shelf</a></p></div>`; return; }
     document.title = `${b.title} · Chainline`;
-    const at = savedPage(slug), read = `/read?book=${encodeURIComponent(slug)}`;
+    // a signed-in reader's place is kept by the room, so it follows them to any device
+    const at = me.reader ? ((prog.data[slug] || {}).page || 0) : savedPage(slug), read = `/read?book=${encodeURIComponent(slug)}`;
     let go, alt = "";
     if (at > 0 && at < b.pages) go = `Continue at page ${at + 1}`;
     else if (me.reader) go = "Start reading";
@@ -74,6 +75,7 @@ if (page === "reader") {
   const book = new URLSearchParams(location.search).get("book");
   const key = "pos:" + book;
   let n = parseInt(store(key) || "0", 10), total = 1;
+  const place = api("/api/progress").then(({data}) => { if (data && data[book]) n = data[book].page; });
   const face = new FontFace("RoomSession", `url(/font/s?${Date.now()})`);
   const ready = face.load().then(f => document.fonts.add(f)).catch(() => toast("The reading font didn't load."));
   // paper, day (white) and night
@@ -118,7 +120,37 @@ if (page === "reader") {
   addEventListener("keydown", e => { if (e.key === "ArrowRight") $("#next").click(); if (e.key === "ArrowLeft") $("#prev").click(); });
   addEventListener("contextmenu", e => e.preventDefault());
   addEventListener("dragstart", e => e.preventDefault());
-  show(n);
+  place.finally(() => show(n));
+}
+
+// ---------- your room: books, progress, devices ----------
+if (page === "room") {
+  who();
+  const when = t => t ? new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+  async function draw(note) {
+    const {status, data} = await api("/api/room");
+    if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
+    const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
+    const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
+      <td>${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}
+      ${b.page === null ? "" : `<br><span class="bar-pct" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, b.pct))}%"></span></span>`}</td>
+      <td><a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}">${b.page === null ? "Start" : "Continue"}<span class="sr"> ${esc(b.title)}</span></a></td></tr>`;
+    const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>
+      <td><button class="btn small" data-h="${esc(d.handle)}"${data.remove_wait_days ? " disabled" : ""}>Remove<span class="sr"> ${esc(d.label)}</span></button></td></tr>`;
+    $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p>
+      <section class="desk-like"><h2>Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
+      <tbody>${started.concat(rest).map(row).join("")}</tbody></table></div></section>
+      <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
+      <p>Your place in each book follows you to any of these. Removing one frees its place for a new device${data.remove_wait_days ? `; you can remove another in ${esc(data.remove_wait_days)} day${data.remove_wait_days === 1 ? "" : "s"}` : "; you can remove one a week"}.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Device</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${data.devices.map(dev).join("")}</tbody></table></div>
+      <p id="dmsg" aria-live="polite">${esc(note || "")}</p></section>`;
+    document.querySelectorAll("button[data-h]").forEach(b => b.onclick = async () => {
+      const r = await api("/api/room/remove-device", {handle: b.dataset.h});
+      if (r.data.signed_out) { location.href = "/"; return; }
+      draw(r.status === 200 ? "Removed." : (r.data.error || "That didn't work."));
+    });
+  }
+  draw();
 }
 
 // ---------- desk ----------

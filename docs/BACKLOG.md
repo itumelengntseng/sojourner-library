@@ -12,7 +12,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
   - reading page in calm paper with Literata type, faint chain lines and day/paper/night;
   - desk in museum-label type.
   - No carousel, no banners. Check at 375px with Playwright (no sideways scroll, axe clean).
-- [ ] CL2 Reading progress: each reader's place per book survives sign-in on another device (server-side, per reader). "Your room" page: books, progress %, devices (2 of 3) with Remove.
+- [x] CL2 (22 Dec) Reading progress: each reader's place per book survives sign-in on another device (server-side, per reader). "Your room" page: books, progress %, devices (2 of 3) with Remove.
 - [ ] CL3 Glossary: `books/<slug>/glossary.json` (word → meaning, written by Itu). Tap a marked Sesotho word to see its meaning. Starts EMPTY, with a placeholder sample only in tests; never write meanings yourself.
 - [ ] CL4 Accessible mode on request: real text (no scrambled font) for screen-reader readers, with heavier marks (every space site carries a bit) and the same gate. The desk can switch it on per reader.
 - [ ] CL5 Pulse on the desk: where readers stop, by chapter (furthest page per reader from room.log), as a bar list.
