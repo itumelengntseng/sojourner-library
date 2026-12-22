@@ -757,6 +757,16 @@ class Handler(BaseHTTPRequestHandler):
                           "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"},
                           "asked": asked.get(b["slug"]), "new_chapters": new_chapters(mine.get(b["slug"]), b["slug"]),
                           "finished": done.get(b["slug"])})
+        marks_all = load("bookmarks.json", {}).get(s["reader"], {})
+        bookmarks = []
+        for b in ROOM.shelf:  # CL33: every bookmark, by book, with the chapter it sits in
+            pages = [n for n in marks_all.get(b["slug"], []) if isinstance(n, int) and 0 <= n < b["pages"]]
+            if pages:
+                raw = chapter_pages(b["slug"])
+                pos = {c: i for i, c in enumerate(sorted(set(raw)))}
+                ch = lambda n: b["chapters"][pos[raw[n]]] if pos[raw[n]] < len(b["chapters"]) else f"Chapter {pos[raw[n]] + 1}"
+                bookmarks.append({"slug": b["slug"], "title": b["title"], "author": b["author"],
+                                  "marks": [{"page": n, "chapter": ch(n)} for n in pages]})
         info = r.get("device_info", {})
         devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
@@ -766,7 +776,8 @@ class Handler(BaseHTTPRequestHandler):
         pages = sum(per_day.values())
         reading = {"days": [{"day": d, "pages": per_day[d]} for d in days], "pages": pages,
                    "minutes": minutes(words) if pages else 0}
-        return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "devices": devices, "max": MAX_DEVICES,
+        return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "bookmarks": bookmarks,
+                               "devices": devices, "max": MAX_DEVICES,
                                "reading": reading,
                                "remove_wait_days": -(-wait // 86400)})
 

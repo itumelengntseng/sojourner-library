@@ -231,6 +231,18 @@ def pages_check(base, slug, b_pages):
         marked = pg.inner_text("#tocmarks")
         pg.keyboard.press("Escape")
         check("a reader bookmarks a page and finds it in the contents", f"Page {int(target) + 1}" in marked and not res, marked.replace("\n", " / "))
+        # CL33: every bookmark in Your room, each a jump, with Remove
+        look("/room", "your room with bookmarks", "#marks a")
+        mk = pg.inner_text("#marks")
+        jump = pg.get_attribute("#marks a", "href")
+        before = pg.evaluate("document.querySelectorAll('#marks button[data-unmark]').length")
+        pg.click("#marks button[data-unmark]")
+        pg.wait_for_function(f"!document.querySelector('#marks') || document.querySelectorAll('#marks button[data-unmark]').length < {before}")
+        after = pg.evaluate("document.querySelectorAll('#marks button[data-unmark]').length")
+        focused = pg.evaluate("document.activeElement && (document.activeElement.id || document.activeElement.tagName)")
+        check("Your room lists every bookmark by book with its chapter, each a jump to the page; Remove takes one away",
+              f"Page {int(target) + 1}" in mk and "Itumeleng Ntseng" in mk and jump.endswith(f"&p={int(target) + 1}")
+              and after == before - 1 and focused in ("marksmsg", "bookshead"), f"{mk[:90]!r} {jump} {before}->{after} focus {focused}")
         look("/saga", "saga map", ".way li")
         pg.click("button[data-o=lived]")
         pg.wait_for_selector("button[data-o=lived][aria-pressed=true]")
@@ -787,6 +799,13 @@ def main():
         st_g, got = call(q, f"/api/bookmarks?book={slug}")
         check("bookmarks are kept by the room: add, remove, list; signed-out and bad pages refused",
               st == 200 and bm["pages"] == [2, 9] and got["pages"] == [2, 9] and st_anon == 401 and st_bad == 404, str(got))
+        rm = call(q, "/api/room")[1]
+        cts = call(q, f"/api/contents?book={slug}")[1]["chapters"]
+        ch_at = lambda n: [c["title"] for c in cts if c["start"] <= n][-1]
+        mine_b = next((x for x in rm.get("bookmarks", []) if x["slug"] == slug), {})
+        check("Your room's data lists the reader's bookmarks with the chapter each sits in",
+              mine_b.get("marks") == [{"page": 2, "chapter": ch_at(2)}, {"page": 9, "chapter": ch_at(9)}]
+              and mine_b.get("author") == "Itumeleng Ntseng" and all(x["marks"] for x in rm["bookmarks"]), str(mine_b)[:160])
 
         # CL18: a POST from another site is refused, even one whose name ends like the room's
         def post_from(origin):

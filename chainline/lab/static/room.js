@@ -8,7 +8,7 @@ const api = async (url, body) => {
   let data = {}; try { data = await r.json(); } catch (e) {}
   return {status: r.status, data};
 };
-const toast = msg => { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 3500); };
+const toast = msg => { const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 3500); };
 
 // each book brings its own colour; its title is set in black or white, whichever reads better on it
 const lum = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return 0;
@@ -350,6 +350,7 @@ if (page === "room") {
     const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
     const finished = data.books.filter(b => b.finished).sort((a, b) => b.finished - a.finished);
     const topDay = Math.max(1, ...data.reading.days.map(x => x.pages));
+    const marksN = (data.bookmarks || []).reduce((a, b) => a + b.marks.length, 0);
     const dayName = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
       <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.asked ? `Asked the author on ${esc(when(b.asked))}<br>`
@@ -359,11 +360,15 @@ if (page === "room") {
     const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>
       <td><button class="btn small" data-h="${esc(d.handle)}"${data.remove_wait_days ? " disabled" : ""}>Remove<span class="sr"> ${esc(d.label)}</span></button></td></tr>`;
     $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p><aside class="notice" id="notice" hidden></aside>
-      <section class="desk-like"><h2>Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
+      <section class="desk-like"><h2 id="bookshead" tabindex="-1">Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
       <tbody>${started.concat(rest).map(row).join("")}</tbody></table></div></section>
       ${finished.length ? `<section class="desk-like" id="finished"><h2>Finished · ${esc(finished.length)} book${finished.length === 1 ? "" : "s"}</h2>
       <ul class="finished">${finished.map(b => `<li><span class="field" aria-hidden="true" style="background:${colourOf(b)}"></span><span class="fin"><b>${esc(b.title)}</b> · ${esc(b.author)}<br>${b.finished > 1 ? `Finished on ${esc(when(b.finished))}` : "Finished"}</span>
         <a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}&amp;p=1">Read again<span class="sr"> ${esc(b.title)} from the start</span></a></li>`).join("")}</ul></section>` : ""}
+      ${marksN ? `<section class="desk-like" id="marks"><h2>Your bookmarks · ${esc(marksN)}</h2><p id="marksmsg" tabindex="-1" aria-live="polite"></p>
+      ${data.bookmarks.map(b => `<h3 class="mini">${esc(b.title)} <span class="by">· ${esc(b.author)}</span></h3><ul class="plain marks">${b.marks.map(m => `<li>
+        <a href="/read?book=${encodeURIComponent(b.slug)}&amp;p=${esc(m.page + 1)}">Page ${esc(m.page + 1)}<span class="sr"> of ${esc(b.title)}</span></a> · ${esc(m.chapter)}
+        <button type="button" class="btn small" data-unmark="${esc(b.slug)}" data-p="${esc(m.page)}">Remove<span class="sr"> the bookmark on page ${esc(m.page + 1)} of ${esc(b.title)}</span></button></li>`).join("")}</ul>`).join("")}</section>` : ""}
       <section class="desk-like" id="reading"><h2>Your reading · the last 14 days</h2>${data.reading.pages
         ? `<p>${esc(data.reading.pages)} page${data.reading.pages === 1 ? "" : "s"}, about ${esc(data.reading.minutes)} minute${data.reading.minutes === 1 ? "" : "s"} of reading.</p>
         <div class="strip" aria-hidden="true">${data.reading.days.map(x => `<span title="${esc(dayName(x.day))}: ${esc(x.pages)}"><i style="height:${x.pages ? Math.max(6, 100 * x.pages / topDay) : 0}%"></i></span>`).join("")}</div>
@@ -395,6 +400,14 @@ if (page === "room") {
     document.querySelectorAll("button[data-ask]").forEach(b => b.onclick = async () => {
       const r = await api("/api/ask", {book: b.dataset.ask});
       draw(r.data.message || r.data.error || "That didn't send.");
+    });
+    document.querySelectorAll("button[data-unmark]").forEach(b => b.onclick = async () => {
+      const r = await api("/api/bookmarks", {book: b.dataset.unmark, n: +b.dataset.p, on: false});
+      await draw();
+      const msg = r.status === 200 ? "Bookmark removed." : (r.data.error || "That didn't work.");
+      const after = $("#marks") ? $("#marksmsg") : $("#bookshead");
+      if ($("#marks")) $("#marksmsg").textContent = msg; else toast(msg);
+      after.focus();
     });
     document.querySelectorAll("button[data-h]").forEach(b => b.onclick = async () => {
       const r = await api("/api/room/remove-device", {handle: b.dataset.h});
