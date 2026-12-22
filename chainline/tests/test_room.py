@@ -251,6 +251,27 @@ def pages_check(base, slug, b_pages):
         check("a reader writes a note on a bookmark in Your room; it is tidied, kept, and shown in the contents drawer",
               kept == "Come back to this line" and "“Come back to this line”" in drawer and not res_n and wide_n <= 0,
               f"{kept!r} {drawer[:80]!r} {res_n} {wide_n}")
+        # CL37: the note can be written on the reading page itself, under the running head
+        pg.goto(base + f"/read?book={slug}&p={int(target) + 1}", wait_until="networkidle")
+        pg.wait_for_selector("#bmnote:not([hidden])", timeout=10000)
+        shown = pg.input_value("#bmtext")
+        where0 = pg.inner_text("#where")
+        pg.fill("#bmtext", "Changed on the page")
+        pg.press("#bmtext", "ArrowRight")
+        where1 = pg.inner_text("#where")
+        pg.click("#bmnote button[type=submit]")
+        pg.wait_for_function("document.querySelector('#bmmsg').textContent === 'Note saved.'")
+        pg.add_script_tag(content=axe)
+        res_r = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        wide_r = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        pg.click("#next")
+        pg.wait_for_function(f"document.querySelector('#where').textContent !== {where0!r}")
+        hid = pg.evaluate("document.querySelector('#bmnote').hidden")
+        look("/room", "your room after a note from the reading page", "#marks a")
+        kept2 = pg.input_value("#marks form.marknote input")
+        check("a reader writes the bookmark note on the reading page; typing doesn't turn the page; unmarked pages show no note field",
+              shown == "Come back to this line" and where1 == where0 and kept2 == "Changed on the page" and hid and not res_r and wide_r <= 0,
+              f"{shown!r} {where0}->{where1} {kept2!r} hidden {hid} {res_r} {wide_r}")
         mk = pg.inner_text("#marks")
         jump = pg.get_attribute("#marks a", "href")
         before = pg.evaluate("document.querySelectorAll('#marks button[data-unmark]').length")

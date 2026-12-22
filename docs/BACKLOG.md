@@ -83,10 +83,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L9 (22 Dec) The Writer's Room "Send to Chainline" form offers "Same colour as last time for this series": when another work in the same series was sent from this browser, its colour is one click away (series shelves look of a piece on Chainline).
 - [x] QA88 (22 Dec) QA pass across both houses after CL35, CL36 and L9.
 
-### Ideas for run 23 (not started; each adds something a reader or Itu can use)
-- CL37 A reader can write or change the note on the page's bookmark from the reading page itself (beside "Bookmarked", or in the Contents drawer), not only in Your room.
-- CL38 The desk's Pulse lists, per book, readers who have gone quiet: no page in 14+ days and not finished, with where they stopped, so Itu can send a note or a borrow.
-- L10 The Writer's Room shows each work's series beside its title and can show one series at a time, now that the room reads `works.series` (L9).
+### Proposals, run 23 (22 Dec; each adds something a reader or Itu can use)
+- [x] CL37 (22 Dec) A reader can write or change the note on the page's bookmark from the reading page itself (beside "Bookmarked", or in the Contents drawer), not only in Your room.
+- [ ] CL38 The desk's Pulse lists, per book, readers who have gone quiet: no page in 14+ days and not finished, with where they stopped, so Itu can send a note or a borrow.
+- [ ] L10 The Writer's Room shows each work's series beside its title and can show one series at a time, now that the room reads `works.series` (L9).
+- [ ] QA89 QA pass across both houses after CL37, CL38 and L10.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

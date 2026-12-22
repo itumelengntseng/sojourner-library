@@ -219,7 +219,20 @@ if (page === "reader") {
   }
   // bookmarks: kept by the room, so they follow a signed-in reader to any device
   let marks = [], marknotes = {};
-  const drawMark = () => { const on = marks.includes(n); $("#bm").setAttribute("aria-pressed", on); $("#bm").textContent = on ? "Bookmarked" : "Bookmark"; };
+  const drawMark = () => {
+    const on = marks.includes(n); $("#bm").setAttribute("aria-pressed", on); $("#bm").textContent = on ? "Bookmarked" : "Bookmark";
+    // CL37: the note on this page's bookmark, written right here (also in Your room)
+    const f = $("#bmnote"), was = f.dataset.p;
+    f.hidden = !on;
+    if (on && was !== String(n)) { $("#bmtext").value = marknotes[n] || ""; $("#bmmsg").textContent = ""; }
+    f.dataset.p = on ? String(n) : "";
+  };
+  $("#bmnote").onsubmit = async e => {
+    e.preventDefault();
+    const r = await api("/api/bookmarks", {book, n, note: $("#bmtext").value});
+    if (r.status === 200) { marknotes = r.data.notes || {}; $("#bmtext").value = r.data.note; $("#bmmsg").textContent = r.data.note ? "Note saved." : "Note cleared."; }
+    else $("#bmmsg").textContent = r.data.error || "That didn't save.";
+  };
   api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
   $("#bm").onclick = async () => {
     const r = await api("/api/bookmarks", {book, n, on: !marks.includes(n)});
@@ -235,7 +248,7 @@ if (page === "reader") {
       <span class="tt">${esc(c.title)}</span><span class="tm">page ${esc(c.start + 1)}${c.minutes ? ` · about ${esc(c.minutes)} min` : ""}${c.new ? " · new" : ""}${c.free ? " · free" : ""}${c.open ? "" : ` · ${esc(c.why)}`}${i === cur ? " · you are here" : ""}</span></button></li>`).join("");
     const chapterAt = p => { let t = ""; data.chapters.forEach(c => { if (c.start <= p) t = c.title; }); return t; };
     $("#tocmarks").innerHTML = marks.length ? `<h3 class="tocsub">Your bookmarks</h3><ol>${marks.map(p => `<li><button type="button" class="tocitem" data-p="${esc(p)}">
-      <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span>${marknotes[p] ? `<span class="tm marknote">“${esc(marknotes[p])}”</span>` : ""}</button></li>`).join("")}</ol><p class="tm">Add a note to a bookmark in <a href="/room#marks">Your room</a>.</p><h3 class="tocsub">Chapters</h3>` : "";
+      <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span>${marknotes[p] ? `<span class="tm marknote">“${esc(marknotes[p])}”</span>` : ""}</button></li>`).join("")}</ol><p class="tm">Write a note on a bookmark under the page's running head, or in <a href="/room#marks">Your room</a>.</p><h3 class="tocsub">Chapters</h3>` : "";
     document.querySelectorAll(".tocitem").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
     $("#tocbox").hidden = false;
     (document.querySelector(".tocitem[aria-current]") || $("#tocclose")).focus();
@@ -315,7 +328,10 @@ if (page === "reader") {
   addEventListener("keydown", e => { if (e.key === "Escape" && !$("#qcard").hidden) $("#qclose").click(); });
   $("#prev").onclick = () => n > 0 && show(n - 1);
   $("#next").onclick = () => n < total - 1 && show(n + 1);
-  addEventListener("keydown", e => { if (e.key === "ArrowRight") $("#next").click(); if (e.key === "ArrowLeft") $("#prev").click(); });
+  addEventListener("keydown", e => {
+    if (e.target.closest && e.target.closest("input, textarea, select")) return; // typing a note doesn't turn the page
+    if (e.key === "ArrowRight") $("#next").click(); if (e.key === "ArrowLeft") $("#prev").click();
+  });
   addEventListener("contextmenu", e => e.preventDefault());
   addEventListener("dragstart", e => e.preventDefault());
   place.finally(() => show(n));
