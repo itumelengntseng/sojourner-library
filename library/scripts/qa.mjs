@@ -1112,6 +1112,33 @@ await axeCheck("375px reading room gate just returned");
   await ctx11.close();
 }
 
+// L12: a work in a series shows the works before and after it, and the link goes there and back
+{
+  const ctx12 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p12 = await ctx12.newPage();
+  await p12.goto(`${BASE}/halls?canon=all`);
+  const hrefs = await p12.locator("[data-series-group] ul > li a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  if (!hrefs.length) console.log("– Series neighbours: no work on these shelves has a series (covered by unit tests)");
+  else {
+    await p12.goto(`${BASE}${hrefs[0]}`);
+    const near = p12.locator("[data-series-near]");
+    const line = (await near.count()) ? await near.innerText() : "";
+    const nextLink = near.locator("li", { hasText: "Next in the series" }).locator("a");
+    let back = "";
+    if (await nextLink.count()) {
+      await nextLink.click();
+      await p12.waitForURL((u) => u.pathname !== hrefs[0]);
+      back = (await p12.locator("[data-series-near] li", { hasText: "Before this in the series" }).locator("a").getAttribute("href")) ?? "";
+    }
+    await p12.evaluate(axeSource);
+    const bad = (await p12.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    const over = await p12.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (!line.includes("Book 1 of") || back !== hrefs[0] || bad.length || over > 0) { failures++; console.log(`✗ Series neighbours: "${line.slice(0, 80)}" back "${back}" axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+    else console.log(`✓ A work in a series links to the next one, which links back ("${line.split("\n")[0]}"), axe clean at 375px`);
+  }
+  await ctx12.close();
+}
+
 // L3 (L1): "Send to Chainline" opens, passes axe, and downloads the edition + book.json zip.
 {
   const ctx6 = await browser.newContext({ acceptDownloads: true, viewport: { width: 375, height: 900 } });

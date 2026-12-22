@@ -5,7 +5,8 @@ import { notFound } from "next/navigation";
 import { AskLibrarian } from "@/components/AskLibrarian";
 import { LoanDesk } from "@/components/LoanDesk";
 import { SceneCover } from "@/components/SceneCover";
-import { findWork } from "@/lib/catalogueServer";
+import { findWork, loadCatalogue } from "@/lib/catalogueServer";
+import { seriesNeighbours } from "@/lib/seriesNeighbours";
 import { formatDuration } from "@/lib/engine/readingTime";
 import { librarianFacts } from "@/lib/librarian";
 import { latestLoan } from "@/lib/loanDesk";
@@ -32,6 +33,7 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
   if (!work) notFound();
   const [desk, pace, finished, readPositions, annotations, continueAt, firstRead, myHours, noteTotals, byChapter] = await Promise.all([loadDesk(work.slug), myPace(), myFinish(work.slug), myChaptersRead(work.slug), myAnnotationCount(work.slug), myContinueReading(work.slug), myFirstRead(work.slug), myHoursBySlug(), myAnnotationTotals(), myAnnotationsByChapter(work.slug)]);
   const readFor = readForLine(myHours[work.slug]); // C170
+  const near = seriesNeighbours((await loadCatalogue()).works, work.slug); // L12
   const stats = workStats(work, pace.wpm);
   const facts = librarianFacts({
     chapters: stats.chapters,
@@ -87,6 +89,17 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
             <p className="mt-4 max-w-prose rounded-sm border border-ember/50 px-3 py-2 font-sans text-xs text-ember">{outsideCanonNote(work.canonStatus)}</p>
           )}
           <p className="mt-6 max-w-prose text-paper/90">{work.blurb}</p>
+          {near && (
+            <nav aria-label={`In the series ${near.series}`} data-series-near className="mt-4 max-w-prose rounded-sm border border-timber-dark bg-stone-floor/50 px-3 py-2 font-sans text-xs text-sandstone">
+              <p>Book {near.place} of {near.of} in <span className="text-lamplight">{near.series}</span></p>
+              <ul className="mt-1 space-y-1">
+                {([["Before this in the series", near.before], ["Next in the series", near.next]] as const).map(([label, n]) => n && (
+                  <li key={label}>{label}: <Link href={`/works/${n.slug}`} className="text-paper underline underline-offset-2 hover:text-lamplight">{n.title}</Link>
+                    {" "}<span className="whitespace-nowrap">· {workStats(n, pace.wpm).readingTime}</span>{n.canonStatus !== "canon" && <> · {CANON_LABEL[n.canonStatus]}</>}</li>
+                ))}
+              </ul>
+            </nav>
+          )}
 
           <dl className="mt-6 grid max-w-sm grid-cols-2 gap-4 rounded-sm border border-timber-dark bg-ink/40 p-4">
             <div>

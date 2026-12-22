@@ -97,7 +97,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 25 (22 Dec; each adds something a reader or Itu can use)
 - [x] CL41 (22 Dec) A reader can answer the author's note once, in up to 200 characters, from Your room; the answer shows in the desk's One reader view and the requests list, is logged, and is in "Download my data". Acceptance: one answer a note; desk-only to read; 400 over the limit.
-- [ ] L12 The work page shows "Before this in the series" and "Next in the series" (by `series_order`), with each one's reading time at the reader's own pace; nothing shows for a work in no series. Acceptance: unit tests for the neighbours; QA step on a local shared-series copy.
+- [x] L12 (22 Dec) The work page shows "Before this in the series" and "Next in the series" (by `series_order`), with each one's reading time at the reader's own pace; nothing shows for a work in no series. Acceptance: unit tests for the neighbours; QA step on a local shared-series copy.
 - [ ] L13 The reading-time box answers "how long to finish the series?" and "can I finish the series by <date>?" for the work's series (words left across every work in it, from the reader's bookmarks). Acceptance: parser and engine unit tests; one end-to-end answer.
 - [ ] QA91 QA pass across both houses after CL41, L12 and L13.
 
