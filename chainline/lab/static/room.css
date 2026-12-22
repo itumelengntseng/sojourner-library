@@ -136,3 +136,16 @@ body.quoting .text{-webkit-user-select:text;user-select:text}
 .qcard[hidden]{display:none}
 .qinner{background:#fff;color:#111;padding:16px;max-width:440px;width:100%;max-height:100%;overflow:auto;font-family:var(--label)}
 .qinner img{display:block;width:100%;height:auto;border:1px solid #ddd}
+/* both ways: the saga map */
+.saga{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:32px;margin-top:24px}
+.way h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;border-bottom:1px solid var(--ink);padding-bottom:8px}
+.way ol{padding:0;margin:0 0 16px;list-style:none;counter-reset:w}
+.way li{counter-increment:w;display:grid;grid-template-columns:2.2em 28px minmax(0,1fr);column-gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
+.way li::before{content:counter(w);font:800 15px var(--label)}
+.way .sw{width:28px;height:36px;grid-row:span 2}
+.way li a{grid-column:3}
+.way .by{grid-column:3;font-size:14px;color:var(--quiet)}
+.next{margin-top:36px;padding-top:18px;border-top:1px solid currentColor;font:400 17px/1.5 Literata,Georgia,serif}
+.next .kicker{color:inherit;opacity:.7}
+.next .btn.go{background:#1c1a14;color:#f6f2e8;border-color:#1c1a14;font-family:var(--label)}
+.night .next .btn.go{background:#d8d2c4;color:#141414;border-color:#d8d2c4}

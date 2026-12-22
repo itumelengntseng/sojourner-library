@@ -1,0 +1,5 @@
+{
+ "note": "The two ways through the saga, set by the author. Each list holds book slugs (the folder names in books/). 'lived' is the order the story happens in; 'written' is the order the books were written. Until a list is filled in, the room uses the shelf order for it and says the order isn't set yet.",
+ "lived": [],
+ "written": []
+}

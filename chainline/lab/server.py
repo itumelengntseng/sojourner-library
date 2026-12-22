@@ -251,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         path = u.path
-        pages = {"/": "index.html", "/book": "book.html", "/room": "room.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
+        pages = {"/": "index.html", "/book": "book.html", "/room": "room.html", "/saga": "saga.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
         if path in pages:
             return self.static(pages[path], "text/html; charset=utf-8")
         if path in ("/room.css", "/room.js"):
@@ -268,6 +268,10 @@ class Handler(BaseHTTPRequestHandler):
                                    for k, v in progress_of(s["reader"]).items() if k in ROOM.metas})
         if path == "/api/room":
             return self.your_room()
+        if path == "/api/saga":
+            sid, s = self.session()
+            chosen = readers()[s["reader"]].get("order") if s else None
+            return self.send(200, {**saga(), "chosen": chosen})
         if path == "/api/me":
             sid, s = self.session()
             if not s:
@@ -320,6 +324,17 @@ class Handler(BaseHTTPRequestHandler):
             if s:
                 ROOM.sessions.pop(sid, None)
             return self.send(200, {"ok": True}, extra={"Set-Cookie": "room=; Max-Age=0; Path=/"})
+        if path == "/api/saga/choose":
+            sid, s = self.session()
+            if b.get("order") not in ("lived", "written"):
+                return self.send(400, {"error": "Choose lived or written."})
+            if not s:
+                return self.send(200, {"ok": True, "kept": "browser"})
+            with LOCK:
+                rs = readers()
+                rs[s["reader"]]["order"] = b["order"]
+                save("readers.json", rs)
+            return self.send(200, {"ok": True, "kept": "room"})
         if path == "/api/quote":
             return self.quote(b)
         if path == "/api/room/remove-device":
@@ -581,6 +596,24 @@ def mark_glossary(paras, pat, lookup):
                 new.append([text[last:], em])
         out.append(new)
     return out, used
+
+
+def saga():
+    """The two orders through the saga from saga.json (set by the author). A list that
+    isn't set yet falls back to the shelf order; books it leaves out follow at the end."""
+    p = ROOT / "saga.json"
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except ValueError:
+        raw = {}
+    shelf = [b["slug"] for b in ROOM.shelf]
+    out = {}
+    for order in ("lived", "written"):
+        given = [x for x in raw.get(order, []) if isinstance(x, str) and x in ROOM.metas]
+        given = list(dict.fromkeys(given))
+        out[order] = given + [x for x in shelf if x not in given]
+        out[order + "_set"] = bool(given)
+    return out
 
 
 def chapter_pages(slug):

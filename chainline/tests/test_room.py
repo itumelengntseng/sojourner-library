@@ -31,7 +31,7 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
 
 
-def placeholder_edition(path):
+def placeholder_edition(path, title="Placeholder Edition"):
     """A clearly-labelled placeholder in the Library's edition format. Not prose."""
     twins = ["somebody", "someone", "anybody", "anyone", "toward"]
     chapters = []
@@ -43,9 +43,9 @@ def placeholder_edition(path):
                          f"manuscript, and {w} reading it should see plain words in a calm room, with "
                          f"spaces and twin words that mark each copy for the author's desk to trace.")
         chapters.append(f"## Placeholder chapter {c}\n\n" + "\n\n".join(paras))
-    path.write_text('---\ntitle: "Placeholder Edition"\nauthor: "Itumeleng Ntseng"\n'
+    path.write_text(f'---\ntitle: "{title}"\nauthor: "Itumeleng Ntseng"\n'
                     'exported: 2026-12-22T00:00:00.000Z\npart: shelved\nchapters: 3\n---\n'
-                    "# Placeholder Edition\n\n" + "\n\n".join(chapters) + "\n", encoding="utf-8")
+                    f"# {title}\n\n" + "\n\n".join(chapters) + "\n", encoding="utf-8")
 
 
 def free_port():
@@ -63,7 +63,7 @@ def axe_source():
     return None
 
 
-def pages_check(base, slug):
+def pages_check(base, slug, b_pages):
     """The Plinth pages at phone width: no sideways scroll, axe clean.
     Needs Python Playwright and axe-core (library/node_modules, after npm ci)."""
     try:
@@ -136,6 +136,15 @@ def pages_check(base, slug):
         with pg.expect_navigation(url=base + "/room"):
             pg.click("#f button")
         look("/room", "your room", "#yours table")
+        look("/saga", "saga map", ".way li")
+        pg.click("button[data-o=lived]")
+        pg.wait_for_selector("button[data-o=lived][aria-pressed=true]")
+        pg.goto(base + f"/read?book={slug}&p={b_pages}", wait_until="networkidle")
+        pg.wait_for_selector(".next", timeout=10000)
+        nxt = pg.inner_text(".next")
+        check("the last page opens the next book in the chosen order", "Placeholder Edition Two" in nxt, nxt.replace("\n", " / "))
+        if SHOTS:
+            pg.screenshot(path=str(Path(SHOTS) / "end-of-book.png"))
         pg.goto(base + f"/read?book={slug}", wait_until="networkidle")
         pg.wait_for_selector(".text p:nth-child(2)")
         pg.click("#quote")
@@ -172,6 +181,11 @@ def main():
         ed = tmp / "placeholder-edition.md"
         placeholder_edition(ed)
         subprocess.run([py, "lab/import_books.py", "edition", str(ed), "books"], cwd=room, check=True)
+        ed2 = tmp / "placeholder-edition-two.md"
+        placeholder_edition(ed2, "Placeholder Edition Two")
+        subprocess.run([py, "lab/import_books.py", "edition", str(ed2), "books"], cwd=room, check=True)
+        # a placeholder saga order for the test only: the real orders are the author's to set
+        (room / "saga.json").write_text(json.dumps({"lived": ["placeholder-edition", "placeholder-edition-two"], "written": []}))
         gl = room / "books" / "placeholder-edition" / "glossary.json"
         check("an imported book's glossary starts empty", json.loads(gl.read_text())["words"] == {})
         # a placeholder sample, for this test only: the real meanings are the author's to write
@@ -332,6 +346,16 @@ def main():
         check("ten quote cards a month, each logged with the reader's mark", st == 429 and len(logged) == 10
               and all(e.get("mark") and e.get("chars") for e in logged), f"{st}, {len(logged)} logged")
 
+        # CL7: both ways
+        st, sg = call(q, "/api/saga")
+        check("the saga map gives both orders, marking the one not set yet",
+              st == 200 and sg["lived"] == ["placeholder-edition", "placeholder-edition-two"] and sg["lived_set"]
+              and not sg["written_set"] and sorted(sg["written"]) == sorted(sg["lived"]) and sg["chosen"] is None, str(sg))
+        st, _ = call(q, "/api/saga/choose", {"order": "lived"})
+        st2, sg = call(q, "/api/saga")
+        st3, _ = call(q, "/api/saga/choose", {"order": "sideways"})
+        check("a reader's chosen order is kept by the room", st == 200 and sg.get("chosen") == "lived" and st3 == 400)
+
         # CL5: pulse — where readers stop, by chapter
         st, pl = call(desk, "/api/desk/pulse")
         bk = next((x for x in pl if x["slug"] == slug), {}) if st == 200 else {}
@@ -344,7 +368,7 @@ def main():
         check("the pulse is for the desk only", st == 401)
 
         try:
-            pages_check(base, slug)
+            pages_check(base, slug, b["pages"])
         except Exception as e:  # a broken page shows as a failure, not a crash
             check("page checks ran", False, f"{type(e).__name__}: {str(e)[:300]}")
     finally:

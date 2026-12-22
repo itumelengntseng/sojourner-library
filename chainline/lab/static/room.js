@@ -75,7 +75,9 @@ if (page === "reader") {
   const book = new URLSearchParams(location.search).get("book");
   const key = "pos:" + book;
   let n = parseInt(store(key) || "0", 10), total = 1;
-  const place = api("/api/progress").then(({data}) => { if (data && data[book]) n = data[book].page; });
+  const asked = parseInt(new URLSearchParams(location.search).get("p") || "", 10);  // ?p=12 opens page 12
+  const place = Number.isFinite(asked) && asked > 0 ? Promise.resolve(n = asked - 1)
+    : api("/api/progress").then(({data}) => { if (data && data[book]) n = data[book].page; });
   const face = new FontFace("RoomSession", `url(/font/s?${Date.now()})`);
   const ready = face.load().then(f => document.fonts.add(f)).catch(() => toast("The reading font didn't load."));
   // paper, day (white) and night
@@ -114,11 +116,25 @@ if (page === "reader") {
         return em ? `<em>${w}</em>` : w; }).join("");
       return `<p${p.length === 1 && p[0][0] === "· · ·" ? ' class="break"' : ""}>${html}</p>`;
     }).join("");
+    if (n === total - 1) endOfBook();
     $("#where").textContent = `Page ${n + 1} of ${total}`;
     $("#mark").textContent = `Reader mark ${data.code}`;
     lines(data.lines);
     window.scrollTo(0, 0);
   }
+  // the last page opens the next book in the reader's chosen order
+  async function endOfBook() {
+    const [{data: sg}, {data: shelf}] = await Promise.all([api("/api/saga"), api("/api/shelf")]);
+    const o = chosenOrder(sg), list = sg[o] || [], i = list.indexOf(book), next = shelf.find(b => b.slug === list[i + 1]);
+    const here = shelf.find(b => b.slug === book) || {title: "this book"};
+    const way = o === "lived" ? "in the order it happens" : "in the order it was written";
+    const aside = document.createElement("aside"); aside.className = "next";
+    aside.innerHTML = `<p class="kicker">The end of ${esc(here.title)}</p>` + (next
+      ? `<p>Next, ${esc(way)}: <b>${esc(next.title)}</b> by ${esc(next.author)}.</p><p><a class="btn go" href="/book?b=${encodeURIComponent(next.slug)}">Open ${esc(next.title)}</a></p>`
+      : `<p>This is the last book ${esc(way)}.</p>`) + `<p class="alt"><a href="/saga">Both ways: the saga map</a></p>`;
+    $("#text").append(aside);
+  }
+
   // glossary: tap a marked word to see the author's meaning
   let gloss = [];
   const box = document.createElement("div");
@@ -180,6 +196,29 @@ if (page === "reader") {
   addEventListener("contextmenu", e => e.preventDefault());
   addEventListener("dragstart", e => e.preventDefault());
   place.finally(() => show(n));
+}
+
+// ---------- both ways: the saga map ----------
+const ORDERS = {lived: "The order it happens", written: "The order it was written"};
+const chosenOrder = sg => sg.chosen || store("order") || "written";
+if (page === "saga") {
+  who();
+  async function drawSaga(note) {
+    const [{data: sg}, {data: shelf}] = await Promise.all([api("/api/saga"), api("/api/shelf")]);
+    const by = Object.fromEntries(shelf.map(b => [b.slug, b])), mine = chosenOrder(sg);
+    $("#saga").innerHTML = ["lived", "written"].map(o => `<section class="way"><h2>${esc(ORDERS[o])}</h2>
+      ${sg[o + "_set"] ? "" : `<p class="alt">The author hasn't set this order yet, so it follows the shelf for now.</p>`}
+      <ol>${sg[o].map(sl => by[sl]).filter(Boolean).map(b => `<li><span class="sw" style="background:${colourOf(b)}" aria-hidden="true"></span>
+        <a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><span class="by">${esc(b.author)}</span></li>`).join("")}</ol>
+      <button class="btn${mine === o ? " go" : ""}" data-o="${o}" aria-pressed="${mine === o}">${mine === o ? "Reading this way" : "Read this way"}</button></section>`).join("");
+    $("#smsg").textContent = note || "";
+    document.querySelectorAll("button[data-o]").forEach(btn => btn.onclick = async () => {
+      store("order", btn.dataset.o);
+      await api("/api/saga/choose", {order: btn.dataset.o});
+      drawSaga(`You'll read ${ORDERS[btn.dataset.o].toLowerCase().replace("the order", "in the order")}.`);
+    });
+  }
+  drawSaga();
 }
 
 // ---------- your room: books, progress, devices ----------
