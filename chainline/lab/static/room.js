@@ -407,6 +407,8 @@ if (page === "room") {
 
 // ---------- desk ----------
 if (page === "desk") {
+  const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  let logReader = ""; // CL32: recent activity for one reader only, when the desk asks
   const pattern = gaps => { let x = 0; return `<svg class="pat" aria-hidden="true" viewBox="0 0 ${gaps.reduce((a, b) => a + b, 0)} 22" preserveAspectRatio="none">${gaps.map(g => { x += g; return `<rect x="${x - 2}" width="2" height="22" fill="#1b2459"/>`; }).join("")}</svg>`; };
   async function load() {
     const {status, data} = await api("/api/desk/readers");
@@ -459,8 +461,12 @@ if (page === "desk") {
         <h3 class="mini">Pages a day, last 14 days · ${esc(total)} in all${d.refused ? ` · ${esc(d.refused)} refused by the gate` : ""}</h3>
         <ol class="bars">${d.days.map(x => `<li><span class="ct">${esc(fmt(x.day))}</span><span class="bt" aria-hidden="true"><span style="width:${x.pages ? Math.max(3, 100 * x.pages / top) : 0}%"></span></span><span class="bn">${esc(x.pages)} page${x.pages === 1 ? "" : "s"}</span></li>`).join("")}</ol>
         <h3 class="mini">Books</h3><ul class="plain">${d.books.map(b => `<li><b>${esc(b.title)}</b> · ${esc(b.holding)} · ${b.page ? `at page ${esc(b.page)} of ${esc(b.pages)}, furthest ${esc(b.furthest)}` : "not opened"}</li>`).join("")}</ul>
+        <h3 class="mini">Asking for · ${esc(d.requests.length)} open</h3><ul class="plain">${d.requests.map(x => `<li><b>${esc(x.book)}</b> · asked ${esc(new Date(x.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}${x.note ? ` · “${esc(x.note)}”` : ""}</li>`).join("") || "<li>No requests waiting.</li>"}</ul>
+        <h3 class="mini">Bookmarks · ${esc(d.bookmarks)}</h3>${d.bookmarks_by_book.length ? `<ul class="plain">${d.bookmarks_by_book.map(x => `<li><b>${esc(x.title)}</b> · ${esc(x.count)}</li>`).join("")}</ul>` : "<p>None yet.</p>"}
         <h3 class="mini">Quote cards this month</h3><p>${esc(d.quotes_this_month)} made · ${esc(d.quotes_left)} left</p>
-        <h3 class="mini">Devices · ${esc(d.devices.length)} of 3</h3><ul class="plain">${d.devices.map(v => `<li>${esc(v.label)}${v.last ? ` · last signed in ${esc(new Date(v.last * 1000).toLocaleDateString())}` : ""}</li>`).join("") || "<li>None yet</li>"}</ul>`;
+        <h3 class="mini">Devices · ${esc(d.devices.length)} of 3</h3><ul class="plain">${d.devices.map(v => `<li>${esc(v.label)}${v.last ? ` · last signed in ${esc(new Date(v.last * 1000).toLocaleDateString())}` : ""}</li>`).join("") || "<li>None yet</li>"}</ul>
+        <h3 class="mini">Activity</h3><p><a id="rdlog" href="/api/desk/log.csv?${new URLSearchParams({reader: d.id, from: isoDay(new Date(Date.now() - 29 * 86400000)), to: isoDay(new Date())})}" download>Download ${esc(d.name)}'s activity, the last 30 days</a> · <a href="#lshow" id="rdshow">Show it in recent activity</a></p>`;
+      $("#rdshow").onclick = e => { e.preventDefault(); logReader = d.id; $("#lwho").textContent = `Showing ${d.name} only · `; $("#lall").hidden = false; drawLog(); $("#log").scrollIntoView(); };
     };
     rd.onchange = drawReader; drawReader();
     // book cards
@@ -513,14 +519,16 @@ if (page === "desk") {
   // recent activity: readers by name and books by title, one kind of event if chosen (as the download reads it)
   $("#lshow").innerHTML = $("#lev").innerHTML;
   async function drawLog() {
-    const ev = $("#lshow").value;
-    const lg = await api("/api/desk/log" + (ev ? "?event=" + encodeURIComponent(ev) : ""));
+    const ev = $("#lshow").value, qs = new URLSearchParams();
+    if (ev) qs.set("event", ev);
+    if (logReader) qs.set("reader", logReader);
+    const lg = await api("/api/desk/log" + (qs.toString() ? "?" + qs : ""));
     $("#log").innerHTML = (lg.data || []).map(l => `<tr><td>${esc(l.time)}</td><td>${esc(l.event)}${l.details ? `<br><span class="by">${esc(l.details)}</span>` : ""}</td>
       <td>${esc(l.reader || "")}${l.email ? `<br>${esc(l.email)}` : ""}</td><td>${esc(l.book || "")}${l.page !== "" && l.page !== undefined ? ` · page ${esc(l.page)}` : ""}</td></tr>`).join("")
-      || `<tr><td colspan="4">${ev ? "No events of that kind yet." : "Nothing has happened yet."}</td></tr>`;
+      || `<tr><td colspan="4">${ev || logReader ? "No events like that yet." : "Nothing has happened yet."}</td></tr>`;
   }
   $("#lshow").onchange = drawLog;
-  const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  $("#lall").onclick = () => { logReader = ""; $("#lwho").textContent = ""; $("#lall").hidden = true; drawLog(); };
   $("#lto").value = isoDay(new Date()); $("#lfrom").value = isoDay(new Date(Date.now() - 29 * 86400000));
   $("#logf").onsubmit = async e => {
     e.preventDefault();

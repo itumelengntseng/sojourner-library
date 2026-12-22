@@ -275,6 +275,21 @@ def pages_check(base, slug, b_pages):
         who_col = pg.eval_on_selector_all("#log tr td:nth-child(3)", "els => els.map(e => e.textContent)")
         check("the desk's recent activity shows one kind of event, with readers' names",
               kinds and all(k.startswith("login") for k in kinds) and any("Test Reader" in w for w in who_col), f"{len(kinds)} rows")
+        # CL32 in the browser: one reader's activity, downloaded or shown alone
+        pg.select_option("#lshow", "")
+        pg.select_option("#rd", label="Test Reader")
+        pg.wait_for_selector("#rdlog")
+        href = pg.get_attribute("#rdlog", "href")
+        pg.click("#rdshow")
+        pg.wait_for_selector("#lall:not([hidden])")
+        pg.wait_for_function("[...document.querySelectorAll('#log tr td:nth-child(3)')].every(td => td.textContent.startsWith('Test Reader'))")
+        alone = pg.eval_on_selector_all("#log tr td:nth-child(3)", "els => els.map(e => e.textContent)")
+        rd_text = pg.inner_text("#rdetail")
+        pg.click("#lall")
+        pg.wait_for_selector("#lall[hidden]", state="attached")
+        check("the desk shows one reader's requests and bookmarks, and their activity alone (download link, or in recent activity)",
+              "reader=" in href and "Asking for" in rd_text and "Bookmarks · 2" in rd_text and alone and all(a.startswith("Test Reader") for a in alone),
+              f"{len(alone)} rows · {href[:60]}")
         pg.select_option("#lshow", "")
         # CL23 in the browser: the activity form downloads a file and says how many events it holds
         with pg.expect_download() as dl:
@@ -946,6 +961,24 @@ def main():
                                                                and x["book"] == "Placeholder Edition" for x in recent_q)
               and st_la == 401 and old_row[5] == "1",
               f"{len(recent)} recent, {len(recent_q)} quotes, first page {old_row[5]}")
+        # CL32: one reader at the desk — their open requests, bookmarks, and their own activity
+        call(desk, "/api/desk/holding", {"id": tid, "book": two_slug, "kind": "none"})
+        call(q, "/api/ask", {"book": two_slug, "note": "Placeholder note for CL32."})
+        st_r, rdt2 = call(desk, f"/api/desk/reader?id={tid}")
+        st_c, body_c, hd_c = raw(desk, f"/api/desk/log.csv?from={today_s}&to={today_s}&reader={tid}")
+        c_rows = list(_csv.reader(body_c.lstrip("\ufeff").splitlines()))[1:]
+        st_cn = raw(desk, f"/api/desk/log.csv?from={today_s}&to={today_s}&reader=nobody")[0]
+        st_lr, recent_r = call(desk, f"/api/desk/log?reader={tid}")
+        check("the desk's one-reader view lists their open requests and bookmarks, and their activity alone downloads",
+              st_r == 200 and rdt2["id"] == tid and [(x["book"], x["note"]) for x in rdt2["requests"]] == [("Placeholder Edition Two", "Placeholder note for CL32.")]
+              and rdt2["bookmarks"] == 2 and rdt2["bookmarks_by_book"] == [{"title": "Placeholder Edition", "count": 2}]
+              and st_c == 200 and c_rows and all(r[2] == "Test Reader" for r in c_rows)
+              and f"chainline-activity-reader-{rdt2['code']}-{today_s}-to-{today_s}.csv" in hd_c.get("Content-Disposition", "")
+              and st_cn == 404 and st_lr == 200 and recent_r and all(x["reader"] == "Test Reader" for x in recent_r),
+              f"{rdt2.get('requests')} {rdt2.get('bookmarks')} {len(c_rows)} rows {st_cn}")
+        rq_open = [x for x in call(desk, "/api/desk/requests")[1] if x.get("note") == "Placeholder note for CL32."]
+        if rq_open:
+            call(desk, "/api/desk/request", {"id": rq_open[0]["id"], "action": "dismiss"})
         check("a bad range is refused, a formula stays text, and only the desk downloads",
               bad == [400, 400, 400] and st_anon == 401 and any(r[4] == "'=HYPERLINK(1)" for r in rows[1:]), f"{bad} {st_anon}")
 

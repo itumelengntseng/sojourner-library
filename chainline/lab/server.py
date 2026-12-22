@@ -451,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
             # the newest 60 events (of one kind, if asked), named as in the download
-            rows = log_rows(q.get("event", "").strip())
+            rows = log_rows(q.get("event", "").strip(), reader=q.get("reader", "").strip())
             return self.send(200, [dict(zip(LOG_COLUMNS, r)) for r in reversed(rows[-60:])])
         return self.send(404, {"error": "not found"})
 
@@ -819,7 +819,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "The first day comes after the last."})
         if (to - frm).days > LOG_CSV_MAX_DAYS:
             return self.send(400, {"error": f"Choose {LOG_CSV_MAX_DAYS + 1} days at most."})
-        rows = log_rows(q.get("event", "").strip(), frm.isoformat(), to.isoformat() + " 99")
+        rid = q.get("reader", "").strip()
+        r = readers().get(rid) if rid else None
+        if rid and not r:
+            return self.send(404, {"error": "No such reader."})
+        rows = log_rows(q.get("event", "").strip(), frm.isoformat(), to.isoformat() + " 99", rid)
 
         def cell(v):
             v = str(v)
@@ -830,7 +834,8 @@ class Handler(BaseHTTPRequestHandler):
         w.writerow(LOG_COLUMNS)
         for row in rows:
             w.writerow([cell(v) for v in row])
-        name = f"chainline-activity-{frm.isoformat()}-to-{to.isoformat()}.csv"
+        who = f"reader-{r['code']:04d}-" if r else ""
+        name = f"chainline-activity-{who}{frm.isoformat()}-to-{to.isoformat()}.csv"
         return self.send(200, "\ufeff" + buf.getvalue(), "text/csv; charset=utf-8",
                          extra={"Content-Disposition": f'attachment; filename="{name}"', "X-Rows": str(len(rows))})
 
@@ -850,8 +855,15 @@ class Handler(BaseHTTPRequestHandler):
         month = time.strftime("%Y-%m")
         quotes = [x for x in load("quotes.json", {}).get(rid, []) if x.get("month") == month]
         info = r.get("device_info", {})
+        titles = {b["slug"]: b["title"] for b in ROOM.shelf}
+        asks = sorted((v for v in load("requests.json", {}).values() if v["reader"] == rid and v["status"] == "open"),
+                      key=lambda v: v["at"])
+        marks = load("bookmarks.json", {}).get(rid, {})
         return self.send(200, {
-            "name": r["name"], "email": r["email"], "code": f"{r['code']:04d}", "status": r["status"],
+            "id": rid, "name": r["name"], "email": r["email"], "code": f"{r['code']:04d}", "status": r["status"],
+            "requests": [{"book": titles.get(v["book"], v["book"]), "at": v["at"], "note": v.get("note", "")} for v in asks],
+            "bookmarks": sum(len(v) for k, v in marks.items() if k in titles),
+            "bookmarks_by_book": [{"title": titles[k], "count": len(v)} for k, v in marks.items() if k in titles and v],
             "accessible": bool(r.get("accessible")),
             "days": [{"day": d, "pages": per_day[d]} for d in days], "refused": refused,
             "books": books, "quotes_this_month": len(quotes), "quotes_left": max(0, QUOTES_A_MONTH - len(quotes)),
@@ -1234,9 +1246,10 @@ def reading_days(rid):
 LOG_COLUMNS = ["time", "event", "reader", "email", "book", "page", "details"]
 
 
-def log_rows(event="", lo="", hi="\uffff"):
+def log_rows(event="", lo="", hi="\uffff", reader=""):
     """room.log as rows for the desk, oldest first: readers by name and email, books by title.
-    Only one kind of event if asked, and only times from lo to hi (as text, "2026-12-22 ...")."""
+    Only one kind of event if asked, only one reader's if asked (CL32),
+    and only times from lo to hi (as text, "2026-12-22 ...")."""
     rs, titles = readers(), {b["slug"]: b["title"] for b in ROOM.shelf}
     rows = []
     p = DATA / "room.log"
@@ -1248,7 +1261,7 @@ def log_rows(event="", lo="", hi="\uffff"):
         except ValueError:
             continue
         t = str(e.get("t", ""))
-        if not lo <= t <= hi or (event and e.get("event") != event):
+        if not lo <= t <= hi or (event and e.get("event") != event) or (reader and e.get("reader") != reader):
             continue
         rid = e.get("reader", "")
         r = rs.get(rid)
