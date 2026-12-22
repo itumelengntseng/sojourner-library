@@ -136,6 +136,22 @@ def pages_check(base, slug):
         with pg.expect_navigation(url=base + "/room"):
             pg.click("#f button")
         look("/room", "your room", "#yours table")
+        pg.goto(base + f"/read?book={slug}", wait_until="networkidle")
+        pg.wait_for_selector(".text p:nth-child(2)")
+        pg.click("#quote")
+        pg.evaluate("""() => { const p = document.querySelector('.text p:nth-child(2)'); const r = document.createRange();
+            const t = [...p.childNodes].find(x => x.nodeType === 3 && x.textContent.length > 40);
+            r.setStart(t, 0); r.setEnd(t, 40); getSelection().removeAllRanges(); getSelection().addRange(r); }""")
+        pg.click("#qmake")
+        pg.wait_for_selector("#qcard:not([hidden])", timeout=10000)
+        src = pg.get_attribute("#qimg", "src") or ""
+        res = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""") \
+            if pg.evaluate("typeof axe") == "object" else []
+        if SHOTS:
+            pg.screenshot(path=str(Path(SHOTS) / "quote-card.png"))
+            Path(SHOTS, "quote-card-image.png").write_bytes(__import__("base64").b64decode(src.split(",", 1)[1]))
+        check("the reading page makes and shows a quote card image", src.startswith("data:image/png") and len(src) > 20000
+              and "more card" in pg.inner_text("#qleft"), f"{len(src)} bytes")
         look("/desk", "desk (closed)", "#in:not([hidden])")
         pg.fill("#dpw", "deskpass123")
         pg.click("#in button")
@@ -293,6 +309,28 @@ def main():
         check("the freed place takes a new device", st == 200)
         st, _ = call(anon, "/api/room")
         check("your room needs sign-in", st == 401)
+
+        # CL6: quote cards
+        q = client()
+        call(q, "/api/login", {"email": "test@example.com", "password": "testpass123", "device": "fourth"})
+        qn = min(fp + 3, b["pages"] - 1)
+        st, qp = call(q, f"/api/page?book={slug}&n={qn}")
+        para = "".join(run[0] for run in qp["paras"][1])
+        st, qc = call(q, "/api/quote", {"book": slug, "n": qn, "text": para[:120]})
+        check("a reader makes a quote card from their own page", st == 200 and qc.get("left") == 9
+              and qc.get("author") == "Itumeleng Ntseng" and qc.get("quote") == " ".join(para[:120].replace("\u00a0", " ").split()),
+              f"{st} {qc.get('left')}")
+        st_long, _ = call(q, "/api/quote", {"book": slug, "n": qn, "text": " ".join("".join(r[0] for r in p) for p in qp["paras"][:3])})
+        st_off, _ = call(q, "/api/quote", {"book": slug, "n": qn, "text": "Qzxv wkkp nothing like this page"})
+        st_anon, _ = call(anon, "/api/quote", {"book": slug, "n": 0, "text": "Placeholder"})
+        check("a quote over 280 characters, not on the page, or signed out is refused",
+              (st_long, st_off, st_anon) == (400, 400, 401), f"{st_long} {st_off} {st_anon}")
+        for _ in range(9):
+            call(q, "/api/quote", {"book": slug, "n": qn, "text": para[:60]})
+        st, _ = call(q, "/api/quote", {"book": slug, "n": qn, "text": para[:60]})
+        logged = [json.loads(x) for x in (room / "data" / "room.log").read_text().splitlines() if '"quote"' in x]
+        check("ten quote cards a month, each logged with the reader's mark", st == 429 and len(logged) == 10
+              and all(e.get("mark") and e.get("chars") for e in logged), f"{st}, {len(logged)} logged")
 
         # CL5: pulse — where readers stop, by chapter
         st, pl = call(desk, "/api/desk/pulse")

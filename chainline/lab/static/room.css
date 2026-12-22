@@ -126,3 +126,13 @@ body.reading .bar{background:#f6f2e8f2}body.reading.day .bar{background:#fffffff
 .bars .bt{display:block;height:10px;background:var(--rule)}
 .bars .bt span{display:block;height:100%;background:var(--ink)}
 .bars .bn{grid-column:1 / -1;color:var(--quiet);font-size:13px}
+/* quote cards */
+.qrow{margin:28px 0 0;font:400 15px/1.45 Literata,Georgia,serif}
+.qrow .btn{color:inherit;border-color:currentColor;font-family:Literata,Georgia,serif;font-weight:400}
+body.reading .qrow .btn.go{background:#1c1a14;color:#f6f2e8;border-color:#1c1a14}
+body.reading.night .qrow .btn.go{background:#d8d2c4;color:#141414;border-color:#d8d2c4}
+body.quoting .text{-webkit-user-select:text;user-select:text}
+.qcard{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.qcard[hidden]{display:none}
+.qinner{background:#fff;color:#111;padding:16px;max-width:440px;width:100%;max-height:100%;overflow:auto;font-family:var(--label)}
+.qinner img{display:block;width:100%;height:auto;border:1px solid #ddd}

@@ -107,6 +107,7 @@ if (page === "reader") {
     n = data.n; total = data.total; store(key, n);
     $("#chapter").textContent = data.chapter || "";
     gloss = data.gloss || [];
+    quoting(false);
     closeGloss();
     $("#text").innerHTML = data.paras.map(p => {
       const html = p.map(([t, em, g]) => { const w = g === undefined ? esc(t) : `<button type="button" class="gl" data-g="${esc(g)}">${esc(t)}</button>`;
@@ -134,6 +135,45 @@ if (page === "reader") {
     box.hidden = false; $("#gclose").onclick = () => { const o = opener; closeGloss(); o && o.focus(); }; $("#gclose").focus();
   });
   addEventListener("keydown", e => { if (e.key === "Escape" && !box.hidden) { const o = opener; closeGloss(); o && o.focus(); } });
+  // quote cards: select up to 280 characters, the room checks them, the card is drawn here
+  const quoting = on => { document.body.classList.toggle("quoting", on); $("#quote").hidden = on; $("#qhelp").hidden = !on; $("#qacts").hidden = !on;
+    if (!on) { $("#qmsg").textContent = ""; getSelection().removeAllRanges(); } };
+  $("#quote").onclick = () => quoting(true);
+  $("#qcancel").onclick = () => quoting(false);
+  const wrap = (ctx, text, width) => { const out = []; let line = "";
+    for (const w of text.split(" ")) { const t = line ? line + " " + w : w; if (ctx.measureText(t).width > width && line) { out.push(line); line = w; } else line = t; }
+    if (line) out.push(line); return out; };
+  async function card(q) {
+    await Promise.all([ready, document.fonts.load("800 60px Archivo"), document.fonts.load("400 30px Archivo")]).catch(() => {});
+    const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"), colour = /^#[0-9a-f]{6}$/i.test(q.colour) ? q.colour : "#121212";
+    x.fillStyle = "#f6f2e8"; x.fillRect(0, 0, W, H);
+    let gx = 0; x.fillStyle = "rgba(27,36,89,.08)";                       // chain lines spell the reader's mark
+    while (gx < W) { for (const g of q.lines) { gx += g * 2; if (gx > W) break; x.fillRect(gx - 2, 0, 2, H); } }
+    x.fillStyle = colour; x.fillRect(0, 0, W, 300);
+    x.fillStyle = inkOn(colour); x.font = "800 60px Archivo, Arial, sans-serif";
+    wrap(x, q.title, W - 160).slice(0, 2).forEach((l, i, a) => x.fillText(l, 80, 300 - 60 - (a.length - 1 - i) * 66));
+    x.fillStyle = "#1c1a14"; let size = 50, lines;
+    do { x.font = `400 ${size}px RoomSession`; lines = wrap(x, "“" + q.quote + "”", W - 160); size -= 2; } while (lines.length * size * 1.45 > 640 && size > 28);
+    lines.forEach((l, i) => x.fillText(l, 80, 400 + size + i * size * 1.45));
+    x.font = "800 34px Archivo, Arial, sans-serif"; x.fillText(q.title, 80, H - 200, W - 160);
+    x.font = "400 34px Archivo, Arial, sans-serif"; x.fillText(q.author, 80, H - 150, W - 160);
+    x.fillStyle = "#555"; x.font = "400 28px Archivo, Arial, sans-serif"; x.fillText("Read chapter one free in Chainline", 80, H - 80, W - 160);
+    return c.toDataURL("image/png");
+  }
+  $("#qmake").onclick = async () => {
+    const sel = getSelection(), t = $("#text");
+    if (!sel.rangeCount || !t.contains(sel.anchorNode) || !t.contains(sel.focusNode) || !sel.toString().trim()) { $("#qmsg").textContent = "Select some words on the page first."; return; }
+    const {status, data} = await api("/api/quote", {book, n, text: sel.toString()});
+    if (status !== 200) { $("#qmsg").textContent = data.message || data.error || "That didn't work."; return; }
+    const url = await card(data);
+    $("#qimg").src = url; $("#qimg").alt = `Quote card from ${data.title} by ${data.author}`;
+    $("#qsave").href = url; $("#qsave").download = `quote-${book}.png`;
+    $("#qleft").textContent = `${data.left} more card${data.left === 1 ? "" : "s"} this month.`;
+    quoting(false); $("#qcard").hidden = false; $("#qsave").focus();
+  };
+  $("#qclose").onclick = () => { $("#qcard").hidden = true; $("#quote").focus(); };
+  addEventListener("keydown", e => { if (e.key === "Escape" && !$("#qcard").hidden) $("#qclose").click(); });
   $("#prev").onclick = () => n > 0 && show(n - 1);
   $("#next").onclick = () => n < total - 1 && show(n + 1);
   addEventListener("keydown", e => { if (e.key === "ArrowRight") $("#next").click(); if (e.key === "ArrowLeft") $("#prev").click(); });

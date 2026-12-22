@@ -44,6 +44,8 @@ PACE_BURST = 6          # pages a reader can turn quickly
 PACE_SECONDS = 8        # then one page every 8 seconds
 HOURLY_LIMIT = 150      # more pages than this in an hour pauses the account
 PUBLIC_CODE = 0         # mark used for the free first pages
+QUOTE_MAX = 280         # characters in a quote card
+QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
 REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can always clear them)
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
 
@@ -318,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
             if s:
                 ROOM.sessions.pop(sid, None)
             return self.send(200, {"ok": True}, extra={"Set-Cookie": "room=; Max-Age=0; Path=/"})
+        if path == "/api/quote":
+            return self.quote(b)
         if path == "/api/room/remove-device":
             return self.remove_device(b)
         if path == "/api/desk/login":
@@ -390,6 +394,50 @@ class Handler(BaseHTTPRequestHandler):
         log("login", reader=rid, devices=len(r["devices"]))
         return self.send(200, {"ok": True, "name": r["name"]}, extra={
             "Set-Cookie": f"room={ROOM.sign(sid)}; HttpOnly; SameSite=Strict; Path=/; Max-Age={3600 * SESSION_HOURS}"})
+
+    def quote(self, b):
+        """A quote card: the reader's own selection, checked against the page they were
+        served, at most QUOTE_MAX characters, QUOTES_A_MONTH a month, logged with their mark."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin", "message": "Sign in to make quote cards."})
+        slug = b.get("book", "")
+        meta = ROOM.metas.get(slug)
+        try:
+            n = int(b.get("n", -1))
+        except (TypeError, ValueError):
+            n = -1
+        if not meta or not 0 <= n < meta["pages"]:
+            return self.send(404, {"error": "No such page."})
+        rid = s["reader"]
+        me = readers()[rid]
+        font = None if me.get("accessible") else s["font"]
+        inv = {} if font is None else {v: k for k, v in ROOM.perms[font].items()}
+        squash = lambda t: " ".join(t.replace(marks.NBSP, " ").split())
+        real = squash("".join(inv.get(c, c) for c in str(b.get("text", ""))[:4000]))
+        if not real:
+            return self.send(400, {"error": "Select a few words first."})
+        if len(real) > QUOTE_MAX:
+            return self.send(400, {"error": f"A quote card holds up to {QUOTE_MAX} characters; this is {len(real)}."})
+        page = ROOM.page(slug, n)
+        mine = marks.mark_page(page["paras"], ROOM.mark_key, me["code"], f"{slug}:{n}", ROOM.swaps[slug],
+                               every=bool(me.get("accessible")))
+        text = squash(" ".join("".join(run[0] for run in para) for para in mine))
+        if real not in text:
+            return self.send(400, {"error": "That selection isn't on this page."})
+        month = time.strftime("%Y-%m")
+        with LOCK:
+            qs = load("quotes.json", {})
+            used = [q for q in qs.get(rid, []) if q.get("month") == month]
+            if len(used) >= QUOTES_A_MONTH:
+                return self.send(429, {"error": f"You've made {QUOTES_A_MONTH} quote cards this month. More next month."})
+            qs.setdefault(rid, []).append({"month": month, "book": slug, "page": n, "chars": len(real),
+                                           "at": int(time.time())})
+            save("quotes.json", qs)
+        log("quote", reader=rid, mark=f"{me['code']:04d}", book=slug, page=n, chars=len(real))
+        return self.send(200, {"quote": ROOM.scramble_text(real, font), "left": QUOTES_A_MONTH - len(used) - 1,
+                               "title": meta["title"], "author": meta["author"], "colour": meta.get("colour", "#121212"),
+                               "lines": marks.chain_gaps(me["code"])})
 
     def your_room(self):
         sid, s = self.session()
