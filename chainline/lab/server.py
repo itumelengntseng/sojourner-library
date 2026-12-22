@@ -282,6 +282,8 @@ class Handler(BaseHTTPRequestHandler):
                                    for k, v in progress_of(s["reader"]).items() if k in ROOM.metas})
         if path == "/api/room":
             return self.your_room()
+        if path == "/api/contents":
+            return self.contents(q.get("book", ""))
         if path == "/api/saga":
             sid, s = self.session()
             chosen = readers()[s["reader"]].get("order") if s else None
@@ -493,6 +495,27 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, {"quote": ROOM.scramble_text(real, font), "left": QUOTES_A_MONTH - len(used) - 1,
                                "title": meta["title"], "author": meta["author"], "colour": meta.get("colour", "#121212"),
                                "lines": marks.chain_gaps(me["code"])})
+
+    def contents(self, slug):
+        """The book's chapters with the page each starts on, and whether this visitor may open it."""
+        meta = ROOM.metas.get(slug)
+        if not meta:
+            return self.send(404, {"error": "No such book."})
+        sid, s = self.session()
+        h = holding(readers()[s["reader"]], slug) if s else None
+        raw = chapter_pages(slug)
+        starts = {}
+        for n, c in enumerate(raw):
+            starts.setdefault(c, n)
+        free = meta.get("free_pages", 0)
+        out = []
+        for i, c in enumerate(sorted(starts)):
+            start = starts[c]
+            ok = start < free or bool(h and h["open"])
+            why = "" if ok else ("sign in" if not s else "needs the book")
+            out.append({"title": meta["chapters"][i] if i < len(meta["chapters"]) else f"Chapter {i + 1}",
+                        "start": start, "free": start < free, "open": ok, "why": why})
+        return self.send(200, {"chapters": out, "pages": meta["pages"]})
 
     def your_room(self):
         sid, s = self.session()

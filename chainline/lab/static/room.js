@@ -131,6 +131,22 @@ if (page === "reader") {
     lines(data.lines);
     window.scrollTo(0, 0);
   }
+  // contents: every chapter, the free ones marked, jump to any you may open
+  async function openContents() {
+    const {status, data} = await api(`/api/contents?book=${encodeURIComponent(book)}`);
+    if (status !== 200) { toast("The contents didn't open."); return; }
+    let cur = -1; data.chapters.forEach((c, i) => { if (c.start <= n) cur = i; });
+    $("#toclist").innerHTML = data.chapters.map((c, i) => `<li><button type="button" class="tocitem" data-p="${esc(c.start)}"${c.open ? "" : " disabled"}${i === cur ? ' aria-current="true"' : ""}>
+      <span class="tt">${esc(c.title)}</span><span class="tm">page ${esc(c.start + 1)}${c.free ? " · free" : ""}${c.open ? "" : ` · ${esc(c.why)}`}${i === cur ? " · you are here" : ""}</span></button></li>`).join("");
+    document.querySelectorAll(".tocitem").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
+    $("#tocbox").hidden = false;
+    (document.querySelector(".tocitem[aria-current]") || $("#tocclose")).focus();
+  }
+  function closeContents() { $("#tocbox").hidden = true; $("#toc").focus(); }
+  $("#toc").onclick = openContents;
+  $("#tocclose").onclick = closeContents;
+  addEventListener("keydown", e => { if (e.key === "Escape" && !$("#tocbox").hidden) closeContents(); });
+
   // the last page opens the next book in the reader's chosen order
   async function endOfBook() {
     const [{data: sg}, {data: shelf}] = await Promise.all([api("/api/saga"), api("/api/shelf")]);

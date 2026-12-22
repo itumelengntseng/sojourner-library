@@ -27,7 +27,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L3 (22 Dec) QA pass across both houses after CL1–CL3 and L1.
 
 ### Next proposals (22 Dec, after Round 2's list; each adds something a reader or Itu can use)
-- [ ] CL10 Contents on the reading page: a drawer listing the book's chapters (free ones marked, closed ones marked for a reader without the book), jump to any open chapter; the current chapter marked.
+- [x] CL10 (22 Dec) Contents on the reading page: a drawer listing the book's chapters (free ones marked, closed ones marked for a reader without the book), jump to any open chapter; the current chapter marked.
 - [ ] CL11 Change your password in "Your room" (current + new, 8+ characters); signs out the reader's other device.
 - [ ] CL12 Invite links: the desk makes a one-time link (valid 7 days) instead of choosing a reader's password; the reader opens it and sets their own.
 - [ ] CL13 The desk edits a book's card (colour, subtitle, blurb, free chapters) in a form, with the free pages worked out again, no JSON editing or re-import needed.

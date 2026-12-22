@@ -134,6 +134,15 @@ def pages_check(base, slug, b_pages):
                 pg.click(".text .gl")
                 pg.screenshot(path=str(Path(SHOTS) / "glossary.png"))
                 pg.keyboard.press("Escape")
+        pg.click("#toc")
+        pg.wait_for_selector("#tocbox:not([hidden]) .tocitem")
+        res = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        items = pg.eval_on_selector_all(".tocitem", "els => els.map(e => [e.disabled, e.hasAttribute('aria-current')])")
+        if SHOTS:
+            pg.screenshot(path=str(Path(SHOTS) / "contents.png"))
+        pg.keyboard.press("Escape")
+        check("the contents drawer marks where you are and what needs signing in; Esc closes it",
+              not res and items[:2] == [[False, True], [True, False]] and pg.is_hidden("#tocbox"), f"{items} {res}")
         by = pg.inner_text("#by")
         check("the reading page names the author", by == "Itumeleng Ntseng", by)
         look("/login", "sign-in page", "#f")
@@ -143,6 +152,14 @@ def pages_check(base, slug, b_pages):
         with pg.expect_navigation(url=base + "/room"):
             pg.click("#f button")
         look("/room", "your room", "#yours table")
+        pg.goto(base + f"/read?book={slug}&p=1", wait_until="networkidle")
+        pg.wait_for_selector(".text p:nth-child(2)")
+        pg.click("#toc")
+        pg.wait_for_selector("#tocbox:not([hidden]) .tocitem")
+        target = pg.get_attribute(".tocitem >> nth=2", "data-p")
+        pg.click(".tocitem >> nth=2")
+        pg.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(target) + 1} ')")
+        check("a signed-in reader jumps to a chapter from the contents", pg.is_hidden("#tocbox"), pg.inner_text("#where"))
         look("/saga", "saga map", ".way li")
         pg.click("button[data-o=lived]")
         pg.wait_for_selector("button[data-o=lived][aria-pressed=true]")
@@ -455,6 +472,15 @@ def main():
         call(desk, "/api/desk/holding", {"id": tid, "kind": "open-all"})
         st_all, _ = st_page("placeholder-edition-two")
         check("clearing holdings opens every book again", st_all == 200)
+
+        # CL10: contents
+        st, toc = call(anon, f"/api/contents?book={slug}")
+        chs = toc.get("chapters", [])
+        st2, toc2 = call(q, f"/api/contents?book={slug}")
+        check("contents list each chapter's first page; a visitor may open only the free ones",
+              st == 200 and len(chs) == 3 and chs[0] == {**chs[0], "start": 0, "free": True, "open": True}
+              and chs[1]["start"] == fp and not chs[1]["open"] and chs[1]["why"] == "sign in"
+              and all(c["open"] for c in toc2.get("chapters", [])), str([(c["start"], c["open"]) for c in chs]))
 
         # CL5: pulse — where readers stop, by chapter
         st, pl = call(desk, "/api/desk/pulse")
