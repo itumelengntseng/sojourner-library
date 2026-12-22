@@ -1139,6 +1139,37 @@ await axeCheck("375px reading room gate just returned");
   await ctx12.close();
 }
 
+// L13: on a work in a series, the reading-time box offers and answers "How long to finish the series?"
+{
+  const ctx13 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p13 = await ctx13.newPage();
+  await p13.goto(`${BASE}/halls?canon=all`);
+  const href = await p13.locator("[data-series-group] ul > li a").first().getAttribute("href").catch(() => null);
+  if (!href) console.log("– Series reading time: no work on these shelves has a series (covered by unit tests)");
+  else {
+    await p13.goto(`${BASE}${href}`);
+    const chip = p13.getByRole("button", { name: "How long to finish the series?" });
+    const offered = await chip.count();
+    await p13.getByLabel("Your question").first().fill("Can I finish the series by Friday?");
+    await p13.getByRole("button", { name: "Ring the bell" }).first().click();
+    const slip = p13.locator("figure", { hasText: "You asked: Can I finish the series by Friday?" }).first();
+    await slip.waitFor();
+    const answer = ((await slip.locator("p").textContent()) ?? "").trim();
+    let timeLeft = "";
+    if (offered) {
+      await chip.first().click();
+      const s2 = p13.locator("figure", { hasText: "You asked: How long to finish the series?" }).first();
+      await s2.waitFor();
+      timeLeft = ((await s2.locator("p").textContent()) ?? "").trim();
+    }
+    const over = await p13.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const ok = offered && /^(Yes — .*you'll finish the \d+ works of .+ in time|Not the \d+ works of .+ at your usual pace\.)/.test(answer) && /^About .+ to finish the \d+ works of .+ at your pace of \d+ words a minute\.$/.test(timeLeft) && over <= 0;
+    if (!ok) { failures++; console.log(`✗ Series reading time: chip ${offered} "${answer}" / "${timeLeft}" overflow ${over}`); }
+    else console.log(`✓ The reading-time box answers for the whole series ("${timeLeft}")`);
+  }
+  await ctx13.close();
+}
+
 // L3 (L1): "Send to Chainline" opens, passes axe, and downloads the edition + book.json zip.
 {
   const ctx6 = await browser.newContext({ acceptDownloads: true, viewport: { width: 375, height: 900 } });

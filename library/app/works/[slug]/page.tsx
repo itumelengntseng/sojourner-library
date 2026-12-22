@@ -8,7 +8,8 @@ import { SceneCover } from "@/components/SceneCover";
 import { findWork, loadCatalogue } from "@/lib/catalogueServer";
 import { seriesNeighbours } from "@/lib/seriesNeighbours";
 import { formatDuration } from "@/lib/engine/readingTime";
-import { librarianFacts } from "@/lib/librarian";
+import { librarianFacts, seriesFacts } from "@/lib/librarian";
+import { seriesRun } from "@/lib/seriesNeighbours";
 import { latestLoan } from "@/lib/loanDesk";
 import { loadDesk } from "@/lib/loanStore";
 import { outsideCanonNote } from "@/lib/canon";
@@ -33,7 +34,14 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
   if (!work) notFound();
   const [desk, pace, finished, readPositions, annotations, continueAt, firstRead, myHours, noteTotals, byChapter] = await Promise.all([loadDesk(work.slug), myPace(), myFinish(work.slug), myChaptersRead(work.slug), myAnnotationCount(work.slug), myContinueReading(work.slug), myFirstRead(work.slug), myHoursBySlug(), myAnnotationTotals(), myAnnotationsByChapter(work.slug)]);
   const readFor = readForLine(myHours[work.slug]); // C170
-  const near = seriesNeighbours((await loadCatalogue()).works, work.slug); // L12
+  const shelfWorks = (await loadCatalogue()).works;
+  const near = seriesNeighbours(shelfWorks, work.slug); // L12
+  // L13: the whole series for the reading-time box — finished works whole, others to their latest bookmark.
+  const run = near ? seriesRun(shelfWorks, work.slug) : [];
+  const series = near ? seriesFacts(near.series, await Promise.all(run.map(async (w) => {
+    const [d, fin] = w.slug === work.slug ? [desk, finished] : await Promise.all([loadDesk(w.slug), myFinish(w.slug)]);
+    return { words: workStats(w, pace.wpm).words, bookmarkOffset: latestLoan(d.loans, d.workId, d.readerId)?.bookmark.wordOffset ?? 0, finished: fin !== undefined };
+  }))) : undefined;
   const stats = workStats(work, pace.wpm);
   const facts = librarianFacts({
     chapters: stats.chapters,
@@ -41,6 +49,7 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
     wpm: pace.wpm,
     usualMinutesPerDay: pace.minutesPerDay,
     readMs: myHours[work.slug] ?? 0, // C177
+    series,
   });
   const now = Date.now();
   const bookmarkWords = latestLoan(desk.loans, desk.workId, desk.readerId)?.bookmark.wordOffset ?? 0;

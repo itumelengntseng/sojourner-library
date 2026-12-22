@@ -14,7 +14,19 @@ export interface ReaderContext {
   annotations?: { notes: number; highlights: number };
   /** C199: titles of the chapters holding the reader's own notes or highlights, in book order; undefined where unknown. */
   notesWhere?: string[];
+  /** L13: the work's series, when it is in one of two or more works: words in all of them, and read (finished works whole, others to their bookmark). */
+  series?: SeriesFacts;
 }
+
+export interface SeriesFacts { name: string; works: number; totalWords: number; wordsRead: number }
+
+/** L13: "How long to finish the series?", "Can I finish the series by Friday?", "the whole trilogy" */
+export function isSeriesQuestion(question: string): boolean {
+  return /\b(series|trilogy|all the books|every book)\b/.test(question.toLowerCase());
+}
+
+/** L13: offered once the work is in a series. */
+export const SERIES_QUESTION = "How long to finish the series?";
 
 export type Answer =
   | { kind: "time_left"; minutes: number; text: string }
@@ -101,6 +113,7 @@ function parseSpanDays(q: string): number | null {
 }
 
 export function ask(question: string, ctx: ReaderContext): Answer {
+  if (isSeriesQuestion(question)) return askSeries(question, ctx);
   const q = question.toLowerCase();
   const remaining = Math.max(0, ctx.totalWords - ctx.wordsRead);
   // C73: at the very end there is nothing left to time — say so plainly rather than "About 0 min".
@@ -172,4 +185,21 @@ export function ask(question: string, ctx: ReaderContext): Answer {
   // C180: the fallback lists what the chips offer, the read-so-far question included once there's time to report.
   const tries = ["How long to finish?", "Can I finish by Friday?", "How much a day to finish in 2 weeks?", "Time left in this chapter?", ...(hasReadSoFar(ctx.readMs) ? [READ_SO_FAR_QUESTION] : []), ...(hasNotes(ctx.annotations) ? [NOTES_QUESTION] : []), ...(hasNotes(ctx.annotations) && hasNotesWhere(ctx.notesWhere) ? [NOTES_WHERE_QUESTION] : [])].map((t) => `"${t}"`);
   return { kind: "unknown", text: `Try: ${tries.slice(0, -1).join(", ")} or ${tries[tries.length - 1]}` };
+}
+
+/** L13: the same time questions, over the words left in every work of the series. */
+function askSeries(question: string, ctx: ReaderContext): Answer {
+  const s = ctx.series;
+  if (!s) return { kind: "unknown", text: "This work isn't part of a series on these shelves." };
+  const q = question.toLowerCase().replace(/\b(series|trilogy|all the books|every book)\b/g, "book").replace(/\bchapters?\b/g, "");
+  const total = Math.max(0, s.totalWords), read = Math.min(Math.max(0, s.wordsRead), total);
+  const a = ask(q, { ...ctx, totalWords: total, wordsRead: read, chapterWordsRemaining: 0, series: undefined, readMs: undefined, annotations: undefined, notesWhere: undefined });
+  const whole = `the ${s.works} works of ${s.name}`;
+  const text = a.text
+    .replace("You're at the end of this book.", `You've read to the end of ${whole}.`)
+    .replace(/^About (.+) to finish at your pace/, `About $1 to finish ${whole} at your pace`)
+    .replace(/to finish in (\d+ days?)\.$/, `to finish ${whole} in $1.`)
+    .replace(/you'll finish in time/, `you'll finish ${whole} in time`)
+    .replace(/^Not at your usual pace\./, `Not ${whole} at your usual pace.`);
+  return !["time_left", "per_day", "deadline"].includes(a.kind) ? { kind: "unknown", text: `Try: "${SERIES_QUESTION}", "Can I finish the series by Friday?" or "How much a day to finish the series in 2 weeks?"` } : { ...a, text };
 }
