@@ -8,6 +8,7 @@ import { canonView } from "@/lib/canonServer";
 import { CANON_LABEL, filterByCanon, hallSummary, workStats } from "@/lib/workStats";
 import { myPace } from "@/lib/sessionStore";
 import { chapterHits, cleanQuery, resultLine, searchShelves } from "@/lib/shelfSearch";
+import { shelfGroups } from "@/lib/seriesGroups";
 import { parseSort, readInHall, readOrderNote, sortHref, sortShelf, SORTS } from "@/lib/shelfSort";
 import { myOpenLoans, myRecentlyReturned } from "@/lib/loanStore";
 import { dueBackSoon, justBorrowed, justReturned, loansBySlug, noRenewalsLeft } from "@/lib/loanDesk";
@@ -125,8 +126,8 @@ export default async function Halls({ searchParams }: { searchParams: Promise<Re
               {shelf.length === 0 ? (
                 <p className="pb-6 font-sans text-sm text-sandstone">This shelf is empty for now.</p>
               ) : (
-                <ul className="flex items-end gap-2 overflow-x-auto pb-0">
-                  {shelf.map((w) => {
+                (() => {
+                  const spine = (w: (typeof shelf)[number]) => {
                     const s = workStats(w, pace.wpm);
                     const height = 230 + Math.min(60, Math.round(s.words / 500));
                     const loan = out[w.slug];
@@ -152,8 +153,21 @@ export default async function Halls({ searchParams }: { searchParams: Promise<Re
                         </Link>
                       </li>
                     );
-                  })}
-                </ul>
+                  };
+                  const groups = shelfGroups(shelf, sort);
+                  return (
+                    <ul className="flex items-end gap-2 overflow-x-auto pb-0">
+                      {groups
+                        ? groups.map((g, gi) => g.series ? (
+                            <li key={`series-${gi}`} className="shrink-0" data-series-group>
+                              <span className="mb-1 block w-0 min-w-full truncate rounded-[1px] border border-lamplight/40 bg-ink/40 px-1.5 py-0.5 text-center font-sans text-[0.6rem] uppercase tracking-wider text-lamplight" title={g.series}>{g.series}</span>
+                              <ul aria-label={`Series: ${g.series}`} className="flex items-end gap-2">{g.works.map(spine)}</ul>
+                            </li>
+                          ) : g.works.map(spine))
+                        : shelf.map(spine)}
+                    </ul>
+                  );
+                })()
               )}
               <div className="h-3 rounded-b-sm bg-timber" aria-hidden="true" />
             </div>

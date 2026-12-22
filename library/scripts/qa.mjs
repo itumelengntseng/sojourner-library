@@ -1091,6 +1091,27 @@ await axeCheck("375px reading room gate just returned");
   await ctx10.close();
 }
 
+// L11: on the halls' shelves, a series' works stand together under one label with the series name
+{
+  const ctx11 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p11 = await ctx11.newPage();
+  await p11.goto(`${BASE}/halls`);
+  const group = p11.locator("[data-series-group]").first();
+  if (!(await group.count())) console.log("– Hall series shelves: no work on these shelves has a series (covered by unit tests)");
+  else {
+    const label = (await group.locator(":scope > span").first().innerText()).trim();
+    const spines = await group.locator("ul > li a").count();
+    const named = await group.locator("ul").getAttribute("aria-label");
+    const wide = await group.evaluate((g) => { const l = g.querySelector(":scope > span"), u = g.querySelector("ul"); return Math.round(l.getBoundingClientRect().width - u.getBoundingClientRect().width); });
+    await p11.evaluate(axeSource);
+    const bad = (await p11.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    const over = await p11.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (!label || spines < 1 || !named?.toLowerCase().includes(label.toLowerCase()) || wide > 0 || bad.length || over > 0) { failures++; console.log(`✗ Hall series shelves: label "${label}" spines ${spines} aria "${named}" label wider by ${wide} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+    else console.log(`✓ Hall shelves group a series under its label ("${label}", ${spines} works), axe clean at 375px`);
+  }
+  await ctx11.close();
+}
+
 // L3 (L1): "Send to Chainline" opens, passes axe, and downloads the edition + book.json zip.
 {
   const ctx6 = await browser.newContext({ acceptDownloads: true, viewport: { width: 375, height: 900 } });
