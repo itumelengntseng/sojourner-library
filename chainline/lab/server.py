@@ -1,0 +1,503 @@
+"""Step 2: open the room on your own device. Free, private, no accounts anywhere.
+
+    python lab/server.py setup                 set your desk password
+    python lab/server.py add "Name" email pw   add a test reader
+    python lab/server.py run                   open the room at http://127.0.0.1:8737
+    python lab/server.py run --lan             also reachable from your phone on the same Wi-Fi
+
+Only Python's own library plus 'cryptography' is used here.
+"""
+import argparse
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import random
+import secrets
+import sys
+import threading
+import time
+from http import cookies
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lab"))
+DATA = ROOT / "data"
+STATIC = ROOT / "lab" / "static"
+
+try:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+except ImportError:
+    sys.exit("Missing the 'cryptography' library. Run the install line in README.md first.")
+
+import marks
+from prepare import FONT_POOL, derive, permutation
+
+PORT = 8737
+SESSION_HOURS = 2
+MAX_DEVICES = 3
+PACE_BURST = 6          # pages a reader can turn quickly
+PACE_SECONDS = 8        # then one page every 8 seconds
+HOURLY_LIMIT = 150      # more pages than this in an hour pauses the account
+PUBLIC_CODE = 0         # mark used for the free first pages
+
+LOCK = threading.Lock()
+
+
+# ---------- storage ----------------------------------------------------------
+
+def load(name, default):
+    p = DATA / name
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
+
+
+def save(name, obj):
+    p = DATA / name
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
+def hash_pw(pw, salt=None):
+    salt = salt or os.urandom(16)
+    h = hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 14, r=8, p=1)
+    return salt.hex() + ":" + h.hex()
+
+
+def check_pw(pw, stored):
+    salt, h = stored.split(":")
+    return hmac.compare_digest(hash_pw(pw, bytes.fromhex(salt)).split(":")[1], h)
+
+
+def log(event, **kw):
+    line = json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "event": event, **kw})
+    with open(DATA / "room.log", "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
+class Room:
+    def __init__(self):
+        self.master = (DATA / "keys" / "master.key").read_bytes()
+        self.mark_key = derive(self.master, "marks")
+        self.sign_key = derive(self.master, "sessions")
+        self.shelf = load("shelf.json", [])
+        self.metas = {b["slug"]: b for b in self.shelf}
+        # each book carries the twin pairs its own voice uses (worked out by prepare.py)
+        self.swaps = {b["slug"]: marks.Swaps(b.get("swaps", [])) for b in self.shelf}
+        self.perms = [permutation(self.master, k) for k in range(FONT_POOL)]
+        self.sessions = {}   # sid -> {reader, font, exp, device}
+        self.buckets = {}    # reader or ip -> [tokens, last time]
+        self.hourly = {}     # reader -> list of times
+        self.keys = {}       # book -> page key, derived once
+        self.words = {}      # page id -> (words, canon words), kept in memory for tracing
+
+    # pages -------------------------------------------------------------
+    def page(self, slug, n):
+        key = self.keys.get(slug)
+        if key is None:
+            key = self.keys[slug] = derive(self.master, f"book:{slug}")
+        blob = (DATA / "books" / slug / f"{n:04d}.bin").read_bytes()
+        plain = AESGCM(key).decrypt(blob[:12], blob[12:], f"{slug}:{n}".encode())
+        return json.loads(plain)
+
+    def scramble(self, paras, font):
+        perm = self.perms[font]
+        return [[["".join(perm.get(c, c) for c in t), em] for t, em in p] for p in paras]
+
+    # pace --------------------------------------------------------------
+    def pace_ok(self, who):
+        now = time.time()
+        tokens, last = self.buckets.get(who, [PACE_BURST, now])
+        tokens = min(PACE_BURST, tokens + (now - last) / PACE_SECONDS)
+        if tokens < 1:
+            self.buckets[who] = [tokens, now]
+            return False
+        self.buckets[who] = [tokens - 1, now]
+        return True
+
+    def too_fast_this_hour(self, rid):
+        now = time.time()
+        times = [t for t in self.hourly.get(rid, []) if now - t < 3600] + [now]
+        self.hourly[rid] = times
+        return len(times) > HOURLY_LIMIT
+
+    # sessions ----------------------------------------------------------
+    def sign(self, sid):
+        return sid + "." + hmac.new(self.sign_key, sid.encode(), hashlib.sha256).hexdigest()[:32]
+
+    def unsign(self, token):
+        if not token or "." not in token:
+            return None
+        sid, sig = token.rsplit(".", 1)
+        good = hmac.new(self.sign_key, sid.encode(), hashlib.sha256).hexdigest()[:32]
+        return sid if hmac.compare_digest(sig, good) else None
+
+
+ROOM = None
+
+
+def readers():
+    return load("readers.json", {})
+
+
+# ---------- web --------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Room"
+
+    def log_message(self, *a):
+        pass
+
+    # helpers
+    def cookie(self, name):
+        c = cookies.SimpleCookie(self.headers.get("Cookie", ""))
+        return c[name].value if name in c else None
+
+    def send(self, code, body, ctype="application/json", extra=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body)
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                         "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        n = int(self.headers.get("Content-Length", 0) or 0)
+        if n > 200_000:
+            return {}
+        try:
+            return json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return {}
+
+    def session(self):
+        sid = ROOM.unsign(self.cookie("room"))
+        s = ROOM.sessions.get(sid) if sid else None
+        if not s or s["exp"] < time.time():
+            return None, None
+        r = readers().get(s["reader"])
+        if not r or r.get("status") != "active" or r.get("session") != sid:
+            return None, None
+        return sid, s
+
+    def is_desk(self):
+        sid = ROOM.unsign(self.cookie("desk"))
+        return bool(sid and ROOM.sessions.get(sid, {}).get("desk"))
+
+    def static(self, name, ctype):
+        p = STATIC / name
+        self.send(200, p.read_bytes(), ctype)
+
+    # routes
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        path = u.path
+        pages = {"/": "index.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
+        if path in pages:
+            return self.static(pages[path], "text/html; charset=utf-8")
+        if path in ("/room.css", "/room.js"):
+            return self.static(path[1:], "text/css" if path.endswith("css") else "text/javascript")
+        if path == "/api/shelf":
+            return self.send(200, [{k: b[k] for k in ("slug", "title", "subtitle", "author", "colour", "blurb",
+                                                       "pages", "chapters", "free_pages", "kind")} for b in ROOM.shelf])
+        if path == "/api/me":
+            sid, s = self.session()
+            if not s:
+                return self.send(200, {"reader": None})
+            r = readers()[s["reader"]]
+            return self.send(200, {"reader": r["name"], "code": r["code"], "devices": len(r["devices"])})
+        if path.startswith("/font/"):
+            return self.font()
+        if path == "/api/page":
+            return self.serve_page(q)
+        if path == "/api/desk/readers":
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            rs = readers()
+            return self.send(200, [{"id": k, "name": v["name"], "email": v["email"], "code": v["code"],
+                                    "status": v["status"], "devices": len(v["devices"]), "pattern": marks.chain_gaps(v["code"])}
+                                   for k, v in rs.items()])
+        if path == "/api/desk/log":
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            p = DATA / "room.log"
+            lines = p.read_text(encoding="utf-8").splitlines()[-60:] if p.exists() else []
+            return self.send(200, [json.loads(x) for x in reversed(lines)])
+        return self.send(404, {"error": "not found"})
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        b = self.body()
+        if self.headers.get("Origin") and not self.headers["Origin"].endswith(self.headers.get("Host", "")):
+            return self.send(403, {"error": "origin"})
+        if path == "/api/login":
+            return self.login(b)
+        if path == "/api/logout":
+            sid, s = self.session()
+            if s:
+                ROOM.sessions.pop(sid, None)
+            return self.send(200, {"ok": True}, extra={"Set-Cookie": "room=; Max-Age=0; Path=/"})
+        if path == "/api/desk/login":
+            desk = load("desk.json", None)
+            if desk and check_pw(b.get("password", ""), desk["pw"]):
+                sid = secrets.token_urlsafe(18)
+                ROOM.sessions[sid] = {"desk": True, "exp": time.time() + 3600 * SESSION_HOURS}
+                return self.send(200, {"ok": True}, extra={
+                    "Set-Cookie": f"desk={ROOM.sign(sid)}; HttpOnly; SameSite=Strict; Path=/"})
+            time.sleep(1)
+            return self.send(401, {"error": "Wrong desk password."})
+        if not self.is_desk():
+            return self.send(401, {"error": "desk"})
+        if path == "/api/desk/add":
+            msg = add_reader(b.get("name", ""), b.get("email", ""), b.get("password", ""))
+            return self.send(200 if msg.startswith("Added") else 400, {"message": msg})
+        if path == "/api/desk/status":
+            with LOCK:
+                rs = readers()
+                if b.get("id") in rs:
+                    r = rs[b["id"]]
+                    r["status"] = b.get("status", "active")
+                    if b.get("clear_devices"):
+                        r["devices"] = []
+                    r["session"] = None
+                    save("readers.json", rs)
+            return self.send(200, {"ok": True})
+        if path == "/api/desk/trace":
+            return self.send(200, trace(b.get("text", "")))
+        return self.send(404, {"error": "not found"})
+
+    # actions
+    def login(self, b):
+        email = (b.get("email") or "").strip().lower()
+        device = (b.get("device") or "")[:64]
+        with LOCK:
+            rs = readers()
+            rid, r = next(((k, v) for k, v in rs.items() if v["email"] == email), (None, None))
+            if not r or not check_pw(b.get("password", ""), r["pw"]):
+                time.sleep(1)
+                return self.send(401, {"error": "That email and password don't match a reader."})
+            if r["status"] != "active":
+                return self.send(403, {"error": "This account is paused. The author can reopen it."})
+            if device not in r["devices"]:
+                if len(r["devices"]) >= MAX_DEVICES:
+                    log("device_refused", reader=rid)
+                    return self.send(403, {"error": f"This account already reads on {MAX_DEVICES} devices. "
+                                                     "Ask the author to clear one."})
+                r["devices"].append(device)
+            sid = secrets.token_urlsafe(18)
+            if r.get("session"):
+                ROOM.sessions.pop(r["session"], None)  # one device reads at a time
+            r["session"] = sid
+            save("readers.json", rs)
+        ROOM.sessions[sid] = {"reader": rid, "font": random.randrange(FONT_POOL),
+                              "exp": time.time() + 3600 * SESSION_HOURS, "device": device}
+        log("login", reader=rid, devices=len(r["devices"]))
+        return self.send(200, {"ok": True, "name": r["name"]}, extra={
+            "Set-Cookie": f"room={ROOM.sign(sid)}; HttpOnly; SameSite=Strict; Path=/; Max-Age={3600 * SESSION_HOURS}"})
+
+    def font(self):
+        sid, s = self.session()
+        if s:
+            k = s["font"]
+        else:
+            k = public_font(self.client_address[0])
+        return self.send(200, (DATA / "fonts" / f"room{k:02d}.ttf").read_bytes(), "font/ttf")
+
+    def serve_page(self, q):
+        slug = q.get("book", "")
+        meta = ROOM.metas.get(slug)
+        try:
+            n = int(q.get("n", "0"))
+        except ValueError:
+            n = -1
+        if not meta or not 0 <= n < meta["pages"]:
+            return self.send(404, {"error": "No such page."})
+        sid, s = self.session()
+        if s:
+            rid = s["reader"]
+            code, font, who = readers()[rid]["code"], s["font"], rid
+        else:
+            if n >= meta.get("free_pages", 0):
+                return self.send(401, {"error": "signin", "message": "Sign in to keep reading."})
+            rid, code, font, who = None, PUBLIC_CODE, public_font(self.client_address[0]), self.client_address[0]
+        with LOCK:
+            if not ROOM.pace_ok(who):
+                log("too_fast", reader=rid or who, page=n)
+                return self.send(429, {"error": "pace", "message": "Pages are turning faster than anyone reads. Wait a few seconds."})
+            if rid and ROOM.too_fast_this_hour(rid):
+                rs = readers()
+                rs[rid]["status"] = "paused"
+                rs[rid]["session"] = None
+                save("readers.json", rs)
+                log("paused_for_speed", reader=rid)
+                return self.send(403, {"error": "paused", "message": "This account read faster than a person can, so it is paused for the author to check."})
+        page = ROOM.page(slug, n)
+        page_id = f"{slug}:{n}"
+        paras = marks.mark_page(page["paras"], ROOM.mark_key, code, page_id, ROOM.swaps[slug])
+        paras = ROOM.scramble(paras, font)
+        log("page", reader=rid or "public", book=slug, page=n)
+        return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras,
+                               "lines": marks.chain_gaps(code), "code": f"{code:04d}"})
+
+
+def public_font(ip):
+    return int(hashlib.sha256(ip.encode()).hexdigest(), 16) % FONT_POOL
+
+
+# ---------- tracing ----------------------------------------------------------
+
+def trace(text):
+    """Find which reader's copy a leaked passage came from."""
+    text = text.strip()
+    if len(text.split()) < 8:
+        return {"message": "Paste at least a few sentences.", "matches": []}
+    candidates = [text] + ["".join({v: k for k, v in p.items()}.get(c, c) for c in text) for p in ROOM.perms]
+    best = None
+    for cand in candidates:
+        hit = locate(cand)
+        if hit and (not best or hit["aligned"] > best["aligned"]):
+            best = hit
+    if not best:
+        return {"message": "This passage doesn't match any page in the room.", "matches": []}
+    obs = best["obs"]
+    nbsp_seen = any(v == 1 for kind, _site, v in obs if kind == "s")
+    use = [o for o in obs if o[0] == "w" or nbsp_seen]
+    note = "" if nbsp_seen else "The spaces look retyped or cleaned, so only the word marks count. "
+    if not use:
+        return {"message": note + f"Found the passage on page {best['n'] + 1}, but it holds no marks to read.",
+                "matches": []}
+    rs = readers()
+    people = [("public", "Free sample readers", PUBLIC_CODE)] + [(k, v["name"], v["code"]) for k, v in rs.items()]
+    scores = []
+    for rid, name, code in people:
+        agree = sum(1 for kind, site, v in use if marks.bit(ROOM.mark_key, code, best["page_id"], site) == v)
+        scores.append({"id": rid, "name": name, "code": f"{code:04d}", "agree": agree, "of": len(use)})
+    scores.sort(key=lambda s: -s["agree"])
+    top = scores[0]
+    alone = top["agree"] == top["of"] and (len(scores) < 2 or scores[1]["agree"] < top["of"])
+    if alone and top["of"] >= 12:
+        verdict = f"{top['name']} fits every mark, and the chance of that by luck is below 1 in 4,000."
+    elif alone:
+        verdict = (f"{top['name']} fits all {top['of']} marks, but that's too few to be sure. "
+                   "A longer passage will settle it.")
+    else:
+        verdict = "No single reader fits every mark yet. A longer passage will narrow it."
+    return {"message": note + f"Found on page {best['n'] + 1} of {best['title']}. {len(use)} marks read. " + verdict,
+            "matches": scores[:5]}
+
+
+def locate(text):
+    toks = text.replace("\n", " ").split(" ")
+    words, spaces = [], []
+    for t in toks:
+        if not t:
+            continue
+        # split on no-break spaces but remember them
+        sub = t.split(marks.NBSP)
+        for k, piece in enumerate(sub):
+            if piece:
+                words.append(piece)
+                spaces.append(1 if k < len(sub) - 1 else 0)
+    if len(words) < 8:
+        return None
+    for meta in ROOM.shelf:
+        sw = ROOM.swaps[meta["slug"]]
+        canon = [sw.canon(marks.split_word(w)[1]) for w in words]
+        for n in range(meta["pages"]):
+            pid = f"{meta['slug']}:{n}"
+            if pid not in ROOM.words:
+                pw0 = marks.page_words(ROOM.page(meta["slug"], n)["paras"])
+                ROOM.words[pid] = (pw0, [sw.canon(marks.split_word(w)[1]) for w, _ in pw0])
+            pw, pcanon = ROOM.words[pid]
+            if canon[0] not in pcanon:
+                continue
+            for start in range(len(pcanon) - 5):
+                if pcanon[start:start + 6] != canon[:6]:
+                    continue
+                obs, j = [], 0
+                while j < len(words) and start + j < len(pw) and pcanon[start + j] == canon[j]:
+                    w = marks.split_word(words[j])[1]
+                    hit = sw.find(w)
+                    if hit:
+                        # which swap site is this? count twins before it on the page
+                        site = sum(1 for x, _ in pw[:start + j] if sw.find(marks.split_word(x)[1]))
+                        obs.append(("w", f"w{site}", hit[1]))
+                    after = pw[start + j][1]
+                    if j < len(words) - 1 and after is not None and marks.is_space_site(ROOM.mark_key, f"{meta['slug']}:{n}", after):
+                        obs.append(("s", f"s{after}", spaces[j]))
+                    j += 1
+                if j >= 8:
+                    return {"n": n, "title": meta["title"], "page_id": f"{meta['slug']}:{n}", "aligned": j, "obs": obs}
+    return None
+
+
+# ---------- command line -----------------------------------------------------
+
+def add_reader(name, email, pw):
+    name, email = name.strip(), email.strip().lower()
+    if not name or "@" not in email or len(pw) < 8:
+        return "Give a name, an email and a password of at least 8 characters."
+    with LOCK:
+        rs = readers()
+        if any(r["email"] == email for r in rs.values()):
+            return "That email already has an account."
+        used = {r["code"] for r in rs.values()} | {PUBLIC_CODE}
+        code = next(c for c in iter(lambda: secrets.randbelow(4095) + 1, None) if c not in used)
+        rid = secrets.token_hex(4)
+        rs[rid] = {"name": name, "email": email, "pw": hash_pw(pw), "code": code,
+                   "status": "active", "devices": [], "session": None}
+        save("readers.json", rs)
+    return f"Added {name} with reader mark {code:04d}."
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Your private reading room.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("setup")
+    a = sub.add_parser("add")
+    a.add_argument("name")
+    a.add_argument("email")
+    a.add_argument("password")
+    r = sub.add_parser("run")
+    r.add_argument("--lan", action="store_true")
+    r.add_argument("--port", type=int, default=PORT)
+    args = ap.parse_args()
+
+    if not (DATA / "shelf.json").exists():
+        sys.exit("Lock the books first: python lab/prepare.py")
+    if args.cmd == "setup":
+        pw = getpass.getpass("Choose a desk password (8+ characters): ")
+        if len(pw) < 8:
+            sys.exit("Too short.")
+        save("desk.json", {"pw": hash_pw(pw)})
+        print("Desk password set.")
+        return
+    if args.cmd == "add":
+        print(add_reader(args.name, args.email, args.password))
+        return
+    global ROOM
+    ROOM = Room()
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
+    print(f"The room is open at http://127.0.0.1:{args.port}  (desk: /desk). Press Ctrl+C to close it.")
+    if args.lan:
+        print("Also open on your Wi-Fi. Only use this on a network you trust.")
+    ThreadingHTTPServer((host, args.port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

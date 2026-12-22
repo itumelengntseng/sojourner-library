@@ -1,4 +1,23 @@
-# STATE — The Sojourner Library
+# STATE — two houses: the Library and Chainline
+
+_Last updated: 2026-12-22 (with Itu in chat). The repo now holds two separate products; see README.md._
+
+## Round 2 — what changed on 22 Dec 2026
+- Itu's decision: keep the Library (his own, back of house) and Chainline (for readers, the shopfront) as separate products in one repo.
+- The Library's Next.js app moved to `library/`, with git history kept. 799 tests are still green from there. The Vercel project's root directory is set to `library` (done by Claude via the Vercel connector).
+- Chainline's test room is in `chainline/` (from the 21 Dec design round):
+  - AES-256-GCM pages, 16 scrambled fonts, reader marks with leak tracing, and the gate (3 devices, one reading at a time, pace, hourly pause);
+  - word swaps are now chosen per book from the book's own usage;
+  - trace is cached in memory: 0.1–0.5 s across a 1,247-page shelf;
+  - `chainline/tests/test_room.py` gives 11/11 on a placeholder edition and 10/10 on Itu's real three-book shelf (run in a temp copy, not committed).
+- The bridge is an edition file (Library "Download Markdown" → `import_books.py edition`).
+- Manuscripts, editions and Chainline data are git-ignored. Itu has the three real books in his local test room zip.
+- The last build run (8 Nov) failed and the scheduled task was off until 22 Dec. Runs 15–16 drifted into placeholder relabelling, which PROMPT.md now forbids.
+
+## Next task
+CL1 — Plinth look for Chainline's pages (BACKLOG.md → ROUND 2).
+
+## Earlier rounds (the Library)
 
 _Last updated: 2026-11-08 (scheduled build run 16 — C218–C241, QA70–QA77, `preview` refreshed to main; run 15 did C206–C217, QA66–QA69, `preview` refreshed to main; run 14 did C188–C205, QA60–QA65, `preview` refreshed to main; run 13 did C173–C187, QA55–QA59; run 12 did C161–C172, QA51–QA54, `preview` branch refreshed to main; run 11 did C140–C160, QA44–QA50; run 10 did C122–C139, QA38–QA43; `preview` branch refreshed to main; C24 + 0013/0014 still wait on Itu → NEEDS ITU 1)._
 
@@ -343,7 +362,7 @@ _Last updated: 2026-11-08 (scheduled build run 16 — C218–C241, QA70–QA77, 
 - QA77 (2026-11-08, after C239–C241): `npm run qa` all clear — now also requires the Hours per book placeholder mark. Preview e2e 8/8. Performance (local prod build, curl): every page < 15 ms, HTML ≤ 60 KB. No migration → RLS audit unchanged.
 - Tests: 799 passing (`npm test`). Typecheck clean; `npm run build` passes; `npm run qa` all clear (QA77).
 
-## Next task
+## Next task (round 1, superseded)
 C242 — import preview warns when a file says it is placeholder text (BACKLOG.md → FOLLOW-UPS), then C243, C244, QA78. Whenever a run can apply migrations, apply 0013 + 0014 (and 0004/0006/0008 if still missing) and tick C24.
 
 ## Known issues

@@ -1,0 +1,25 @@
+{
+  "note": "Word pairs the room MAY swap to mark each reader's copy. A pair is used in a book only when that book already uses both forms at least 5 times each, so no swap brings in a word the book's own voice doesn't use. To choose by hand for one book, add \"swaps\": [[\"somebody\",\"someone\"]] to its book.json; [] turns word swaps off for that book.",
+  "pairs": [
+    [
+      "somebody",
+      "someone"
+    ],
+    [
+      "anybody",
+      "anyone"
+    ],
+    [
+      "everybody",
+      "everyone"
+    ],
+    [
+      "toward",
+      "towards"
+    ],
+    [
+      "afterward",
+      "afterwards"
+    ]
+  ]
+}

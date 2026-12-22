@@ -1,5 +1,37 @@
 # BACKLOG (top = next)
 
+## ROUND 2 — two houses (from 22 Dec 2026)
+
+Chainline is the shopfront and the Library is the back of house (see README.md). Work top to bottom. Chainline goes first, because readers will meet it first.
+
+### Chainline (`chainline/`)
+- [x] CL0 Repo layout: the Library moved to `library/`, the test room to `chainline/`. Per-book word swaps: a twin pair is used only where that book already uses both forms ≥5 times each (`book.json` "swaps" overrides). Edition import (`import_books.py edition`). `chainline/tests/test_room.py`: 11 checks on a placeholder edition.
+- [ ] CL1 Plinth look for the test room's pages (`lab/static`):
+  - front room = the shelf as the whole home page, each book a flat colour field from `book.json` "colour";
+  - book page with one decision on one screen;
+  - reading page in calm paper with Literata type, faint chain lines and day/paper/night;
+  - desk in museum-label type.
+  - No carousel, no banners. Check at 375px with Playwright (no sideways scroll, axe clean).
+- [ ] CL2 Reading progress: each reader's place per book survives sign-in on another device (server-side, per reader). "Your room" page: books, progress %, devices (2 of 3) with Remove.
+- [ ] CL3 Glossary: `books/<slug>/glossary.json` (word → meaning, written by Itu). Tap a marked Sesotho word to see its meaning. Starts EMPTY, with a placeholder sample only in tests; never write meanings yourself.
+- [ ] CL4 Accessible mode on request: real text (no scrambled font) for screen-reader readers, with heavier marks (every space site carries a bit) and the same gate. The desk can switch it on per reader.
+- [ ] CL5 Pulse on the desk: where readers stop, by chapter (furthest page per reader from room.log), as a bar list.
+- [ ] CL6 Quote cards: highlight up to 280 characters, make a card image (title, "Itumeleng Ntseng", "Read chapter one free in Chainline"), 10 a month per reader, logged with the reader's mark.
+- [ ] CL7 "Both ways" saga map: two orders (lived / written) from `chainline/saga.json`, set by Itu; placeholder orders until then. The last page of a book opens the next one in the reader's chosen order.
+- [ ] CL8 Holdings without payment (Round 1, the invited room): per reader, per book, "own" or "borrow until <date>". The desk grants and ends them, and a book closes when its borrow ends (highlights wait).
+- [ ] CL9 Hosting plan for Round 1 online. Write `chainline/DEPLOY.md`: HTTPS, where the master key lives, backups, costs. Opening accounts goes under NEEDS ITU.
+
+### The Library (`library/`)
+- [ ] L1 "Send to Chainline" in the Writer's Room: beside "Download Markdown", a download of the edition plus a `book.json` card (colour, subtitle, blurb, free chapters), so Chainline's import takes both in one step. Owner-only, read-only.
+- [ ] L2 C242 (a real defect): re-importing a placeholder backup marks it as Itu's own words. Mark placeholder backups in their front matter and warn in the import preview.
+- [ ] L3 QA pass across both houses after CL1–CL3 and L1.
+
+### Parked (placeholder-only polish; don't start)
+- C243, C244.
+
+---
+
+
 - [x] E1 Reading-time engine + tests
 - [x] E2 Checkout engine + tests
 - [x] E3 Librarian desk (question parser) + tests

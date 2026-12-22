@@ -1,0 +1,84 @@
+# The reading room: free private test build
+
+This runs the reading room on your own phone or PC. It costs nothing, needs no
+online accounts, and nobody else can reach it unless you choose to let a phone
+on your own Wi-Fi in.
+
+It now holds three whole books, about 237,000 words: Sojourner: The Ledger (28 chapters), Seriti, Book One (30 chapters, working title) and The Sojourner in Harlem, Book One, Figments edition (12 chapters). Chapter one of each is free to read without signing in; the rest needs a reader account.
+
+## What it does
+
+- **Locks the books.** Every page is encrypted with AES-256-GCM. The key sits in `data/keys/master.key` on your device only.
+- **Opens one page at a time.** A page is unlocked only for a signed-in reader, or for anyone on the free first pages.
+- **Scrambles the text.** Each reader session gets one of 16 reading fonts with the letters shuffled. The screen shows your words; copy and paste gives gibberish.
+- **Marks every copy.** Some spaces become no-break spaces and some approved twin words swap (somebody / someone), in a pattern only one reader has. Faint chain lines behind the page spell the reader's mark too.
+- **Holds the gate.** 3 devices per reader, one reading at a time, a pace limit, and an automatic pause if an account reads faster than a person can.
+- **Traces leaks.** Paste a leaked passage into the desk and it tells you whose copy it was.
+
+## Install, once
+
+**Android (Termux):**
+
+```
+pkg install python python-cryptography
+pip install fonttools
+```
+
+**Windows (PowerShell):**
+
+```
+py -m pip install fonttools cryptography
+```
+
+## Run it
+
+**On your phone:** save reading-room-lab.zip to your Downloads folder first, then in Termux:
+
+```
+termux-setup-storage
+pkg install unzip
+cd ~
+unzip -o ~/storage/downloads/reading-room-lab.zip
+cd reading-room-lab
+```
+
+`termux-setup-storage` asks once for permission to see your files: tap Allow. If the zip saved under another name, `ls ~/storage/downloads` shows it.
+
+**Then, on phone or PC,** inside the reading-room-lab folder:
+
+```
+python lab/prepare.py
+python lab/server.py setup
+python lab/server.py add "Test Reader" test@example.com testpass123
+python lab/server.py run
+```
+
+On Windows, write `py` where it says `python`.
+
+Then open **http://127.0.0.1:8737** in your browser. Your desk is at **http://127.0.0.1:8737/desk**.
+
+To test from your phone while the room runs on your PC, use `python lab/server.py run --lan`, then open the PC's Wi-Fi address with `:8737` on the phone. Only do this on a network you trust.
+
+## Try to break it
+
+1. Read the free pages without signing in, then turn to page 4: it asks you to sign in.
+2. Sign in as your test reader and read on.
+3. Select text and copy it into a note: you get gibberish.
+4. Paste that gibberish into **Trace a leak** on the desk: it names your test reader.
+5. Tap Next very fast: after a few pages it asks you to slow down.
+6. Sign in on a fourth browser: it refuses.
+
+## Your books
+
+To load new drafts, put the manuscript files in a folder called `manuscripts` (The Ledger as Markdown, Seriti and Figments as Word files, with the same names as before) and run `python lab/import_books.py manuscripts books`, then `python lab/prepare.py`. Your author's notes (About this draft, Revision notes, the contents list) stay out of the reader's text.
+
+
+Each book is a folder in `books/` with a `book.json` and its chapters as `.md` files, one chapter per file, with `## Chapter title` at the top. After any change, run `python lab/prepare.py` again. Your readers and keys stay.
+
+## Before real readers
+
+- **Word swaps:** `swaps.json` holds example twin words from your Ledger draft. Approve or remove each pair, because they change your prose for some readers.
+- **Keep `data/` private.** It holds your key and your readers. Never upload it.
+- **This build is for testing on your own device.** Putting it online needs HTTPS and proper hosting first.
+
+The reading font is Literata, under the SIL Open Font License (`fonts/Literata-OFL.txt`).

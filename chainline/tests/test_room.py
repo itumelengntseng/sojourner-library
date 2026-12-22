@@ -1,0 +1,148 @@
+"""End-to-end check of Chainline on a placeholder book, in a throwaway copy.
+
+    python chainline/tests/test_room.py            (from the repo root)
+    python chainline/tests/test_room.py --books chainline/books   (your real shelf, also in a copy)
+
+It never touches chainline/data: keys and readers are made fresh in a temp folder.
+"""
+import http.cookiejar
+import json
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append((name, ok))
+    print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
+
+
+def placeholder_edition(path):
+    """A clearly-labelled placeholder in the Library's edition format. Not prose."""
+    twins = ["somebody", "someone", "anybody", "anyone", "toward"]
+    chapters = []
+    for c in range(1, 4):
+        paras = []
+        for p in range(1, 41):
+            w = twins[(c + p) % len(twins)]
+            paras.append(f"Placeholder paragraph {p} of chapter {c}. This line stands in for the "
+                         f"manuscript, and {w} reading it should see plain words in a calm room, with "
+                         f"spaces and twin words that mark each copy for the author's desk to trace.")
+        chapters.append(f"## Placeholder chapter {c}\n\n" + "\n\n".join(paras))
+    path.write_text('---\ntitle: "Placeholder Edition"\nauthor: "Itumeleng Ntseng"\n'
+                    'exported: 2026-12-22T00:00:00.000Z\npart: shelved\nchapters: 3\n---\n'
+                    "# Placeholder Edition\n\n" + "\n\n".join(chapters) + "\n", encoding="utf-8")
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def main():
+    books_arg = sys.argv[sys.argv.index("--books") + 1] if "--books" in sys.argv else None
+    tmp = Path(tempfile.mkdtemp(prefix="chainline-test-"))
+    room = tmp / "chainline"
+    shutil.copytree(HERE, room, ignore=shutil.ignore_patterns("data", "books", "__pycache__"))
+    py = sys.executable
+    if books_arg:
+        shutil.copytree(books_arg, room / "books")
+    else:
+        ed = tmp / "placeholder-edition.md"
+        placeholder_edition(ed)
+        subprocess.run([py, "lab/import_books.py", "edition", str(ed), "books"], cwd=room, check=True)
+    out = subprocess.run([py, "lab/prepare.py"], cwd=room, check=True, capture_output=True, text=True).stdout
+    print(out.strip())
+    if not books_arg:
+        meta = json.loads((room / "data" / "books" / "placeholder-edition" / "meta.json").read_text())
+        check("swaps keep only pairs the book uses both ways",
+              meta["swaps"] == [["somebody", "someone"], ["anybody", "anyone"]], str(meta["swaps"]))
+
+    sys.path.insert(0, str(room / "lab"))
+    from server import hash_pw  # noqa: E402
+    (room / "data" / "desk.json").write_text(json.dumps({"pw": hash_pw("deskpass123")}))
+    for args in (["Test Reader", "test@example.com", "testpass123"], ["Second Reader", "two@example.com", "testpass456"]):
+        subprocess.run([py, "lab/server.py", "add", *args], cwd=room, check=True, capture_output=True)
+
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    srv = subprocess.Popen([py, "lab/server.py", "run", "--port", str(port)], cwd=room,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(base + "/api/shelf", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+
+        def client():
+            return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+        def call(op, path, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            req = urllib.request.Request(base + path, data=data, headers={"Content-Type": "application/json"})
+            try:
+                with op.open(req, timeout=120) as r:
+                    return r.status, json.loads(r.read() or b"{}")
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read() or b"{}")
+
+        anon = client()
+        st, shelf = call(anon, "/api/shelf")
+        check("shelf opens", st == 200 and len(shelf) >= 1, ", ".join(b["title"] for b in shelf))
+        b = shelf[0]
+        slug, fp = b["slug"], b["free_pages"]
+        blob = (room / "data" / "books" / slug / "0000.bin").read_bytes()
+        check("pages are encrypted on disk", b"Placeholder" not in blob and b" the " not in blob)
+        st, _ = call(anon, f"/api/page?book={slug}&n=0")
+        check("a visitor reads chapter one free", st == 200)
+        st, p = call(anon, f"/api/page?book={slug}&n={fp}")
+        check("a visitor is asked to sign in at chapter two", st == 401 and p.get("error") == "signin")
+
+        r1 = client()
+        st, _ = call(r1, "/api/login", {"email": "test@example.com", "password": "testpass123", "device": "phone"})
+        check("a reader signs in", st == 200)
+        st, page = call(r1, f"/api/page?book={slug}&n={min(fp + 1, b['pages'] - 1)}")
+        check("the reader reads past chapter one", st == 200)
+        copied = " ".join("".join(t for t, _ in para) for para in page["paras"])
+        check("copied text is scrambled", " the " not in copied.lower(), copied[:50] + "…")
+
+        desk = client()
+        call(desk, "/api/desk/login", {"password": "deskpass123"})
+        t0 = time.time()
+        st, tr = call(desk, "/api/desk/trace", {"text": copied})
+        top = (tr.get("matches") or [{}])[0]
+        check("the desk traces a copied page to its reader",
+              top.get("name") == "Test Reader" and top.get("agree") == top.get("of"),
+              f"{tr.get('message', '')[:90]} · {time.time() - t0:.1f}s")
+
+        for dev in ("laptop", "tablet"):
+            call(client(), "/api/login", {"email": "test@example.com", "password": "testpass123", "device": dev})
+        st, _ = call(client(), "/api/login", {"email": "test@example.com", "password": "testpass123", "device": "fourth"})
+        check("a fourth device is refused", st == 403)
+        st, _ = call(r1, f"/api/page?book={slug}&n={min(fp + 2, b['pages'] - 1)}")
+        check("a newer sign-in ends the older one", st == 401)
+    finally:
+        srv.terminate()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    failed = [r for r in results if not r[1]]
+    print(f"\n{len(results) - len(failed)} of {len(results)} passed")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

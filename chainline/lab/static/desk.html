@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your desk</title><link rel="stylesheet" href="/room.css"></head>
+<body data-page="desk"><div class="wrap">
+<div class="top"><a class="mark" href="/" style="text-decoration:none">The reading room · Desk</a><div class="looks" aria-label="Look"><button data-look="plinth">Plinth</button><button data-look="mantle">Mantle</button><button data-look="overprint">Overprint</button></div></div>
+<form id="inf" class="card" hidden style="margin-top:24px;max-width:420px"><label for="dpw">Desk password</label><input id="dpw" type="password" autocomplete="current-password"><p class="err" id="derr"></p><button class="btn go">Open the desk</button></form>
+<div id="work" hidden>
+<h2 style="margin-top:26px">Readers</h2>
+<div class="scroll"><table><thead><tr><th>Reader</th><th>Mark and chain lines</th><th>Status</th><th></th></tr></thead><tbody id="readers"></tbody></table></div>
+<form id="add" class="card" style="margin-top:18px"><h2>Add a test reader</h2>
+<div class="row"><div style="flex:1 1 180px"><label for="an">Name</label><input id="an" required></div><div style="flex:1 1 200px"><label for="ae">Email</label><input id="ae" type="email" required></div><div style="flex:1 1 160px"><label for="ap">Password</label><input id="ap" type="password" autocomplete="new-password" minlength="8" required></div></div>
+<p id="amsg"></p><button class="btn go">Add reader</button></form>
+<form id="tr" class="card" style="margin-top:18px"><h2>Trace a leak</h2><p>Paste a passage you found posted somewhere. The desk reads its hidden marks and says whose copy it came from.</p>
+<label for="tt">Leaked passage</label><textarea id="tt" rows="6"></textarea><p id="tmsg"></p><button class="btn go">Trace it</button>
+<div class="scroll"><table><tbody id="tres"></tbody></table></div></form>
+<h2 style="margin-top:26px">Recent activity</h2><div class="scroll"><table><tbody id="log"></tbody></table></div>
+</div></div><script src="/room.js"></script></body></html>
