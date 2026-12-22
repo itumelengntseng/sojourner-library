@@ -218,12 +218,12 @@ if (page === "reader") {
     window.scrollTo(0, 0);
   }
   // bookmarks: kept by the room, so they follow a signed-in reader to any device
-  let marks = [];
+  let marks = [], marknotes = {};
   const drawMark = () => { const on = marks.includes(n); $("#bm").setAttribute("aria-pressed", on); $("#bm").textContent = on ? "Bookmarked" : "Bookmark"; };
-  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; marks = data.pages; $("#bm").hidden = false; drawMark(); });
+  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
   $("#bm").onclick = async () => {
     const r = await api("/api/bookmarks", {book, n, on: !marks.includes(n)});
-    if (r.status === 200) { marks = r.data.pages; drawMark(); } else toast(r.data.message || r.data.error || "That didn't save.");
+    if (r.status === 200) { marks = r.data.pages; marknotes = r.data.notes || {}; drawMark(); } else toast(r.data.message || r.data.error || "That didn't save.");
   };
 
   // contents: every chapter, the free ones marked, jump to any you may open
@@ -235,7 +235,7 @@ if (page === "reader") {
       <span class="tt">${esc(c.title)}</span><span class="tm">page ${esc(c.start + 1)}${c.minutes ? ` · about ${esc(c.minutes)} min` : ""}${c.new ? " · new" : ""}${c.free ? " · free" : ""}${c.open ? "" : ` · ${esc(c.why)}`}${i === cur ? " · you are here" : ""}</span></button></li>`).join("");
     const chapterAt = p => { let t = ""; data.chapters.forEach(c => { if (c.start <= p) t = c.title; }); return t; };
     $("#tocmarks").innerHTML = marks.length ? `<h3 class="tocsub">Your bookmarks</h3><ol>${marks.map(p => `<li><button type="button" class="tocitem" data-p="${esc(p)}">
-      <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span></button></li>`).join("")}</ol><h3 class="tocsub">Chapters</h3>` : "";
+      <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span>${marknotes[p] ? `<span class="tm marknote">“${esc(marknotes[p])}”</span>` : ""}</button></li>`).join("")}</ol><p class="tm">Add a note to a bookmark in <a href="/room#marks">Your room</a>.</p><h3 class="tocsub">Chapters</h3>` : "";
     document.querySelectorAll(".tocitem").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
     $("#tocbox").hidden = false;
     (document.querySelector(".tocitem[aria-current]") || $("#tocclose")).focus();
@@ -372,7 +372,9 @@ if (page === "room") {
       ${marksN ? `<section class="desk-like" id="marks"><h2>Your bookmarks · ${esc(marksN)}</h2><p id="marksmsg" tabindex="-1" aria-live="polite"></p>
       ${data.bookmarks.map(b => `<h3 class="mini">${esc(b.title)} <span class="by">· ${esc(b.author)}</span></h3><ul class="plain marks">${b.marks.map(m => `<li>
         <a href="/read?book=${encodeURIComponent(b.slug)}&amp;p=${esc(m.page + 1)}">Page ${esc(m.page + 1)}<span class="sr"> of ${esc(b.title)}</span></a> · ${esc(m.chapter)}
-        <button type="button" class="btn small" data-unmark="${esc(b.slug)}" data-p="${esc(m.page)}">Remove<span class="sr"> the bookmark on page ${esc(m.page + 1)} of ${esc(b.title)}</span></button></li>`).join("")}</ul>`).join("")}</section>` : ""}
+        <button type="button" class="btn small" data-unmark="${esc(b.slug)}" data-p="${esc(m.page)}">Remove<span class="sr"> the bookmark on page ${esc(m.page + 1)} of ${esc(b.title)}</span></button>
+        <form class="marknote row" data-note="${esc(b.slug)}" data-p="${esc(m.page)}"><label for="mn-${esc(b.slug)}-${esc(m.page)}">Your note<span class="sr"> on page ${esc(m.page + 1)} of ${esc(b.title)}</span></label>
+        <input id="mn-${esc(b.slug)}-${esc(m.page)}" maxlength="80" value="${esc(m.note || "")}" autocomplete="off"><button type="submit" class="btn small">Save<span class="sr"> the note on page ${esc(m.page + 1)} of ${esc(b.title)}</span></button></form></li>`).join("")}</ul>`).join("")}</section>` : ""}
       <section class="desk-like" id="reading"><h2>Your reading · the last 14 days</h2>${data.reading.pages
         ? `<p>${esc(data.reading.pages)} page${data.reading.pages === 1 ? "" : "s"}, about ${esc(data.reading.minutes)} minute${data.reading.minutes === 1 ? "" : "s"} of reading.</p>
         <div class="strip" aria-hidden="true">${data.reading.days.map(x => `<span title="${esc(dayName(x.day))}: ${esc(x.pages)}"><i style="height:${x.pages ? Math.max(6, 100 * x.pages / topDay) : 0}%"></i></span>`).join("")}</div>
@@ -404,6 +406,12 @@ if (page === "room") {
     document.querySelectorAll("button[data-ask]").forEach(b => b.onclick = async () => {
       const r = await api("/api/ask", {book: b.dataset.ask});
       draw(r.data.message || r.data.error || "That didn't send.");
+    });
+    document.querySelectorAll("form[data-note]").forEach(f => f.onsubmit = async e => {  // CL35: a note of the reader's own
+      e.preventDefault();
+      const note = f.querySelector("input").value;
+      const r = await api("/api/bookmarks", {book: f.dataset.note, n: +f.dataset.p, note});
+      $("#marksmsg").textContent = r.status === 200 ? (r.data.note ? "Note saved." : "Note cleared.") : (r.data.error || "That didn't save.");
     });
     document.querySelectorAll("button[data-unmark]").forEach(b => b.onclick = async () => {
       const r = await api("/api/bookmarks", {book: b.dataset.unmark, n: +b.dataset.p, on: false});

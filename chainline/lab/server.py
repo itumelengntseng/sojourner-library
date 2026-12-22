@@ -50,6 +50,7 @@ PUBLIC_CODE = 0         # mark used for the free first pages
 QUOTE_MAX = 280         # characters in a quote card
 QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
 BOOKMARKS_PER_BOOK = 20
+BOOKMARK_NOTE_MAX = 80  # CL35: a reader's own note on a bookmark, plain text
 RESET_DAYS = 3          # a password-reset link works once, for this many days
 INVITE_DAYS = 7         # an invite link works once, for this many days
 NOTICE_MAX = 280        # characters in the author's note on the shelf
@@ -94,6 +95,18 @@ def log(event, **kw):
     line = json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "event": event, **kw})
     with open(DATA / "room.log", "a", encoding="utf-8") as f:
         f.write(line + "\n")
+
+
+def bookmark_note(text):
+    """CL35: a reader's note on a bookmark: plain text, one line, at most BOOKMARK_NOTE_MAX characters."""
+    if not isinstance(text, str):
+        return None
+    t = " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())
+    return t if len(t) <= BOOKMARK_NOTE_MAX else None
+
+
+def notes_of(rid, slug):
+    return load("bookmark_notes.json", {}).get(rid, {}).get(slug, {})
 
 
 class Room:
@@ -375,7 +388,9 @@ class Handler(BaseHTTPRequestHandler):
             sid, s = self.session()
             if not s:
                 return self.send(200, {"signed_in": False, "pages": []})
-            return self.send(200, {"signed_in": True, "pages": load("bookmarks.json", {}).get(s["reader"], {}).get(q.get("book", ""), [])})
+            slug = q.get("book", "")
+            return self.send(200, {"signed_in": True, "pages": load("bookmarks.json", {}).get(s["reader"], {}).get(slug, []),
+                                   "notes": notes_of(s["reader"], slug)})
         if path == "/api/contents":
             return self.contents(q.get("book", ""))
         if path == "/api/saga":
@@ -490,6 +505,21 @@ class Handler(BaseHTTPRequestHandler):
                 n = -1
             if not meta or not 0 <= n < meta["pages"]:
                 return self.send(404, {"error": "No such page."})
+            if "note" in b and "on" not in b:  # CL35: write or clear the note on a bookmark the reader keeps
+                note = bookmark_note(b.get("note"))
+                if note is None:
+                    return self.send(400, {"error": f"A note is plain text, up to {BOOKMARK_NOTE_MAX} characters."})
+                with LOCK:
+                    if n not in load("bookmarks.json", {}).get(s["reader"], {}).get(slug, []):
+                        return self.send(404, {"error": "Bookmark this page first."})
+                    alln = load("bookmark_notes.json", {})
+                    mine_n = alln.setdefault(s["reader"], {}).setdefault(slug, {})
+                    if note:
+                        mine_n[str(n)] = note
+                    else:
+                        mine_n.pop(str(n), None)
+                    save("bookmark_notes.json", alln)
+                return self.send(200, {"note": note, "notes": mine_n})
             with LOCK:
                 allb = load("bookmarks.json", {})
                 mine = allb.setdefault(s["reader"], {}).setdefault(slug, [])
@@ -501,8 +531,11 @@ class Handler(BaseHTTPRequestHandler):
                         mine.sort()
                 elif n in mine:
                     mine.remove(n)
+                    alln = load("bookmark_notes.json", {})  # a removed bookmark takes its note with it
+                    if alln.get(s["reader"], {}).get(slug, {}).pop(str(n), None) is not None:
+                        save("bookmark_notes.json", alln)
                 save("bookmarks.json", allb)
-            return self.send(200, {"pages": mine})
+            return self.send(200, {"pages": mine, "notes": notes_of(s["reader"], slug)})
         if path == "/api/ask":
             return self.ask(b)
         if path == "/api/welcome":
@@ -764,11 +797,12 @@ class Handler(BaseHTTPRequestHandler):
         for b in ROOM.shelf:  # CL33: every bookmark, by book, with the chapter it sits in
             pages = [n for n in marks_all.get(b["slug"], []) if isinstance(n, int) and 0 <= n < b["pages"]]
             if pages:
+                notes = notes_of(s["reader"], b["slug"])
                 raw = chapter_pages(b["slug"])
                 pos = {c: i for i, c in enumerate(sorted(set(raw)))}
                 ch = lambda n: b["chapters"][pos[raw[n]]] if pos[raw[n]] < len(b["chapters"]) else f"Chapter {pos[raw[n]] + 1}"
                 bookmarks.append({"slug": b["slug"], "title": b["title"], "author": b["author"],
-                                  "marks": [{"page": n, "chapter": ch(n)} for n in pages]})
+                                  "marks": [{"page": n, "chapter": ch(n), "note": notes.get(str(n), "")} for n in pages]})
         info = r.get("device_info", {})
         devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
@@ -812,6 +846,7 @@ class Handler(BaseHTTPRequestHandler):
             "holdings": r.get("holdings", "every book open (no holdings set)"),
             "quote_cards": load("quotes.json", {}).get(rid, []),
             "bookmarks": load("bookmarks.json", {}).get(rid, {}),
+            "bookmark_notes": load("bookmark_notes.json", {}).get(rid, {}),
             "book_requests": [{k: v for k, v in x.items() if k != "reader"} for x in load("requests.json", {}).values() if x["reader"] == rid],
             "activity": events,
             "not_included": "Your password is kept only as a scrambled hash, so it isn't in this file.",

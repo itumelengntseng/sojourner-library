@@ -233,6 +233,24 @@ def pages_check(base, slug, b_pages):
         check("a reader bookmarks a page and finds it in the contents", f"Page {int(target) + 1}" in marked and not res, marked.replace("\n", " / "))
         # CL33: every bookmark in Your room, each a jump, with Remove
         look("/room", "your room with bookmarks", "#marks a")
+        # CL35: a note of the reader's own on the bookmark, shown in the contents drawer
+        pg.fill("#marks form.marknote input", "  Come back to   this line  ")
+        pg.click("#marks form.marknote button[type=submit]")
+        pg.wait_for_function("document.querySelector('#marksmsg').textContent === 'Note saved.'")
+        pg.add_script_tag(content=axe)
+        res_n = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        wide_n = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        pg.goto(base + f"/read?book={slug}&p={int(target) + 1}", wait_until="networkidle")
+        pg.wait_for_selector("#bm[aria-pressed=true]", timeout=10000)
+        pg.click("#toc")
+        pg.wait_for_selector("#tocmarks .marknote")
+        drawer = pg.inner_text("#tocmarks")
+        pg.keyboard.press("Escape")
+        look("/room", "your room with a bookmark note", "#marks a")
+        kept = pg.input_value("#marks form.marknote input")
+        check("a reader writes a note on a bookmark in Your room; it is tidied, kept, and shown in the contents drawer",
+              kept == "Come back to this line" and "“Come back to this line”" in drawer and not res_n and wide_n <= 0,
+              f"{kept!r} {drawer[:80]!r} {res_n} {wide_n}")
         mk = pg.inner_text("#marks")
         jump = pg.get_attribute("#marks a", "href")
         before = pg.evaluate("document.querySelectorAll('#marks button[data-unmark]').length")
@@ -849,8 +867,29 @@ def main():
         ch_at = lambda n: [c["title"] for c in cts if c["start"] <= n][-1]
         mine_b = next((x for x in rm.get("bookmarks", []) if x["slug"] == slug), {})
         check("Your room's data lists the reader's bookmarks with the chapter each sits in",
-              mine_b.get("marks") == [{"page": 2, "chapter": ch_at(2)}, {"page": 9, "chapter": ch_at(9)}]
+              mine_b.get("marks") == [{"page": 2, "chapter": ch_at(2), "note": ""}, {"page": 9, "chapter": ch_at(9), "note": ""}]
               and mine_b.get("author") == "Itumeleng Ntseng" and all(x["marks"] for x in rm["bookmarks"]), str(mine_b)[:160])
+
+        # CL35: notes on bookmarks — plain text, 80 characters, only on a kept bookmark, gone with it
+        st_n, nb = call(q, "/api/bookmarks", {"book": slug, "n": 9, "note": "Ask Itu\tabout <this>\n"})
+        st_long, _ = call(q, "/api/bookmarks", {"book": slug, "n": 9, "note": "x" * 81})
+        st_type, _ = call(q, "/api/bookmarks", {"book": slug, "n": 9, "note": 5})
+        st_none, _ = call(q, "/api/bookmarks", {"book": slug, "n": 4, "note": "not kept"})
+        st_anon_n, _ = call(anon, "/api/bookmarks", {"book": slug, "n": 9, "note": "hi"})
+        got_n = call(q, f"/api/bookmarks?book={slug}")[1]
+        room_n = next((x for x in call(q, "/api/room")[1]["bookmarks"] if x["slug"] == slug), {})
+        call(q, "/api/bookmarks", {"book": slug, "n": 2, "note": "first"})
+        call(q, "/api/bookmarks", {"book": slug, "n": 2, "note": ""})
+        cleared = call(q, f"/api/bookmarks?book={slug}")[1]["notes"]
+        call(q, "/api/bookmarks", {"book": slug, "n": 9, "on": False})
+        call(q, "/api/bookmarks", {"book": slug, "n": 9, "on": True})
+        regone = call(q, f"/api/bookmarks?book={slug}")[1]
+        call(q, "/api/bookmarks", {"book": slug, "n": 9, "note": "Ask Itu about <this>"})
+        check("a bookmark note is plain text up to 80 characters, only on a kept bookmark, cleared by an empty note, and goes when the bookmark goes",
+              st_n == 200 and nb["note"] == "Ask Itu about <this>" and got_n["notes"] == {"9": "Ask Itu about <this>"}
+              and room_n["marks"][1]["note"] == "Ask Itu about <this>" and st_long == 400 and st_type == 400 and st_none == 404
+              and st_anon_n == 401 and cleared == {"9": "Ask Itu about <this>"} and regone["notes"] == {} and regone["pages"] == [2, 9],
+              f"{st_n} {nb} {st_long} {st_type} {st_none} {st_anon_n} {cleared} {regone}")
 
         # CL18: a POST from another site is refused, even one whose name ends like the room's
         def post_from(origin):
@@ -872,6 +911,9 @@ def main():
         with q.open(req, timeout=30) as r:
             raw, disp = r.read().decode("utf-8"), r.headers.get("Content-Disposition", "")
         mine = json.loads(raw)
+        st_anon, _ = call(anon, "/api/room/export")
+        check("Download my data includes the reader's bookmark notes",
+              mine.get("bookmark_notes", {}).get(slug) == {"9": "Ask Itu about <this>"}, str(mine.get("bookmark_notes"))[:120])
         st_anon, _ = call(anon, "/api/room/export")
         check("a reader downloads their own data, and nobody else's",
               mine["you"]["email"] == "test@example.com" and len(mine["quote_cards"]) == 10 and slug in mine["places"]
