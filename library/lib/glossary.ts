@@ -41,3 +41,10 @@ export function glossaryFromBody(body: unknown): Glossary {
   if (!w || typeof w !== "object") return {};
   return Object.fromEntries(Object.entries(w as Record<string, unknown>).filter(([k, v]) => typeof v === "string" && k.trim() && (v as string).trim())) as Glossary;
 }
+
+/** L6: beside "Send to Chainline", whether the zip brings a glossary. undefined = glossaries not switched on yet (0015). */
+export function glossaryNote(words: number | undefined): string {
+  if (words === undefined) return "No glossary goes with the zip yet: glossaries open once the library's glossary table is switched on.";
+  if (words <= 0) return "No glossary words for this work yet, so the zip brings none.";
+  return `The zip brings this work's glossary: ${words} word${words === 1 ? "" : "s"}.`;
+}

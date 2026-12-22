@@ -1095,6 +1095,10 @@ await axeCheck("375px reading room gate just returned");
   const kept = await again.getByLabel("Subtitle").inputValue();
   if (!status.includes("Last sent to Chainline") || kept !== "QA subtitle") { failures++; console.log(`✗ Send to Chainline remembers the last send: "${status}" subtitle "${kept}"`); }
   else console.log(`✓ Send to Chainline remembers the last send ("${status.slice(0, 40)}…") and its card`);
+  // L6: the form says whether the zip brings a glossary (preview mode: glossaries aren't switched on)
+  const gnote = await again.locator("[data-glossary-note]").innerText().catch(() => "");
+  if (!/glossary/i.test(gnote)) { failures++; console.log(`✗ Send to Chainline's glossary line: "${gnote}"`); }
+  else console.log(`✓ Send to Chainline says what glossary goes with the zip ("${gnote.slice(0, 50)}…")`);
   await ctx6.close();
 }
 

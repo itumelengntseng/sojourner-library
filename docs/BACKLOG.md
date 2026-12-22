@@ -53,7 +53,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL23 (22 Dec) The desk downloads the room's activity as a spreadsheet (CSV) for chosen days (a year at most), optionally one kind of event: time, event, reader name and email, book title, page, details. Formula-looking cells stay text. Desk-only.
 - [x] CL24 (22 Dec) A "Finished" shelf in Your room: books the reader has read to the last page, with the day they first reached it.
 - [x] CL25 (22 Dec) Reading time in the Contents drawer: about how many minutes each chapter takes, and on the reading page "About N min left in this chapter".
-- [ ] L6 The Writer's Room shows how many glossary words each work carries beside "Send to Chainline" (so Itu sees whether the zip brings a glossary), and degrades quietly while migration 0015 is waiting.
+- [x] L6 (22 Dec) The Writer's Room shows how many glossary words each work carries beside "Send to Chainline" (so Itu sees whether the zip brings a glossary), and degrades quietly while migration 0015 is waiting.
 - [ ] QA83 QA pass across both houses after CL23–CL25 and L6.
 
 ### Parked (placeholder-only polish; don't start)

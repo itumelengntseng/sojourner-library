@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { BLURB_MAX, DEFAULT_COLOUR, SUBTITLE_MAX } from "@/lib/chainlineCard";
+import { glossaryNote } from "@/lib/glossary";
 import { parseSent, sentKey, sentNote, type SentCard } from "@/lib/chainlineSent";
 
 function read(key: string): string | null {
@@ -11,8 +12,9 @@ function write(key: string, v: string) {
 }
 
 /** L1: beside "Download Markdown" — the edition plus its Chainline card in one zip. Owner-only, read-only.
+ *  L6: says whether the zip brings a glossary, and how many words.
  *  L5: remembers (per browser) when this work was last sent, and starts the form from that card. */
-export function SendToChainline({ slug, title, description = "", chapters }: { slug: string; title: string; description?: string; chapters: number }) {
+export function SendToChainline({ slug, title, description = "", chapters, glossaryWords }: { slug: string; title: string; description?: string; chapters: number; glossaryWords?: number }) {
   const id = `cl-${slug.replace(/[^a-z0-9-]/g, "")}`;
   const max = Math.max(chapters, 1);
   const [colour, setColour] = useState(DEFAULT_COLOUR);
@@ -38,6 +40,7 @@ export function SendToChainline({ slug, title, description = "", chapters }: { s
       <form method="get" action={`/writers-room/chainline/${encodeURIComponent(slug)}`} onSubmit={remember} className="mt-2 max-w-sm rounded-sm border border-timber-dark bg-ink/40 p-3">
         <p className="text-sandstone">One zip with this work&apos;s edition and its Chainline card. On Chainline&apos;s side: <code>python lab/import_books.py edition &lt;the zip&gt; books</code>, then <code>python lab/prepare.py</code>.</p>
         <p role="status" className="mt-1 min-h-4 text-sandstone">{sent !== undefined && sentNote(sent)}</p>
+        <p className="mt-1 text-sandstone" data-glossary-note>{glossaryNote(glossaryWords)}</p>
         <label htmlFor={`${id}-colour`} className={label}>Colour on Chainline&apos;s shelf</label>
         <input id={`${id}-colour`} name="colour" type="color" value={colour} onChange={(e) => setColour(e.target.value)} className="mt-1 h-9 w-16 rounded-sm border border-timber bg-stone-wall/70" />
         <label htmlFor={`${id}-subtitle`} className={label}>Subtitle</label>
