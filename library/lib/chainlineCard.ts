@@ -68,3 +68,25 @@ export function cardInk(hex: string): "#fff" | "#111" {
   const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return 1.05 / (L + 0.05) >= (L + 0.05) / 0.0575 ? "#fff" : "#111";
 }
+
+const lumOf = (hex: string) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  const [r, g, b] = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) : [0, 0, 0];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** L8: how well Chainline's chosen ink reads on a colour (WCAG contrast ratio, 1–21). */
+export function cardContrast(hex: string): number {
+  const field = lumOf(/^#[0-9a-f]{6}$/i.test(hex) ? hex : DEFAULT_COLOUR);
+  const ink = lumOf(cardInk(hex) === "#fff" ? "#ffffff" : "#111111");
+  const [hi, lo] = field > ink ? [field, ink] : [ink, field];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** L8: the shelf sets the subtitle in small type (13px), which needs 4.5:1 to read comfortably.
+ *  Says so when the chosen colour falls short; nothing when it reads well or there is no subtitle. */
+export function subtitleWarning(hex: string, subtitle: string): string | null {
+  if (!subtitle.trim()) return null;
+  const r = cardContrast(hex);
+  return r < 4.5 ? `The subtitle may be hard to read on this colour (${(Math.floor(r * 10) / 10).toFixed(1)}:1 — small type needs 4.5:1). A little lighter or darker reads better.` : null;
+}

@@ -1108,6 +1108,18 @@ await axeCheck("375px reading room gate just returned");
   const prevBg = await prev.evaluate((e) => getComputedStyle(e).backgroundColor);
   if (!prevText.includes("QA live subtitle") || prevInk !== "rgb(17, 17, 17)" || prevBg !== "rgb(255, 255, 255)") { failures++; console.log(`✗ Send to Chainline's card preview: "${prevText}" ${prevInk} on ${prevBg}`); }
   else console.log("✓ Send to Chainline's card preview follows the colour and subtitle live (dark title on a light field)");
+  // L8: a colour that makes the small subtitle hard to read gets a warning, and a good one clears it
+  const warn = again.locator("[data-contrast-warning]");
+  const quiet = await warn.innerText();
+  await again.getByLabel("Colour on Chainline's shelf").fill("#f31122");
+  const loud = await warn.innerText();
+  await p6.evaluate(axeSource);
+  // the aria-hidden field is a faithful picture of the hard-to-read card the warning is about, so only it is left out
+  const wAxe = (await p6.evaluate(async () => await axe.run({ include: [["body"]], exclude: [["[data-card-preview] > [aria-hidden]"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  await again.getByLabel("Colour on Chainline's shelf").fill("#121212");
+  const cleared = await warn.innerText();
+  if (quiet !== "" || !loud.includes("hard to read") || cleared !== "" || wAxe.length) { failures++; console.log(`✗ Send to Chainline's subtitle warning: "${quiet}" / "${loud}" / "${cleared}" axe ${wAxe.map((v) => v.id + ": " + v.nodes.map((n) => n.target.join(" ") + " " + (n.any[0] ? n.any[0].message : "")).join(" | ")).join(",")}`); }
+  else console.log("✓ Send to Chainline warns when the subtitle would be hard to read on the colour, and clears it (axe clean)");
   await ctx6.close();
 }
 

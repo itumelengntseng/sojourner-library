@@ -294,6 +294,16 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_function("document.querySelector('#hamsg').textContent.length > 0")
         hm = pg.inner_text("#hamsg")
         check("the desk's 'one book to every reader' form asks first, then says what it did", hm.startswith("Lent to ") and "until " in hm, hm)
+        # L8 in the browser: the desk's card editor warns when the subtitle would be hard to read
+        pg.select_option("#cb", "placeholder-edition-two")
+        pg.fill("#cs", "Placeholder subtitle")
+        pg.fill("#cc", "#f31122")
+        loud = pg.inner_text("#ccwarn")
+        pg.fill("#cc", "#121212")
+        quiet = pg.inner_text("#ccwarn")
+        pg.select_option("#cb", slug)  # back to the stored card, unsaved
+        check("the desk's card editor warns when a colour makes the subtitle hard to read, and clears it",
+              "hard to read" in loud and "4.2:1" in loud and quiet == "", f"{loud!r} / {quiet!r}")
         # CL32 in the browser: one reader's activity, downloaded or shown alone
         pg.select_option("#lshow", "")
         pg.select_option("#rd", label="Test Reader")

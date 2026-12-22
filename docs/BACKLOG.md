@@ -73,7 +73,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 21b (22 Dec, after QA85; each adds something a reader or Itu can use)
 - [x] CL33 (22 Dec) Bookmarks in Your room: every bookmark the reader keeps, by book (page, chapter), each a jump to that page, with Remove; today they can only be found one book at a time in the Contents drawer.
 - [x] CL34 (22 Dec) The desk lends a book to every reader at once: on a book, "Lend to every reader until <date>" (or "Give to every reader"), setting the holding for each reader who doesn't already own it; logged once per reader.
-- [ ] L8 Send to Chainline (and the desk's card editor, CL13) warns when the chosen colour makes the subtitle hard to read on the shelf (under 4.5:1 with the ink Chainline picks), so Itu can nudge the colour before readers see it.
+- [x] L8 (22 Dec) Send to Chainline (and the desk's card editor, CL13) warns when the chosen colour makes the subtitle hard to read on the shelf (under 4.5:1 with the ink Chainline picks), so Itu can nudge the colour before readers see it.
 - [ ] QA86 QA pass across both houses after CL33, CL34 and L8.
 
 ### Parked (placeholder-only polish; don't start)

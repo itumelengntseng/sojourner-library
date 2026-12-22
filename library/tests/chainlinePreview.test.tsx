@@ -33,3 +33,40 @@ describe("Send to Chainline previews the card (L7)", () => {
     expect(html.match(/Placeholder Work One/g)!.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+import { cardContrast, subtitleWarning } from "@/lib/chainlineCard";
+
+describe("Send to Chainline warns when the subtitle would be hard to read (L8)", () => {
+  it("works out the contrast of Chainline's ink on the colour", () => {
+    expect(cardContrast("#ffffff")).toBeGreaterThan(18);
+    expect(cardContrast("#121212")).toBeGreaterThan(17);
+    expect(cardContrast("blue")).toBeCloseTo(cardContrast("#121212"));
+    expect(cardContrast("#f31122")).toBeLessThan(4.5); // a bright red: neither ink reaches 4.5:1
+  });
+  it("warns only with a subtitle and a colour under 4.5:1, never rounding up to 4.5", () => {
+    expect(subtitleWarning("#f31122", "")).toBeNull();
+    expect(subtitleWarning("#121212", "A placeholder subtitle")).toBeNull();
+    const w = subtitleWarning("#f31122", "A placeholder subtitle")!;
+    expect(w).toContain("hard to read");
+    expect(w).toMatch(/\(4\.[0-4]:1/);
+  });
+  it("shows the warning in the form only when it applies", () => {
+    const html = renderToStaticMarkup(<SendToChainline slug="placeholder-work-one" title="Placeholder Work One" chapters={3} />);
+    expect(html).toContain("data-contrast-warning");
+    expect(html).not.toContain("hard to read"); // no subtitle yet
+  });
+});
+
+describe("the subtitle warning says the same in both houses (L8)", () => {
+  it("matches Chainline's desk warning for every colour tried", () => {
+    const src = readFileSync("../chainline/lab/static/room.js", "utf8");
+    const part = (a: string, b: string) => src.slice(src.indexOf(a), src.indexOf(b));
+    const js = [part("const lum =", "const inkOn ="), part("const inkOn =", "const colourOf ="), part("const colourOf =", "const field =")].join("\n");
+    const warn = new Function(`${js}\nreturn subtitleWarning;`)() as (h: string, s: string) => string;
+    for (let i = 0; i < 400; i++) {
+      const hex = "#" + ((i * 2654435761) >>> 8 & 0xffffff).toString(16).padStart(6, "0");
+      expect(subtitleWarning(hex, "A placeholder subtitle") ?? "").toBe(warn(hex, "A placeholder subtitle"));
+    }
+    expect(warn("#f31122", "")).toBe("");
+  });
+});

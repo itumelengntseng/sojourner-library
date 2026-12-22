@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { BLURB_MAX, DEFAULT_COLOUR, SUBTITLE_MAX, cardInk } from "@/lib/chainlineCard";
+import { BLURB_MAX, DEFAULT_COLOUR, SUBTITLE_MAX, cardInk, subtitleWarning } from "@/lib/chainlineCard";
 import { glossaryNote } from "@/lib/glossary";
 import { parseSent, sentKey, sentNote, type SentCard } from "@/lib/chainlineSent";
 
@@ -56,6 +56,7 @@ export function SendToChainline({ slug, title, description = "", chapters, gloss
             <span className="text-base font-extrabold leading-tight break-words">{title}</span>
             {subtitle.trim() && <span className="mt-1 text-[0.65rem] font-semibold tracking-wide break-words">{subtitle.slice(0, SUBTITLE_MAX)}</span>}
           </div>
+          <p role="status" className="mt-1 text-ember empty:hidden" data-contrast-warning>{subtitleWarning(colour, subtitle) ?? ""}</p>
           <p className="mt-1 text-sandstone"><span className="font-semibold text-paper">{title}</span>{subtitle.trim() ? ` · ${subtitle.slice(0, SUBTITLE_MAX)}` : ""} · Itumeleng Ntseng · {free > 1 ? `the first ${Math.min(free, max)} chapters free` : "chapter one free"}</p>
         </figure>
         <button type="submit" className="mt-3 rounded-sm border border-lamplight/60 px-3 py-1.5 text-lamplight hover:bg-lamplight/10">Download for Chainline</button>

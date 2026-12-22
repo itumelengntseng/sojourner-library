@@ -16,6 +16,10 @@ const lum = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) ret
   return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const inkOn = hex => { const L = lum(hex); return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.0575) ? "#fff" : "#111"; };
 const colourOf = b => /^#[0-9a-f]{6}$/i.test(b.colour || "") ? b.colour : "#121212";
+// L8: the subtitle is small type on the field, so it needs 4.5:1; say so when the colour falls short
+const inkContrast = hex => { const L = lum(hex), I = inkOn(hex) === "#fff" ? 1 : lum("#111111"); return (Math.max(L, I) + 0.05) / (Math.min(L, I) + 0.05); };
+const subtitleWarning = (hex, sub) => { if (!(sub || "").trim()) return ""; const r = inkContrast(colourOf({colour: hex}));
+  return r < 4.5 ? `The subtitle may be hard to read on this colour (${(Math.floor(r * 10) / 10).toFixed(1)}:1 — small type needs 4.5:1). A little lighter or darker reads better.` : ""; };
 const field = (b, tag = "div") => `<${tag} class="field" style="background:${colourOf(b)};color:${inkOn(colourOf(b))}">${esc(b.title)}${b.subtitle ? `<span>${esc(b.subtitle)}</span>` : ""}</${tag}>`;
 const freeWords = b => (b.free_chapters || 1) > 1 ? `the first ${b.free_chapters} chapters` : "chapter one";
 const facts = b => `${b.chapters.length} chapter${b.chapters.length === 1 ? "" : "s"} · ${freeWords(b)} free`;
@@ -52,7 +56,7 @@ const whereMark = x => {
   else if (shut) at = x.holding.label;
   return [at, fresh].filter(Boolean).join(" · ");
 };
-window.chainline = Object.assign(window.chainline || {}, {whereMark}); // so the test room can check the rule
+window.chainline = Object.assign(window.chainline || {}, {whereMark, subtitleWarning}); // so the test room can check the rule
 
 // ---------- front room: the shelf is the whole home page ----------
 if (page === "front") {
@@ -501,7 +505,9 @@ if (page === "desk") {
     if (sh.some(b => b.slug === keepBook)) cb.value = keepBook;
     const fillCard = () => { const b = sh.find(x => x.slug === cb.value); if (!b) return;
       $("#cc").value = colourOf(b); $("#cs").value = b.subtitle || ""; $("#cbl").value = b.blurb || ""; $("#cf").value = b.free_chapters || 1; $("#cf").max = b.chapters.length; };
-    cb.onchange = fillCard; fillCard();
+    const warnCard = () => { $("#ccwarn").textContent = subtitleWarning($("#cc").value, $("#cs").value); };
+    $("#cc").oninput = warnCard; $("#cs").oninput = warnCard;
+    cb.onchange = () => { fillCard(); warnCard(); }; fillCard(); warnCard();
     const nt = await api("/api/notice");
     if (document.activeElement !== $("#nt")) $("#nt").value = nt.data.text || "";
     $("#ntnow").textContent = nt.data.text ? "Readers see this note now." : "No note is showing.";
