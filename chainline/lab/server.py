@@ -146,6 +146,11 @@ class Room:
         self.buckets[who] = [tokens - 1, now]
         return True
 
+    def pace_wait(self, who):
+        """Whole seconds until this reader (or visitor) may turn the next page."""
+        tokens, _ = self.buckets.get(who, [PACE_BURST, time.time()])
+        return max(1, int(-(-(1 - tokens) * PACE_SECONDS // 1)))
+
     def too_fast_this_hour(self, rid):
         now = time.time()
         times = [t for t in self.hourly.get(rid, []) if now - t < 3600] + [now]
@@ -757,7 +762,12 @@ class Handler(BaseHTTPRequestHandler):
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
         last = r.get("removed_at", 0)
         wait = max(0, int(last + REMOVE_EVERY_DAYS * 86400 - time.time()))
+        days, per_day, _, words = reading_days(s["reader"])
+        pages = sum(per_day.values())
+        reading = {"days": [{"day": d, "pages": per_day[d]} for d in days], "pages": pages,
+                   "minutes": minutes(words) if pages else 0}
         return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "devices": devices, "max": MAX_DEVICES,
+                               "reading": reading,
                                "remove_wait_days": -(-wait // 86400)})
 
     def export_mine(self):
@@ -829,25 +839,7 @@ class Handler(BaseHTTPRequestHandler):
         r = readers().get(rid)
         if not r:
             return self.send(404, {"error": "No such reader."})
-        days = [time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * k)) for k in range(13, -1, -1)]
-        per_day = {d: 0 for d in days}
-        refused = 0
-        p = DATA / "room.log"
-        if p.exists():
-            for line in p.read_text(encoding="utf-8").splitlines():
-                if rid not in line:
-                    continue
-                try:
-                    e = json.loads(line)
-                except ValueError:
-                    continue
-                if e.get("reader") != rid:
-                    continue
-                d = e.get("t", "")[:10]
-                if e.get("event") == "page" and d in per_day:
-                    per_day[d] += 1
-                elif e.get("event") in ("too_fast", "device_refused", "paused_for_speed", "closed") and d in per_day:
-                    refused += 1
+        days, per_day, refused, _ = reading_days(rid)
         mine = progress_of(rid)
         books = []
         for b in ROOM.shelf:
@@ -1085,7 +1077,8 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             if not ROOM.pace_ok(who):
                 log("too_fast", reader=rid or who, page=n)
-                return self.send(429, {"error": "pace", "message": "Pages are turning faster than anyone reads. Wait a few seconds."})
+                return self.send(429, {"error": "pace", "message": "Pages are turning faster than anyone reads. Wait a few seconds.",
+                                       "retry": ROOM.pace_wait(who)})
             if rid and ROOM.too_fast_this_hour(rid):
                 rs = readers()
                 rs[rid]["status"] = "paused"
@@ -1208,6 +1201,34 @@ def chapter_pages(slug):
     if key not in ROOM.words:
         ROOM.words[key] = [ROOM.page(slug, n)["ch"] for n in range(ROOM.metas[slug]["pages"])]
     return ROOM.words[key]
+
+
+def reading_days(rid):
+    """One reader's last 14 days from room.log: (days, pages a day, times the gate refused them, words on those pages)."""
+    days = [time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * k)) for k in range(13, -1, -1)]
+    per_day, refused, words = {d: 0 for d in days}, 0, 0
+    p = DATA / "room.log"
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if rid not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("reader") != rid:
+                continue
+            d = e.get("t", "")[:10]
+            if d not in per_day:
+                continue
+            if e.get("event") == "page":
+                per_day[d] += 1
+                slug, n = e.get("book"), e.get("page")
+                if slug in ROOM.metas and isinstance(n, int) and 0 <= n < ROOM.metas[slug]["pages"]:
+                    words += page_words(slug)[n]
+            elif e.get("event") in ("too_fast", "device_refused", "paused_for_speed", "closed"):
+                refused += 1
+    return days, per_day, refused, words
 
 
 LOG_COLUMNS = ["time", "event", "reader", "email", "book", "page", "details"]

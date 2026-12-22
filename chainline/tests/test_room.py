@@ -187,6 +187,9 @@ def pages_check(base, slug, b_pages):
         with pg.expect_navigation(url=base + "/room"):
             pg.click("#f button")
         look("/room", "your room", "#notice:not([hidden])")
+        yr = pg.inner_text("#reading")
+        bars = pg.evaluate("document.querySelectorAll('#reading .days li').length + 100 * document.querySelectorAll('#reading .strip span').length")
+        check("Your room shows the reader's last 14 days as a strip (and a list for screen readers), with pages and minutes", bars == 1414 and " pages, about " in yr, yr[:80].replace("\n", " / "))
         fin = pg.inner_text("#finished") if pg.query_selector("#finished") else ""
         again = pg.get_attribute("#finished a.btn", "href") if fin else ""
         check("Your room shows the Finished shelf, each book with its day and 'Read again'",
@@ -272,6 +275,16 @@ def pages_check(base, slug, b_pages):
         row = pg.inner_text("#requests")
         check("a closed book offers 'Ask the author', and the desk lists the request", not res and "Placeholder note from the browser check." in row,
               ", ".join(res) or row.replace("\n", " / ")[:120])
+        # a reader who reaches the pace limit is told on the page, and it opens by itself when the wait is over
+        vis = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True).new_page()
+        vis.goto(base + "/", wait_until="networkidle")
+        vis.evaluate(f"""async () => {{ for (let i = 0; i < 12; i++) await fetch('/api/page?book={slug}&n=0'); }}""")
+        vis.goto(base + f"/read?book={slug}&p=1")
+        vis.wait_for_selector(".pacewait", timeout=15000)
+        said = vis.inner_text(".pacewait")
+        vis.wait_for_selector(".text p:nth-child(2)", timeout=20000)
+        check("at the pace limit the reading page says how long to wait, then opens the page by itself",
+              "opens in" in said and "second" in said, said)
         browser.close()
 
 
@@ -363,6 +376,13 @@ def online_check(room, py, slug):
         a = [page("203.0.113.7") for _ in range(8)]
         other = page("198.51.100.9")
         check("online (--proxy): the pace limit counts each visitor's own address", 429 in a and other == 200, f"{a} then {other}")
+        rq = urllib.request.Request(base + f"/api/page?book={slug}&n=0", headers={"X-Forwarded-For": "203.0.113.7"})
+        try:
+            urllib.request.urlopen(rq, timeout=30)
+            retry = None
+        except urllib.error.HTTPError as e:
+            retry = json.loads(e.read()).get("retry")
+        check("the pace limit says how many seconds until the next page", isinstance(retry, int) and 1 <= retry <= 8, str(retry))
     finally:
         srv.terminate()
 
@@ -792,6 +812,17 @@ def main():
               and st_a == st_b == st_c == 200 and pa["left_min"] == mins[0] and pb["left_min"] == max(1, -(-page_words // 230))
               and pb["left_min"] < pa["left_min"] and pc["left_min"] == mins[1],
               f"chapters {mins}; page 1 {pa.get('left_min')}, last of ch1 {pb.get('left_min')}, ch2 {pc.get('left_min')}")
+
+        # CL28: Your reading: the reader's own pages a day for 14 days, and about how many minutes
+        words3 = sum(len(" ".join("".join(r[0] for r in p) for p in x["paras"]).split()) for x in (pa, pb, pc))
+        rd = call(mr, "/api/room")[1]["reading"]
+        call(desk, "/api/desk/add", {"name": "Quiet Reader", "email": "quiet@example.com", "password": "quietpass1"})
+        qr = client()
+        call(qr, "/api/login", {"email": "quiet@example.com", "password": "quietpass1", "device": "quiet-phone"})
+        rq0 = call(qr, "/api/room")[1]["reading"]
+        check("Your reading counts the reader's own pages today and about how long they took; a new reader has none",
+              len(rd["days"]) == 14 and rd["days"][-1]["pages"] == 3 == rd["pages"] and rd["minutes"] == max(1, -(-words3 // 230))
+              and rq0["pages"] == 0 and rq0["minutes"] == 0 and len(rq0["days"]) == 14, f"{rd['pages']} pages, {rd['minutes']} min; {rq0['pages']}")
 
         # CL24: the Finished shelf: books read to the last page, with the day
         rid2 = two["id"]

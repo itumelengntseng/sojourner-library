@@ -146,9 +146,19 @@ if (page === "reader") {
     $("#lines").style.background = `linear-gradient(90deg,${stops.join(",")}) 0 0/${x}px 100%`;
   };
 
+  let paceTimer = null;
   async function show(i) {
+    clearTimeout(paceTimer);
     await ready;
     const {status, data} = await api(`/api/page?book=${encodeURIComponent(book)}&n=${i}`);
+    if (status === 429 && data.error === "pace") {
+      // the gate's pace limit: say so on the page and open it by itself when the wait is over
+      const wait = Math.min(Math.max(+data.retry || 8, 1), 60);
+      if (!$("#text p:nth-child(2)")) $("#text").innerHTML = `<p class="pacewait" role="status">Pages are turning faster than anyone reads. This page opens in ${esc(wait)} second${wait === 1 ? "" : "s"}.</p>`;
+      else toast(`Pages are turning faster than anyone reads. The next page opens in ${wait} second${wait === 1 ? "" : "s"}.`);
+      paceTimer = setTimeout(() => show(i), wait * 1000 + 300);
+      return;
+    }
     if (status !== 200) $("#left").textContent = "";
     if (status === 401) {
       $("#text").innerHTML = `<div class="gate card"><h2>The free pages end here.</h2><p>Sign in to keep reading.</p><a class="btn go" href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Sign in</a></div>`;
@@ -323,6 +333,8 @@ if (page === "room") {
     if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
     const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
     const finished = data.books.filter(b => b.finished).sort((a, b) => b.finished - a.finished);
+    const topDay = Math.max(1, ...data.reading.days.map(x => x.pages));
+    const dayName = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
       <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.asked ? `Asked the author on ${esc(when(b.asked))}<br>`
         : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}${b.new_chapters ? `<br><b class="new">${esc(newWords(b.new_chapters))}</b>` : ""}
@@ -336,6 +348,12 @@ if (page === "room") {
       ${finished.length ? `<section class="desk-like" id="finished"><h2>Finished · ${esc(finished.length)} book${finished.length === 1 ? "" : "s"}</h2>
       <ul class="finished">${finished.map(b => `<li><span class="field" aria-hidden="true" style="background:${colourOf(b)}"></span><span class="fin"><b>${esc(b.title)}</b> · ${esc(b.author)}<br>${b.finished > 1 ? `Finished on ${esc(when(b.finished))}` : "Finished"}</span>
         <a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}&amp;p=1">Read again<span class="sr"> ${esc(b.title)} from the start</span></a></li>`).join("")}</ul></section>` : ""}
+      <section class="desk-like" id="reading"><h2>Your reading · the last 14 days</h2>${data.reading.pages
+        ? `<p>${esc(data.reading.pages)} page${data.reading.pages === 1 ? "" : "s"}, about ${esc(data.reading.minutes)} minute${data.reading.minutes === 1 ? "" : "s"} of reading.</p>
+        <div class="strip" aria-hidden="true">${data.reading.days.map(x => `<span title="${esc(dayName(x.day))}: ${esc(x.pages)}"><i style="height:${x.pages ? Math.max(6, 100 * x.pages / topDay) : 0}%"></i></span>`).join("")}</div>
+        <p class="strip-ends" aria-hidden="true"><span>${esc(dayName(data.reading.days[0].day))}</span><span>Today</span></p>
+        <ol class="days sr">${data.reading.days.map(x => `<li>${esc(dayName(x.day))}: ${esc(x.pages)} page${x.pages === 1 ? "" : "s"}</li>`).join("")}</ol>`
+        : "<p>No pages read in the last 14 days.</p>"}</section>
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
       <p>Your place in each book follows you to any of these. Removing one frees its place for a new device${data.remove_wait_days ? `; you can remove another in ${esc(data.remove_wait_days)} day${data.remove_wait_days === 1 ? "" : "s"}` : "; you can remove one a week"}.</p>
       <div class="scroll"><table class="stack"><thead><tr><th>Device</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${data.devices.map(dev).join("")}</tbody></table></div>

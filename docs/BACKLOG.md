@@ -59,7 +59,8 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 20 (22 Dec; each adds something a reader or Itu can use)
 - [x] CL27 (22 Dec) Recent activity on the desk shows reader names (not ids) and books by title, with an event filter, read the same way as the download.
-- [ ] CL28 "Your reading" in Your room: the reader's own pages read per day for the last 14 days, as bars, and about how many minutes in all.
+- [x] CL28 (22 Dec) "Your reading" in Your room: the reader's own pages read per day for the last 14 days, as bars, and about how many minutes in all.
+- [x] CL29 (22 Dec; defect found building CL28) A reader who hit the pace limit while a page was opening was left on "Opening the page…" with a toast that vanished, and the page never opened. The room now says how many seconds to wait (`retry`), and the reading page shows it and opens the page by itself.
 - [ ] L7 The Send to Chainline form previews the Chainline card (colour field, title, subtitle, "Itumeleng Ntseng") live as Itu edits it.
 - [ ] QA84 QA pass across both houses after CL27, CL28 and L7.
 
