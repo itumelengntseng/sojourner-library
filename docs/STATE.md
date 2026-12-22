@@ -1,6 +1,6 @@
 # STATE — two houses: the Library and Chainline
 
-_Last updated: 2026-12-22, run 18 (scheduled; run 17 built CL1–CL17, L1–L4, QA79–80; run 18 built CL18–CL22, L5, QA81–QA82; run 19 built CL23–CL26, L6, QA83). The repo now holds two separate products; see README.md._
+_Last updated: 2026-12-22, run 19 (scheduled; run 17 built CL1–CL17, L1–L4, QA79–80; run 18 built CL18–CL22, L5, QA81–QA82; run 19 built CL23–CL26, L6, QA83). The repo now holds two separate products; see README.md._
 
 ## Round 2 — what changed on 22 Dec 2026
 - Itu's decision: keep the Library (his own, back of house) and Chainline (for readers, the shopfront) as separate products in one repo.
