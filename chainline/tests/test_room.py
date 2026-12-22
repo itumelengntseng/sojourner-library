@@ -261,6 +261,13 @@ def pages_check(base, slug, b_pages):
         pg.click("#in button")
         pg.wait_for_selector("#work:not([hidden]) #readers tr")
         look("/desk", "desk (open)", "#work:not([hidden]) #readers tr")
+        pg.wait_for_selector("#pulse .pulse")
+        now_line = pg.inner_text("#pulsenow")
+        strips = pg.evaluate("document.querySelectorAll('#pulse .strip.weeks span').length")
+        spoken = pg.inner_text("#pulse .pulse ol.sr") if pg.query_selector("#pulse .pulse ol.sr") else ""
+        check("the desk's pulse says who is reading now and draws pages a week (with a list for screen readers)",
+              now_line.startswith("Reading now: ") and "in the last 7 days" in now_line and strips >= 8 and strips % 8 == 0
+              and spoken.count("Week from") == 8, f"{now_line} · {strips} columns")
         # CL27 in the browser: the recent activity can show one kind of event
         pg.select_option("#lshow", "login")
         pg.wait_for_function("[...document.querySelectorAll('#log tr td:nth-child(2)')].every(td => td.textContent.startsWith('login'))")
@@ -794,12 +801,28 @@ def main():
 
         # CL5: pulse — where readers stop, by chapter
         st, pl = call(desk, "/api/desk/pulse")
-        bk = next((x for x in pl if x["slug"] == slug), {}) if st == 200 else {}
+        bk = next((x for x in pl["books"] if x["slug"] == slug), {}) if st == 200 else {}
         chs = bk.get("chapters", [])
         check("the pulse counts each reader once, in the chapter they stopped",
               bk.get("readers") == 2 and len(chs) >= 2 and chs[1]["stopped"] == 2 and chs[0]["reached"] == 2
               and sum(c["stopped"] for c in chs) + bk.get("finished", 0) == 2,
               str([(c["stopped"], c["reached"]) for c in chs]))
+        # CL31: who is reading now, and pages a week
+        check("the pulse says who read this week and this month, and pages a week",
+              bk.get("active7") == 2 and bk.get("active30") == 2 and len(bk.get("weeks", [])) == 8 and bk["weeks"][-1] > 0
+              and sum(bk["weeks"][:-1]) == 0 and pl["active7"] >= 2 and len(pl["week_starts"]) == 8
+              and pl["week_starts"][-1] == time.strftime("%Y-%m-%d", time.localtime(time.time() - 6 * 86400)),
+              f"{bk.get('active7')}/{bk.get('active30')} {bk.get('weeks')}")
+        from server import pulse_over_time  # noqa: E402
+        ev = [("2026-12-22", "a", "b1"), ("2026-12-22", "a", "b1"), ("2026-12-16", "b", "b1"), ("2026-12-15", "c", "b1"),
+              ("2026-11-23", "d", "b2"), ("2026-11-22", "e", "b2"), ("2026-10-28", "f", "b2"), ("2026-10-27", "g", "b2"),
+              ("2026-12-23", "h", "b1"), ("not a day", "i", "b1")]
+        po = pulse_over_time(ev, "2026-12-22")
+        check("pulse over time counts the right days: 7 and 30 days back, today included, eight weeks ending today",
+              po["active7"] == 2 and po["active30"] == 4 and po["books"]["b1"] == {"active7": 2, "active30": 3, "weeks": [0, 0, 0, 0, 0, 0, 1, 3]}
+              and po["books"]["b2"]["weeks"] == [1, 0, 0, 2, 0, 0, 0, 0] and po["books"]["b2"]["active30"] == 1
+              and po["week_starts"][0] == "2026-10-28" and po["week_starts"][-1] == "2026-12-16",
+              json.dumps(po)[:200])
         st, _ = call(anon, "/api/desk/pulse")
         check("the pulse is for the desk only", st == 401)
 

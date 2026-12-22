@@ -488,10 +488,22 @@ if (page === "desk") {
       <td><button class="btn small" data-inv="${esc(i.id)}">Cancel<span class="sr"> the invitation for ${esc(i.name)}</span></button></td></tr>`).join("") || `<tr><td colspan="3">No invitations waiting.</td></tr>`;
     document.querySelectorAll("button[data-inv]").forEach(b => b.onclick = async () => { await api("/api/desk/invite/cancel", {id: b.dataset.inv}); load(); });
     const pl = await api("/api/desk/pulse");
-    $("#pulse").innerHTML = (pl.data || []).map(bk => {
+    const pd = pl.data || {}, starts = pd.week_starts || [];
+    const wk = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
+    const ppl = n => `${n} reader${n === 1 ? "" : "s"}`;
+    // CL31: is a book being read now? readers in the last 7 and 30 days, and pages a week for 8 weeks
+    const weeks = bk => { const top = Math.max(1, ...bk.weeks);
+      return bk.weeks.some(Boolean) ? `<p class="kicker" style="margin:10px 0 4px">Pages a week · the last ${bk.weeks.length} weeks</p>
+        <div class="strip weeks" aria-hidden="true">${bk.weeks.map((n, i) => `<span title="Week from ${esc(wk(starts[i]))}: ${esc(n)}"><i style="height:${n ? Math.max(6, 100 * n / top) : 0}%"></i></span>`).join("")}</div>
+        <p class="strip-ends" aria-hidden="true"><span>${esc(wk(starts[0]))}</span><span>This week</span></p>
+        <ol class="sr">${bk.weeks.map((n, i) => `<li>Week from ${esc(wk(starts[i]))}: ${esc(n)} page${n === 1 ? "" : "s"}</li>`).join("")}</ol>`
+        : `<p class="facts">No pages read in the last ${bk.weeks.length} weeks.</p>`; };
+    $("#pulsenow").textContent = `Reading now: ${ppl(pd.active7 || 0)} in the last 7 days · ${ppl(pd.active30 || 0)} in the last 30.`;
+    $("#pulse").innerHTML = (pd.books || []).map(bk => {
       const top = Math.max(1, ...bk.chapters.map(c => c.stopped));
       return `<div class="pulse"><h3>${esc(bk.title)} <span class="by">· ${esc(bk.author)}</span></h3>
-        <p class="facts">${esc(bk.readers)} reader${bk.readers === 1 ? "" : "s"} · ${esc(bk.finished)} finished</p>
+        <p class="facts">${esc(bk.readers)} reader${bk.readers === 1 ? "" : "s"} · ${esc(bk.finished)} finished · ${esc(bk.active7)} reading in the last 7 days · ${esc(bk.active30)} in the last 30</p>
+        ${weeks(bk)}
         ${bk.readers ? `<ol class="bars">${bk.chapters.map((c, i) => `<li><span class="ct">${esc(i + 1)}. ${esc(c.title)}</span>
           <span class="bt" aria-hidden="true"><span style="width:${c.stopped ? Math.max(3, 100 * c.stopped / top) : 0}%"></span></span>
           <span class="bn">${esc(c.stopped)} stopped · ${esc(c.reached)} reached</span></li>`).join("")}</ol>` : ""}</div>`;

@@ -1280,10 +1280,39 @@ def chapter_minutes_left(slug, n):
     return minutes(sum(w[k] for k in range(n, len(raw)) if raw[k] == raw[n]))
 
 
+PULSE_WEEKS = 8
+
+
+def pulse_over_time(events, today, weeks=PULSE_WEEKS):
+    """CL31: is a book being read now? From (day "YYYY-MM-DD", reader, book) page events:
+    readers active in the last 7 and 30 days (today included), overall and per book, and pages
+    read in each of the last `weeks` weeks (oldest first; the last week ends today)."""
+    t0 = datetime.date.fromisoformat(today)
+    seen7, seen30, books = set(), set(), {}
+    for day, reader, book in events:
+        try:
+            ago = (t0 - datetime.date.fromisoformat(day)).days
+        except (TypeError, ValueError):
+            continue
+        if ago < 0:
+            continue
+        b = books.setdefault(book, {"r7": set(), "r30": set(), "weeks": [0] * weeks})
+        if ago < 7:
+            seen7.add(reader); b["r7"].add(reader)
+        if ago < 30:
+            seen30.add(reader); b["r30"].add(reader)
+        if ago // 7 < weeks:
+            b["weeks"][weeks - 1 - ago // 7] += 1
+    starts = [(t0 - datetime.timedelta(days=7 * (weeks - 1 - i) + 6)).isoformat() for i in range(weeks)]
+    return {"active7": len(seen7), "active30": len(seen30), "week_starts": starts,
+            "books": {k: {"active7": len(v["r7"]), "active30": len(v["r30"]), "weeks": v["weeks"]} for k, v in books.items()}}
+
+
 def pulse():
     """Where signed-in readers stop: each reader's furthest page per book (from room.log),
-    counted by chapter. Free-sample visitors aren't counted: they can't be told apart."""
-    far = {}
+    counted by chapter; and (CL31) who is reading now and pages per week.
+    Free-sample visitors aren't counted: they can't be told apart."""
+    far, events = {}, []
     p = DATA / "room.log"
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():
@@ -1295,6 +1324,8 @@ def pulse():
                 continue
             k = (e["reader"], e["book"])
             far[k] = max(far.get(k, -1), int(e.get("page", 0)))
+            events.append((str(e.get("t", ""))[:10], e["reader"], e["book"]))
+    now = pulse_over_time(events, time.strftime("%Y-%m-%d"))
     out = []
     for b in ROOM.shelf:
         slug, last = b["slug"], b["pages"] - 1
@@ -1312,9 +1343,11 @@ def pulse():
                 stopped[chs[v]] += 1
             for c in range(chs[v] + 1):
                 reached[c] += 1
+        t = now["books"].get(slug, {"active7": 0, "active30": 0, "weeks": [0] * PULSE_WEEKS})
         out.append({"slug": slug, "title": b["title"], "author": b["author"], "readers": len(mine), "finished": finished,
+                    "active7": t["active7"], "active30": t["active30"], "weeks": t["weeks"],
                     "chapters": [{"title": t, "stopped": stopped[i], "reached": reached[i]} for i, t in enumerate(titles)]})
-    return out
+    return {"books": out, "active7": now["active7"], "active30": now["active30"], "week_starts": now["week_starts"]}
 
 
 def public_font(ip):
