@@ -1,6 +1,6 @@
 # STATE — two houses: the Library and Chainline
 
-_Last updated: 2026-12-22, run 20 (started by Itu; run 20 built CL27–CL29, L7, QA84; run 17 built CL1–CL17, L1–L4, QA79–80; run 18 built CL18–CL22, L5, QA81–QA82; run 19 built CL23–CL26, L6, QA83). The repo now holds two separate products; see README.md._
+_Last updated: 2026-12-22, run 21 (scheduled; run 21 builds CL30–CL32, QA85; run 20 (started by Itu) built CL27–CL29, L7, QA84; run 17 built CL1–CL17, L1–L4, QA79–80; run 18 built CL18–CL22, L5, QA81–QA82; run 19 built CL23–CL26, L6, QA83). The repo now holds two separate products; see README.md._
 
 ## Round 2 — what changed on 22 Dec 2026
 - Itu's decision: keep the Library (his own, back of house) and Chainline (for readers, the shopfront) as separate products in one repo.
@@ -61,8 +61,10 @@ _Last updated: 2026-12-22, run 20 (started by Itu; run 20 built CL27–CL29, L7,
 - **L7 done (22 Dec, run 20)** — the "Send to Chainline" form now shows the card "On Chainline's shelf" as Itu edits it: the colour field with the title and subtitle in the ink Chainline would choose, and below it "<title> · <subtitle> · Itumeleng Ntseng · chapter one free" (or "the first N chapters free"). `cardInk()` in `lib/chainlineCard.ts` is Chainline's own rule; a test reads `chainline/lab/static/room.js` and checks the two agree on 400 colours, so the houses can't drift (only reading code, no shared data). Verified: 825/825, typecheck and `next build` clean, `npm run qa` All clear with a new check (white field → dark title, the subtitle follows live); looked at on a 375px screen.
 - **QA84 done (22 Dec, run 20)** — Library: typecheck and `next build` clean, 825/825, `npm run qa` All clear. Chainline: 98/98 (run twice, after the pace fix made the old timing-sensitive browser check steady), every page at 375 and 1280px axe clean with no sideways scroll; Your room and the Send to Chainline form looked at on a phone. Security re-read: `/api/desk/log` desk-only (401 tested); "Your reading" reads only the signed-in reader's own events; `retry` gives only a wait time.
 
+- **Run 21 (22 Dec, scheduled)** — L7 had also been built here in parallel; run 20's version (already pushed) was kept and this run's copy dropped. Took the run-21 ideas as "Proposals, run 21" (CL30–CL32, QA85).
+- **CL30 done (22 Dec, run 21)** — the front shelf now says, for a signed-in reader, where they are in each book, under its label: "Continue · 42%", "Finished", "2 new chapters since you last read" (joined to either), "Chapter one only" for a book they don't hold, or "Borrow ended <date> · your place is kept". Visitors see the shelf as before. Read from the reader's own `/api/room` (no new data, no server change); the rule is one function, `whereMark()` in `room.js`. Verified: `test_room.py` 100/100 (the rule on eight sample states; in the browser a signed-in reader's shelf shows "Finished" on both books they finished; signed-in front room axe clean at 375/1280, no sideways scroll); library 825/825.
 ## Next task
-Run 20's proposals (CL27–CL29, L7, QA84) are done and pushed. Next run: PROMPT.md step 7 — a quick QA pass, then move "Ideas for run 21" in BACKLOG.md (CL30 where-you-are marks on the front shelf; CL31 pulse over time on the desk; CL32 more in the desk's one-reader view) into a "Proposals, run 21" list and build them. NEEDS ITU is unchanged (1: apply migrations 0004/0006/0008/0013/0014/0015; 5: Chainline hosting accounts; 6: privacy page wording).
+CL31 (pulse over time on the desk), then CL32 (more in the desk's one-reader view), then QA85 — BACKLOG.md → "Proposals, run 21". NEEDS ITU is unchanged (1: apply migrations 0004/0006/0008/0013/0014/0015; 5: Chainline hosting accounts; 6: privacy page wording).
 
 ## Earlier rounds (the Library)
 

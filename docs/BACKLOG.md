@@ -64,10 +64,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L7 (22 Dec) The Send to Chainline form previews the Chainline card (colour field, title, subtitle, "Itumeleng Ntseng") live as Itu edits it.
 - [x] QA84 (22 Dec) QA pass across both houses after CL27–CL29 and L7.
 
-### Ideas for run 21 (not started; each adds something a reader or Itu can use)
-- CL30 The front shelf, for a signed-in reader, marks each book with where they are ("Continue · 42%", "Finished", "2 new chapters"), so the home page answers "where was I?" without opening Your room.
-- CL31 Pulse over time on the desk: readers active in the last 7 and 30 days, and pages read per week for each book (from room.log), to see whether a book is being read now.
-- CL32 The desk's "One reader" view lists the reader's open requests and bookmarks count, and links to their activity download (filtered to them).
+### Proposals, run 21 (22 Dec; each adds something a reader or Itu can use)
+- [x] CL30 (22 Dec) The front shelf, for a signed-in reader, marks each book with where they are ("Continue · 42%", "Finished", "2 new chapters since you last read", "Chapter one only", "Borrow ended … · your place is kept"), so the home page answers "where was I?" without opening Your room.
+- [ ] CL31 Pulse over time on the desk: readers active in the last 7 and 30 days, and pages read per week for each book (from room.log), to see whether a book is being read now.
+- [ ] CL32 The desk's "One reader" view lists the reader's open requests and bookmarks count, and links to their activity download (filtered to them).
+- [ ] QA85 QA pass across both houses after CL30–CL32.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

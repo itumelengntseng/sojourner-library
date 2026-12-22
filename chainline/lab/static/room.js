@@ -40,13 +40,29 @@ const notice = async el => {
   el.hidden = false;
 };
 
+// CL30: where a signed-in reader is in a book, in a few words for the shelf ("" when there's nothing to say).
+// x is one book from /api/room: page (null if never opened), pct, finished, new_chapters, holding.
+const whereMark = x => {
+  if (!x) return "";
+  const fresh = x.new_chapters > 0 ? newWords(x.new_chapters) : "";
+  const shut = x.holding && x.holding.open === false;
+  let at = "";
+  if (x.finished !== undefined && x.finished !== null) at = "Finished";
+  else if (x.page !== null && x.page !== undefined) at = shut && x.holding.kind === "ended" ? `${x.holding.label} · your place is kept` : `Continue · ${x.pct}%`;
+  else if (shut) at = x.holding.label;
+  return [at, fresh].filter(Boolean).join(" · ");
+};
+window.chainline = Object.assign(window.chainline || {}, {whereMark}); // so the test room can check the rule
+
 // ---------- front room: the shelf is the whole home page ----------
 if (page === "front") {
-  who();
   notice($("#notice"));
-  api("/api/shelf").then(({data}) => {
-    $("#shelf").innerHTML = data.length ? data.map(b => `<li><a class="work" href="/book?b=${encodeURIComponent(b.slug)}">${field(b)}
-      <span class="plate"><b>${esc(b.title)}</b><span class="by">${esc(b.author)}</span><span class="facts">${esc(facts(b))}</span></span></a></li>`).join("")
+  Promise.all([api("/api/shelf"), who()]).then(async ([{data}, me]) => {
+    const mine = me && me.reader ? (((await api("/api/room")).data || {}).books || []) : [];
+    const where = slug => whereMark(mine.find(x => x.slug === slug));
+    $("#shelf").innerHTML = data.length ? data.map(b => { const w = where(b.slug);
+      return `<li><a class="work" href="/book?b=${encodeURIComponent(b.slug)}">${field(b)}
+      <span class="plate"><b>${esc(b.title)}</b><span class="by">${esc(b.author)}</span><span class="facts">${esc(facts(b))}</span>${w ? `<span class="where">${esc(w)}</span>` : ""}</span></a></li>`; }).join("")
       : `<li>The shelf is empty. Import an edition, then run prepare.py.</li>`;
   });
 }

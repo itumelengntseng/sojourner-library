@@ -42,6 +42,7 @@ h2{font-size:22px}
 .plate b{display:block;font-size:15px;font-weight:800}
 .plate .by{display:block}
 .plate .facts{display:block;color:var(--quiet)}
+.plate .where{display:block;margin-top:4px;font-weight:700;font-size:13px;letter-spacing:.02em}
 .work:hover .plate b,.work:focus-visible .plate b{text-decoration:underline}
 
 /* the book page: one decision on one screen */

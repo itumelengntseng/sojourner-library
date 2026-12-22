@@ -195,6 +195,24 @@ def pages_check(base, slug, b_pages):
         check("Your room shows the Finished shelf, each book with its day and 'Read again'",
               "finished · 2 books" in fin.lower() and fin.count("Finished on") == 2 and "Itumeleng Ntseng" in fin and again.endswith("&p=1"),
               fin.replace("\n", " / ")[:140])
+        # CL30: the front shelf says where this reader is in each book
+        look("/", "front room, signed in", ".work .where")
+        marks = pg.eval_on_selector_all(".shelf .work", "els => els.map(e => (e.querySelector('.where') || {}).textContent || '')")
+        rules = pg.evaluate("""() => [
+          chainline.whereMark({page: 4, pct: 42, finished: null, new_chapters: 0, holding: {kind: 'open', open: true}}),
+          chainline.whereMark({page: 4, pct: 42, finished: null, new_chapters: 2, holding: {kind: 'own', open: true}}),
+          chainline.whereMark({page: 9, pct: 100, finished: 0, new_chapters: 0, holding: {kind: 'open', open: true}}),
+          chainline.whereMark({page: 9, pct: 90, finished: 1766400000, new_chapters: 1, holding: {kind: 'open', open: true}}),
+          chainline.whereMark({page: null, pct: 0, finished: null, new_chapters: 0, holding: {kind: 'none', open: false, label: 'Chapter one only'}}),
+          chainline.whereMark({page: 3, pct: 30, finished: null, new_chapters: 0, holding: {kind: 'ended', open: false, label: 'Borrow ended 2026-12-01'}}),
+          chainline.whereMark({page: null, pct: 0, finished: null, new_chapters: 0, holding: {kind: 'open', open: true}}),
+          chainline.whereMark(undefined)]""")
+        want = ["Continue · 42%", "Continue · 42% · 2 new chapters since you last read", "Finished",
+                "Finished · 1 new chapter since you last read", "Chapter one only",
+                "Borrow ended 2026-12-01 · your place is kept", "", ""]
+        check("the front shelf marks where a signed-in reader is in each book (Continue %, Finished, new chapters, closed)",
+              rules == want and marks and all(m == "Finished" for m in marks) and "Itumeleng Ntseng" in pg.inner_text(".shelf"),
+              f"{marks} / {[r for r, w in zip(rules, want) if r != w]}")
         pg.goto(base + f"/read?book={slug}&p=1", wait_until="networkidle")
         pg.wait_for_selector(".text p:nth-child(2)")
         pg.click("#toc")
