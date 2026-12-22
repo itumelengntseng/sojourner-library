@@ -59,3 +59,12 @@ export function chainlineEntries(w: CardWork, o: CardOptions, sentAt: Date): Zip
     ...(w.glossary && Object.keys(w.glossary).length ? [{ name: "glossary.json", data: JSON.stringify({ from: "the Library", words: w.glossary }, null, 1) + "\n" }] : []),
   ];
 }
+
+/** L7: the title ink Chainline's shelf puts on a book's colour (white or near-black, whichever reads better),
+ *  the same rule as the room's `inkOn()`, so the Writer's Room preview matches the shelf. */
+export function cardInk(hex: string): "#fff" | "#111" {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  const [r, g, b] = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) : [0, 0, 0];
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.0575 ? "#fff" : "#111";
+}

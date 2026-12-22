@@ -1099,6 +1099,15 @@ await axeCheck("375px reading room gate just returned");
   const gnote = await again.locator("[data-glossary-note]").innerText().catch(() => "");
   if (!/glossary/i.test(gnote)) { failures++; console.log(`✗ Send to Chainline's glossary line: "${gnote}"`); }
   else console.log(`✓ Send to Chainline says what glossary goes with the zip ("${gnote.slice(0, 50)}…")`);
+  // L7: the card preview follows the form as it changes
+  await again.getByLabel("Subtitle").fill("QA live subtitle");
+  await again.getByLabel("Colour on Chainline's shelf").fill("#ffffff");
+  const prev = again.locator("[data-card-preview] div").first();
+  const prevText = await prev.innerText();
+  const prevInk = await prev.evaluate((e) => getComputedStyle(e).color);
+  const prevBg = await prev.evaluate((e) => getComputedStyle(e).backgroundColor);
+  if (!prevText.includes("QA live subtitle") || prevInk !== "rgb(17, 17, 17)" || prevBg !== "rgb(255, 255, 255)") { failures++; console.log(`✗ Send to Chainline's card preview: "${prevText}" ${prevInk} on ${prevBg}`); }
+  else console.log("✓ Send to Chainline's card preview follows the colour and subtitle live (dark title on a light field)");
   await ctx6.close();
 }
 
