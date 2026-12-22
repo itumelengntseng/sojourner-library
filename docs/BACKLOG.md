@@ -32,7 +32,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL12 (22 Dec) Invite links: the desk makes a one-time link (valid 7 days) instead of choosing a reader's password; the reader opens it and sets their own.
 - [x] CL13 (22 Dec) The desk edits a book's card (colour, subtitle, blurb, free chapters) in a form, with the free pages worked out again, no JSON editing or re-import needed.
 - [x] L4 (22 Dec; migration 0015 → NEEDS ITU 1) Glossary in the Library: an owner-only glossary per work in the Writer's Room (word → meaning, written by Itu; starts empty), carried in the "Send to Chainline" zip as `glossary.json` and taken by Chainline's import. Never prefilled.
-- [ ] CL14 Reader page in the desk: one reader's activity (pages per day for 14 days, books, quote cards this month, devices) to decide on pauses.
+- [x] CL14 (22 Dec) Reader page in the desk: one reader's activity (pages per day for 14 days, books, quote cards this month, devices) to decide on pauses.
 - [ ] QA79 QA pass across both houses after CL10–CL14 and L4.
 
 ### Parked (placeholder-only polish; don't start)

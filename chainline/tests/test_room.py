@@ -541,6 +541,16 @@ def main():
               and (st_bad, st_anon) == (400, 401), f"{cr.get('message')} {st_free} {st_bad} {st_anon}")
         call(desk, "/api/desk/card", {"book": slug, "colour": "#121212", "subtitle": "", "blurb": "", "free_chapters": 1})
 
+        # CL14: one reader at a glance
+        st, rdt = call(desk, f"/api/desk/reader?id={tid}")
+        today = rdt.get("days", [{}])[-1] if st == 200 else {}
+        bk = next((x for x in rdt.get("books", []) if x["title"] == "Placeholder Edition"), {})
+        st_anon, _ = call(anon, f"/api/desk/reader?id={tid}")
+        check("the desk sees one reader's pages a day, books, quote cards and devices",
+              st == 200 and len(rdt["days"]) == 14 and today.get("pages", 0) >= 3 and rdt["quotes_this_month"] == 10
+              and rdt["quotes_left"] == 0 and bk.get("page") and len(rdt["devices"]) == 3 and st_anon == 401,
+              f"today {today.get('pages')} pages, refused {rdt.get('refused')}, {bk}")
+
         # CL5: pulse — where readers stop, by chapter
         st, pl = call(desk, "/api/desk/pulse")
         bk = next((x for x in pl if x["slug"] == slug), {}) if st == 200 else {}

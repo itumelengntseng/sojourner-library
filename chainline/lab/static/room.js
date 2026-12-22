@@ -344,6 +344,24 @@ if (page === "desk") {
     };
     pick.onchange = drawHold; drawHold();
     $("#hopen").onclick = async () => { const res = await api("/api/desk/holding", {id: pick.value, kind: "open-all"}); $("#hmsg").textContent = res.status === 200 ? "Every book is open to this reader." : res.data.error; load(); };
+    // one reader at a glance
+    const rd = $("#rd"), keepR = rd.value;
+    rd.innerHTML = data.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+    if (data.some(r => r.id === keepR)) rd.value = keepR;
+    const drawReader = async () => {
+      if (!rd.value) { $("#rdetail").innerHTML = ""; return; }
+      const {status, data: d} = await api(`/api/desk/reader?id=${encodeURIComponent(rd.value)}`);
+      if (status !== 200) { $("#rdetail").textContent = "That reader didn't open."; return; }
+      const top = Math.max(1, ...d.days.map(x => x.pages)), total = d.days.reduce((a, x) => a + x.pages, 0);
+      const fmt = s => new Date(s + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
+      $("#rdetail").innerHTML = `<p class="facts" style="margin-top:12px"><b>${esc(d.name)}</b> · ${esc(d.email)} · mark ${esc(d.code)} · ${esc(d.status)}${d.accessible ? " · accessible mode" : ""}</p>
+        <h3 class="mini">Pages a day, last 14 days · ${esc(total)} in all${d.refused ? ` · ${esc(d.refused)} refused by the gate` : ""}</h3>
+        <ol class="bars">${d.days.map(x => `<li><span class="ct">${esc(fmt(x.day))}</span><span class="bt" aria-hidden="true"><span style="width:${x.pages ? Math.max(3, 100 * x.pages / top) : 0}%"></span></span><span class="bn">${esc(x.pages)} page${x.pages === 1 ? "" : "s"}</span></li>`).join("")}</ol>
+        <h3 class="mini">Books</h3><ul class="plain">${d.books.map(b => `<li><b>${esc(b.title)}</b> · ${esc(b.holding)} · ${b.page ? `at page ${esc(b.page)} of ${esc(b.pages)}, furthest ${esc(b.furthest)}` : "not opened"}</li>`).join("")}</ul>
+        <h3 class="mini">Quote cards this month</h3><p>${esc(d.quotes_this_month)} made · ${esc(d.quotes_left)} left</p>
+        <h3 class="mini">Devices · ${esc(d.devices.length)} of 3</h3><ul class="plain">${d.devices.map(v => `<li>${esc(v.label)}${v.last ? ` · last signed in ${esc(new Date(v.last * 1000).toLocaleDateString())}` : ""}</li>`).join("") || "<li>None yet</li>"}</ul>`;
+    };
+    rd.onchange = drawReader; drawReader();
     // book cards
     const sh = (await api("/api/shelf")).data || [], cb = $("#cb"), keepBook = cb.value;
     cb.innerHTML = sh.map(b => `<option value="${esc(b.slug)}">${esc(b.title)}</option>`).join("");

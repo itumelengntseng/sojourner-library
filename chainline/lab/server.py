@@ -322,6 +322,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
             return self.send(200, pulse())
+        if path == "/api/desk/reader":
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            return self.reader_detail(q.get("id", ""))
         if path == "/api/desk/invites":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -578,6 +582,47 @@ class Handler(BaseHTTPRequestHandler):
         wait = max(0, int(last + REMOVE_EVERY_DAYS * 86400 - time.time()))
         return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "devices": devices, "max": MAX_DEVICES,
                                "remove_wait_days": -(-wait // 86400)})
+
+    def reader_detail(self, rid):
+        """One reader at a glance, for the desk: pages a day (14 days), books, quote cards, devices."""
+        r = readers().get(rid)
+        if not r:
+            return self.send(404, {"error": "No such reader."})
+        days = [time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * k)) for k in range(13, -1, -1)]
+        per_day = {d: 0 for d in days}
+        refused = 0
+        p = DATA / "room.log"
+        if p.exists():
+            for line in p.read_text(encoding="utf-8").splitlines():
+                if rid not in line:
+                    continue
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("reader") != rid:
+                    continue
+                d = e.get("t", "")[:10]
+                if e.get("event") == "page" and d in per_day:
+                    per_day[d] += 1
+                elif e.get("event") in ("too_fast", "device_refused", "paused_for_speed", "closed") and d in per_day:
+                    refused += 1
+        mine = progress_of(rid)
+        books = []
+        for b in ROOM.shelf:
+            pr = mine.get(b["slug"])
+            books.append({"title": b["title"], "holding": holding(r, b["slug"])["label"],
+                          "page": min(pr["page"], b["pages"] - 1) + 1 if pr else None, "furthest": min(pr.get("furthest", 0), b["pages"] - 1) + 1 if pr else None,
+                          "pages": b["pages"]})
+        month = time.strftime("%Y-%m")
+        quotes = [x for x in load("quotes.json", {}).get(rid, []) if x.get("month") == month]
+        info = r.get("device_info", {})
+        return self.send(200, {
+            "name": r["name"], "email": r["email"], "code": f"{r['code']:04d}", "status": r["status"],
+            "accessible": bool(r.get("accessible")),
+            "days": [{"day": d, "pages": per_day[d]} for d in days], "refused": refused,
+            "books": books, "quotes_this_month": len(quotes), "quotes_left": max(0, QUOTES_A_MONTH - len(quotes)),
+            "devices": [{"label": info.get(d, {}).get("label", "A device"), "last": info.get(d, {}).get("last")} for d in r["devices"]]})
 
     def edit_card(self, b):
         """The desk edits a book's card. The title, text and author stay as imported."""
