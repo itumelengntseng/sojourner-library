@@ -12,15 +12,16 @@ npm run build && npm run e2e    # end-to-end (Playwright, demo mode; uses codes 
 ```
 
 ## Done & verified
+- T18 ledger · T19 Supabase schema/RLS/storage policies (+ SQL RLS suite, 33 checks) · T20 Storage-backed source + SupabaseStore · T21 owner's room (shelve/invite) + welcome page + bulk script + docs/SETUP.md.
 - T01 scaffold/harness · T02 manuscript parser + placeholder samples · T03 reading-time engine ·
   T04 NL query parser · T05 checkout logic · T06 store layer (LocalStore) · T07 design system ·
   T08 membership-card sign-in + proxy gate · T09 Front Hall covers · T10 halls/shelves ·
   T11 book detail · T12 checkout + due slip · T13 reader (scroll) · T14 reader (paged) ·
   T15 expiry lock/renew · T16 time widgets + query box · T17 highlights & margin notes.
-- Verified: 90 unit tests green; 14 Playwright e2e (desktop) green; `next build` passes.
+- Verified: 105 unit tests green; 17 Playwright e2e (desktop) green; RLS suite green; `next build` passes.
 
 ## In progress
-- T18 Reading ledger.
+- T22 Full QA pass (a11y, 375 px, performance, RLS re-check).
 
 ## Known issues
 - Reader ships a whole manuscript to the client per open (~150 KB for samples). Fine to ~1 MB; chunk per chapter if real manuscripts are far larger.
@@ -28,10 +29,16 @@ npm run build && npm run e2e    # end-to-end (Playwright, demo mode; uses codes 
 - Sessions credit forward progress only (≤ 2,500 words per step) — big jumps via Contents are treated as navigation, not reading.
 
 ## NEXT TASK
-- T18 Reading ledger (history, hours per book, streaks, Markdown notes export).
+- T22 QA pass, then write NEXT ITERATION in BACKLOG.md and start the Lineage Explorer.
 
 ## NEEDS ITU
-- (see below once Supabase/Vercel tasks land)
+Full steps in `docs/SETUP.md`.
+1. **GitHub repo** — the code lives only in this session's git repo. Create a private repo and push (`git remote add origin … && git push -u origin main`).
+2. **Supabase project** — create it, run the migration, add your owner row in `invites`, turn sign-ups off, set redirect URLs and the Invite email template (SETUP.md §2).
+3. **Keys** — put URL / anon key / service-role key in `.env.local` and Vercel Preview env (SETUP.md §3). Never in git.
+4. **Manuscripts** — shelve the real Markdown files (Owner's room or `scripts/shelve-to-supabase.mts`). Add `synopsis:` lines yourself if wanted.
+5. **Vercel** — import the repo; preview deployments only. **Production deploy needs your approval** (not done).
+6. **Cover atmospheres** — review the per-book scene choices (DECISIONS below) and adjust `COVERS` if they misrepresent a book.
 
 ## DECISIONS (reversible)
 - **Two runtime modes.** App runs in "demo mode" (localStorage, access-code card) until Supabase env vars exist, so the library can be built and previewed before accounts exist.
@@ -44,3 +51,8 @@ npm run build && npm run e2e    # end-to-end (Playwright, demo mode; uses codes 
 - **Speed model:** 230 wpm prior worth 10 minutes; last 12 sessions ≥ 60 s with 60–1200 wpm; weight = minutes × 0.85^age.
 - **Reading prefs** (theme/mode/size) are per device (localStorage), not synced.
 - **Default reader theme** sepia; scroll mode.
+- **Loans enforced server-side in library mode:** a DB trigger guards loan rules (one active loan per work, due date within the period × renewals, guest ≤ 3 renewals, no rewinding) and Storage only releases manuscript text to the owner or a reader with an active loan. In demo mode loans are enforced in the browser only.
+- **Catalog in library mode** comes from `manuscripts.summary` (word counts, chapter titles — no text), so detail pages work without a loan.
+- **Owner cannot read readers' loans/notes** (privacy); owner sees member list.
+- **Owner's room never deletes manuscripts** (safety rail); re-shelving replaces text for the same work+canon.
+- **Invited role** comes from the `invites` table, never from user-editable metadata.
