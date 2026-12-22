@@ -65,11 +65,13 @@ def split_word(tok):
     return (m.group(1), m.group(2), m.group(3)) if m else ("", tok, "")
 
 
-def mark_page(paras, key, code, page_id, swaps):
+def mark_page(paras, key, code, page_id, swaps, every=False):
     """paras: list of paragraphs, each a list of [text, italic] runs.
     Returns the same shape with this reader's marks applied.
     Space site i counts every space on the page in order; swap site j counts
-    every twin word on the page in order."""
+    every twin word on the page in order.
+    every=True (accessible mode, real text) makes every space a site, so a copy
+    that can't carry the scrambled font still carries plenty of marks."""
     i = 0
     j = 0
     out = []
@@ -87,7 +89,7 @@ def mark_page(paras, key, code, page_id, swaps):
                     j += 1
                 buf.append(pre + core + post)
                 if k < len(parts) - 1:
-                    if is_space_site(key, page_id, i) and bit(key, code, page_id, f"s{i}"):
+                    if (every or is_space_site(key, page_id, i)) and bit(key, code, page_id, f"s{i}"):
                         buf.append(NBSP)
                     else:
                         buf.append(" ")

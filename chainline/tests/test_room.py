@@ -238,6 +238,32 @@ def main():
               top.get("name") == "Test Reader" and top.get("agree") == top.get("of"),
               f"{tr.get('message', '')[:90]} · {time.time() - t0:.1f}s")
 
+        # CL4: accessible mode, switched on at the desk for one reader
+        st, rl = call(desk, "/api/desk/readers")
+        two = next(x for x in rl if x["name"] == "Second Reader")
+        st, _ = call(desk, "/api/desk/accessible", {"id": two["id"], "on": True})
+        r2 = client()
+        call(r2, "/api/login", {"email": "two@example.com", "password": "testpass456", "device": "reader-phone"})
+        st, apage = call(r2, f"/api/page?book={slug}&n={min(fp + 1, b['pages'] - 1)}")
+        atext = " ".join("".join(run[0] for run in para) for para in apage["paras"])
+        nb_a, nb_n = atext.count("\u00a0"), copied.count("\u00a0")
+        check("accessible mode serves real text with heavier marks", st == 200 and apage.get("accessible")
+              and " the " in atext.replace("\u00a0", " ") and nb_a > 2 * max(1, nb_n), f"{nb_a} vs {nb_n} marked spaces")
+        font = r2.open(base + "/font/s").read()
+        check("accessible mode gets the plain reading font", font == (room / "data" / "fonts" / "base.ttf").read_bytes())
+        st, tr2 = call(desk, "/api/desk/trace", {"text": atext})
+        top2 = (tr2.get("matches") or [{}])[0]
+        check("the desk traces an accessible-mode copy to its reader",
+              top2.get("name") == "Second Reader" and top2.get("agree") == top2.get("of") and top2.get("of", 0) > top.get("of", 0),
+              tr2.get("message", "")[:110])
+        st, tr3 = call(desk, "/api/desk/trace", {"text": copied})
+        check("an ordinary copy still traces to its reader with one reader in accessible mode",
+              (tr3.get("matches") or [{}])[0].get("name") == "Test Reader" and "Test Reader fits every mark" in tr3.get("message", ""))
+        call(desk, "/api/desk/accessible", {"id": two["id"], "on": False})
+        st, bpage = call(r2, f"/api/page?book={slug}&n={min(fp + 1, b['pages'] - 1)}")
+        btext = " ".join("".join(run[0] for run in para) for para in bpage["paras"])
+        check("switching it off at the desk scrambles again", " the " not in btext.lower())
+
         for dev in ("laptop", "tablet"):
             call(client(), "/api/login", {"email": "test@example.com", "password": "testpass123", "device": dev})
         st, _ = call(client(), "/api/login", {"email": "test@example.com", "password": "testpass123", "device": "fourth"})

@@ -162,7 +162,10 @@ if (page === "room") {
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
       <p>Your place in each book follows you to any of these. Removing one frees its place for a new device${data.remove_wait_days ? `; you can remove another in ${esc(data.remove_wait_days)} day${data.remove_wait_days === 1 ? "" : "s"}` : "; you can remove one a week"}.</p>
       <div class="scroll"><table class="stack"><thead><tr><th>Device</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${data.devices.map(dev).join("")}</tbody></table></div>
-      <p id="dmsg" aria-live="polite">${esc(note || "")}</p></section>`;
+      <p id="dmsg" aria-live="polite">${esc(note || "")}</p></section>
+      <section class="desk-like"><h2>Reading with a screen reader</h2><p>${data.accessible
+        ? "Accessible mode is on for you: pages come as real text, so your screen reader reads them aloud."
+        : "Pages are drawn in a protected font that screen readers can't read. If you use one, ask the author to switch on accessible mode for your account."}</p></section>`;
     document.querySelectorAll("button[data-h]").forEach(b => b.onclick = async () => {
       const r = await api("/api/room/remove-device", {handle: b.dataset.h});
       if (r.data.signed_out) { location.href = "/"; return; }
@@ -180,10 +183,12 @@ if (page === "desk") {
     if (status === 401) { $("#in").hidden = false; $("#work").hidden = true; return; }
     $("#in").hidden = true; $("#work").hidden = false;
     $("#readers").innerHTML = data.length ? data.map(r => `<tr><td><b>${esc(r.name)}</b><br>${esc(r.email)}</td><td>${esc(String(r.code).padStart(4, "0"))}<br>${pattern(r.pattern)}</td>
-      <td>${esc(r.status)}<br>${esc(r.devices)} of 3 devices</td>
+      <td>${esc(r.status)}<br>${esc(r.devices)} of 3 devices${r.accessible ? "<br>Accessible mode (real text)" : ""}</td>
       <td><div class="row"><button class="btn small" data-id="${esc(r.id)}" data-s="${r.status === "active" ? "paused" : "active"}">${r.status === "active" ? "Pause" : "Reopen"}</button>
-      <button class="btn small" data-id="${esc(r.id)}" data-s="${esc(r.status)}" data-clear="1">Clear devices</button></div></td></tr>`).join("") : `<tr><td colspan="4">No readers yet. Add one below.</td></tr>`;
-    document.querySelectorAll("#readers button").forEach(b => b.onclick = async () => { await api("/api/desk/status", {id: b.dataset.id, status: b.dataset.s, clear_devices: !!b.dataset.clear}); load(); });
+      <button class="btn small" data-id="${esc(r.id)}" data-s="${esc(r.status)}" data-clear="1">Clear devices</button>
+      <button class="btn small" data-acc="${esc(r.id)}" data-on="${r.accessible ? "" : "1"}">${r.accessible ? "Accessible mode off" : "Accessible mode on"}</button></div></td></tr>`).join("") : `<tr><td colspan="4">No readers yet. Add one below.</td></tr>`;
+    document.querySelectorAll("#readers button[data-id]").forEach(b => b.onclick = async () => { await api("/api/desk/status", {id: b.dataset.id, status: b.dataset.s, clear_devices: !!b.dataset.clear}); load(); });
+    document.querySelectorAll("#readers button[data-acc]").forEach(b => b.onclick = async () => { await api("/api/desk/accessible", {id: b.dataset.acc, on: !!b.dataset.on}); load(); });
     const lg = await api("/api/desk/log");
     $("#log").innerHTML = lg.data.slice(0, 25).map(l => `<tr><td>${esc(l.t)}</td><td>${esc(l.event)}</td><td>${esc(l.reader || "")}</td><td>${esc(l.page ?? "")}</td></tr>`).join("");
   }

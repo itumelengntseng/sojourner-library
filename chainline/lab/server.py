@@ -109,10 +109,14 @@ class Room:
         return json.loads(plain)
 
     def scramble(self, paras, font):
+        if font is None:  # accessible mode: real text
+            return paras
         perm = self.perms[font]
         return [[["".join(perm.get(c, c) for c in run[0]), *run[1:]] for run in p] for p in paras]
 
     def scramble_text(self, text, font):
+        if font is None:
+            return text
         perm = self.perms[font]
         return "".join(perm.get(c, c) for c in text)
 
@@ -267,7 +271,8 @@ class Handler(BaseHTTPRequestHandler):
             if not s:
                 return self.send(200, {"reader": None})
             r = readers()[s["reader"]]
-            return self.send(200, {"reader": r["name"], "code": r["code"], "devices": len(r["devices"])})
+            return self.send(200, {"reader": r["name"], "code": r["code"], "devices": len(r["devices"]),
+                                   "accessible": bool(r.get("accessible"))})
         if path.startswith("/fonts/"):
             # the room's own label type (Archivo, OFL), so pages need no internet
             name = path[len("/fonts/"):]
@@ -286,6 +291,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(401, {"error": "desk"})
             rs = readers()
             return self.send(200, [{"id": k, "name": v["name"], "email": v["email"], "code": v["code"],
+                                    "accessible": bool(v.get("accessible")),
                                     "status": v["status"], "devices": len(v["devices"]), "pattern": marks.chain_gaps(v["code"])}
                                    for k, v in rs.items()])
         if path == "/api/desk/log":
@@ -335,6 +341,15 @@ class Handler(BaseHTTPRequestHandler):
                         r["device_info"] = {}
                     r["session"] = None
                     save("readers.json", rs)
+            return self.send(200, {"ok": True})
+        if path == "/api/desk/accessible":
+            with LOCK:
+                rs = readers()
+                if b.get("id") not in rs:
+                    return self.send(404, {"error": "No such reader."})
+                rs[b["id"]]["accessible"] = bool(b.get("on"))
+                save("readers.json", rs)
+            log("accessible_on" if b.get("on") else "accessible_off", reader=b["id"])
             return self.send(200, {"ok": True})
         if path == "/api/desk/trace":
             return self.send(200, trace(b.get("text", "")))
@@ -391,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
         last = r.get("removed_at", 0)
         wait = max(0, int(last + REMOVE_EVERY_DAYS * 86400 - time.time()))
-        return self.send(200, {"reader": r["name"], "books": books, "devices": devices, "max": MAX_DEVICES,
+        return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "devices": devices, "max": MAX_DEVICES,
                                "remove_wait_days": -(-wait // 86400)})
 
     def remove_device(self, b):
@@ -421,6 +436,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def font(self):
         sid, s = self.session()
+        if s and readers()[s["reader"]].get("accessible"):
+            # accessible mode: the plain reading font, so a screen reader hears real words
+            return self.send(200, (DATA / "fonts" / "base.ttf").read_bytes(), "font/ttf")
         if s:
             k = s["font"]
         else:
@@ -439,11 +457,15 @@ class Handler(BaseHTTPRequestHandler):
         sid, s = self.session()
         if s:
             rid = s["reader"]
-            code, font, who = readers()[rid]["code"], s["font"], rid
+            me = readers()[rid]
+            code, who = me["code"], rid
+            every = bool(me.get("accessible"))
+            font = None if every else s["font"]
         else:
             if n >= meta.get("free_pages", 0):
                 return self.send(401, {"error": "signin", "message": "Sign in to keep reading."})
             rid, code, font, who = None, PUBLIC_CODE, public_font(self.client_address[0]), self.client_address[0]
+            every = False
         with LOCK:
             if not ROOM.pace_ok(who):
                 log("too_fast", reader=rid or who, page=n)
@@ -457,7 +479,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(403, {"error": "paused", "message": "This account read faster than a person can, so it is paused for the author to check."})
         page = ROOM.page(slug, n)
         page_id = f"{slug}:{n}"
-        paras = marks.mark_page(page["paras"], ROOM.mark_key, code, page_id, ROOM.swaps[slug])
+        paras = marks.mark_page(page["paras"], ROOM.mark_key, code, page_id, ROOM.swaps[slug], every=every)
         paras, used = mark_glossary(paras, *ROOM.gloss[slug])
         paras = ROOM.scramble(paras, font)
         gloss = [{"word": ROOM.scramble_text(w, font), "meaning": ROOM.scramble_text(m, font)} for w, m in used]
@@ -465,7 +487,7 @@ class Handler(BaseHTTPRequestHandler):
         if rid:
             save_place(rid, slug, n)
         return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras, "gloss": gloss,
-                               "lines": marks.chain_gaps(code), "code": f"{code:04d}"})
+                               "lines": marks.chain_gaps(code), "code": f"{code:04d}", "accessible": every})
 
 
 def gloss_finder(words):
@@ -528,22 +550,27 @@ def trace(text):
             best = hit
     if not best:
         return {"message": "This passage doesn't match any page in the room.", "matches": []}
-    obs = best["obs"]
-    nbsp_seen = any(v == 1 for kind, _site, v in obs if kind == "s")
+    obs, obs_all = best["obs"], best["obs_all"]
+    nbsp_seen = any(v == 1 for kind, _site, v in obs_all if kind == "s")
     use = [o for o in obs if o[0] == "w" or nbsp_seen]
+    use_all = [o for o in obs_all if o[0] == "w" or nbsp_seen]
     note = "" if nbsp_seen else "The spaces look retyped or cleaned, so only the word marks count. "
-    if not use:
+    if not use and not use_all:
         return {"message": note + f"Found the passage on page {best['n'] + 1}, but it holds no marks to read.",
                 "matches": []}
     rs = readers()
-    people = [("public", "Free sample readers", PUBLIC_CODE)] + [(k, v["name"], v["code"]) for k, v in rs.items()]
+    people = [("public", "Free sample readers", PUBLIC_CODE, False)] + [
+        (k, v["name"], v["code"], bool(v.get("accessible"))) for k, v in rs.items()]
     scores = []
-    for rid, name, code in people:
-        agree = sum(1 for kind, site, v in use if marks.bit(ROOM.mark_key, code, best["page_id"], site) == v)
-        scores.append({"id": rid, "name": name, "code": f"{code:04d}", "agree": agree, "of": len(use)})
-    scores.sort(key=lambda s: -s["agree"])
+    for rid, name, code, every in people:
+        # a reader in accessible mode has a mark at every space, so read them all
+        mine = use_all if every else use
+        agree = sum(1 for kind, site, v in mine if marks.bit(ROOM.mark_key, code, best["page_id"], site) == v)
+        scores.append({"id": rid, "name": name, "code": f"{code:04d}", "agree": agree, "of": len(mine)})
+    fits = lambda x: x["of"] > 0 and x["agree"] == x["of"]
+    scores.sort(key=lambda s: (-fits(s), -s["agree"] / max(1, s["of"]), -s["of"]))
     top = scores[0]
-    alone = top["agree"] == top["of"] and (len(scores) < 2 or scores[1]["agree"] < top["of"])
+    alone = fits(top) and sum(1 for x in scores if fits(x)) == 1
     if alone and top["of"] >= 12:
         verdict = f"{top['name']} fits every mark, and the chance of that by luck is below 1 in 4,000."
     elif alone:
@@ -551,7 +578,7 @@ def trace(text):
                    "A longer passage will settle it.")
     else:
         verdict = "No single reader fits every mark yet. A longer passage will narrow it."
-    return {"message": note + f"Found on page {best['n'] + 1} of {best['title']}. {len(use)} marks read. " + verdict,
+    return {"message": note + f"Found on page {best['n'] + 1} of {best['title']}. {top['of']} marks read. " + verdict,
             "matches": scores[:5]}
 
 
@@ -583,7 +610,7 @@ def locate(text):
             for start in range(len(pcanon) - 5):
                 if pcanon[start:start + 6] != canon[:6]:
                     continue
-                obs, j = [], 0
+                obs, obs_all, j = [], [], 0
                 while j < len(words) and start + j < len(pw) and pcanon[start + j] == canon[j]:
                     w = marks.split_word(words[j])[1]
                     hit = sw.find(w)
@@ -591,12 +618,16 @@ def locate(text):
                         # which swap site is this? count twins before it on the page
                         site = sum(1 for x, _ in pw[:start + j] if sw.find(marks.split_word(x)[1]))
                         obs.append(("w", f"w{site}", hit[1]))
+                        obs_all.append(("w", f"w{site}", hit[1]))
                     after = pw[start + j][1]
-                    if j < len(words) - 1 and after is not None and marks.is_space_site(ROOM.mark_key, f"{meta['slug']}:{n}", after):
-                        obs.append(("s", f"s{after}", spaces[j]))
+                    if j < len(words) - 1 and after is not None:
+                        obs_all.append(("s", f"s{after}", spaces[j]))
+                        if marks.is_space_site(ROOM.mark_key, f"{meta['slug']}:{n}", after):
+                            obs.append(("s", f"s{after}", spaces[j]))
                     j += 1
                 if j >= 8:
-                    return {"n": n, "title": meta["title"], "page_id": f"{meta['slug']}:{n}", "aligned": j, "obs": obs}
+                    return {"n": n, "title": meta["title"], "page_id": f"{meta['slug']}:{n}", "aligned": j, "obs": obs,
+                            "obs_all": obs_all}
     return None
 
 
