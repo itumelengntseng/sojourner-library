@@ -295,6 +295,9 @@ def pages_check(base, slug, b_pages):
         now_line = pg.inner_text("#pulsenow")
         strips = pg.evaluate("document.querySelectorAll('#pulse .strip.weeks span').length")
         spoken = pg.inner_text("#pulse .pulse ol.sr") if pg.query_selector("#pulse .pulse ol.sr") else ""
+        took_line = pg.inner_text("#pulse .pulse")
+        check("the desk's pulse says how many finished in the last 30 days and how long first page to last took",
+              "finished in the last 30 days · " in took_line and ("took " in took_line or "nobody has finished it" in took_line), took_line[:200])
         check("the desk's pulse says who is reading now and draws pages a week (with a list for screen readers)",
               now_line.startswith("Reading now: ") and "in the last 7 days" in now_line and strips >= 8 and strips % 8 == 0
               and spoken.count("Week from") == 8, f"{now_line} · {strips} columns")
@@ -944,6 +947,20 @@ def main():
               and po["books"]["b2"]["weeks"] == [1, 0, 0, 2, 0, 0, 0, 0] and po["books"]["b2"]["active30"] == 1
               and po["week_starts"][0] == "2026-10-28" and po["week_starts"][-1] == "2026-12-16",
               json.dumps(po)[:200])
+        # CL36: how long a book takes readers
+        from server import finish_times  # noqa: E402
+        tv = [("2026-12-01 09:00:00", "a", "b1", 0), ("2026-12-03 21:00:00", "a", "b1", 9), ("2026-12-04 09:00:00", "a", "b1", 9),
+              ("2026-12-20 08:00:00", "b", "b1", 3), ("2026-12-20 20:00:00", "b", "b1", 9),
+              ("2026-11-01 10:00:00", "c", "b1", 0), ("2026-11-11 10:00:00", "c", "b1", 9),
+              ("2026-12-21 10:00:00", "d", "b1", 0), ("2026-12-22 10:00:00", "d", "b1", 5),
+              ("2026-12-10 10:00:00", "e", "b2", 4), ("bad time", "f", "b1", 9), ("2026-12-12 10:00:00", "g", "b1", "9")]
+        ft = finish_times(tv, {"b1": 9, "b2": 4}, "2026-12-22")
+        check("how long a book takes: finishers in the last 30 days and the median days from first page to last",
+              ft["b1"] == {"finished30": 2, "finishers": 3, "median_days": 2.5} and ft["b2"] == {"finished30": 1, "finishers": 1, "median_days": 0.0}
+              and "b3" not in ft, json.dumps(ft))
+        check("the pulse gives each book its finishers in the last 30 days and how long they took",
+              all(k in bk for k in ("finished30", "finishers", "median_days")) and bk["finishers"] == bk.get("finished")
+              and bk["finished30"] <= bk["finishers"] and (bk["median_days"] is None) == (bk["finishers"] == 0), str({k: bk.get(k) for k in ("finished", "finished30", "finishers", "median_days")}))
         st, _ = call(anon, "/api/desk/pulse")
         check("the pulse is for the desk only", st == 401)
 

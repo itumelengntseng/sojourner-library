@@ -1412,11 +1412,43 @@ def pulse_over_time(events, today, weeks=PULSE_WEEKS):
             "books": {k: {"active7": len(v["r7"]), "active30": len(v["r30"]), "weeks": v["weeks"]} for k, v in books.items()}}
 
 
+def finish_times(events, lasts, today):
+    """CL36: how long a book takes readers. From (time "YYYY-MM-DD HH:MM:SS", reader, book, page) page
+    events and each book's last page index: per book, readers whose first visit to the last page fell in
+    the last 30 days (today included), and the median days from a reader's first page of the book to
+    that first last-page visit, over every reader the log saw finish it."""
+    first, done = {}, {}
+    for t, reader, book, page in events:
+        try:
+            ts = datetime.datetime.strptime(t, "%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError):
+            continue
+        k = (reader, book)
+        if k not in first or ts < first[k]:
+            first[k] = ts
+        if book in lasts and isinstance(page, int) and page >= lasts[book] and (k not in done or ts < done[k]):
+            done[k] = ts
+    t0 = datetime.date.fromisoformat(today)
+    out = {}
+    for (reader, book), end in done.items():
+        b = out.setdefault(book, {"finished30": 0, "spans": []})
+        if 0 <= (t0 - end.date()).days < 30:
+            b["finished30"] += 1
+        b["spans"].append((end - first[(reader, book)]).total_seconds() / 86400)
+    res = {}
+    for book, b in out.items():
+        sp = sorted(b["spans"])
+        mid = len(sp) // 2
+        med = sp[mid] if len(sp) % 2 else (sp[mid - 1] + sp[mid]) / 2
+        res[book] = {"finished30": b["finished30"], "finishers": len(sp), "median_days": round(med, 1)}
+    return res
+
+
 def pulse():
     """Where signed-in readers stop: each reader's furthest page per book (from room.log),
     counted by chapter; and (CL31) who is reading now and pages per week.
     Free-sample visitors aren't counted: they can't be told apart."""
-    far, events = {}, []
+    far, events, timed = {}, [], []
     p = DATA / "room.log"
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():
@@ -1429,7 +1461,9 @@ def pulse():
             k = (e["reader"], e["book"])
             far[k] = max(far.get(k, -1), int(e.get("page", 0)))
             events.append((str(e.get("t", ""))[:10], e["reader"], e["book"]))
+            timed.append((str(e.get("t", "")), e["reader"], e["book"], e.get("page")))
     now = pulse_over_time(events, time.strftime("%Y-%m-%d"))
+    took = finish_times(timed, {b["slug"]: b["pages"] - 1 for b in ROOM.shelf}, time.strftime("%Y-%m-%d"))
     out = []
     for b in ROOM.shelf:
         slug, last = b["slug"], b["pages"] - 1
@@ -1450,6 +1484,7 @@ def pulse():
         t = now["books"].get(slug, {"active7": 0, "active30": 0, "weeks": [0] * PULSE_WEEKS})
         out.append({"slug": slug, "title": b["title"], "author": b["author"], "readers": len(mine), "finished": finished,
                     "active7": t["active7"], "active30": t["active30"], "weeks": t["weeks"],
+                    **took.get(slug, {"finished30": 0, "finishers": 0, "median_days": None}),
                     "chapters": [{"title": t, "stopped": stopped[i], "reached": reached[i]} for i, t in enumerate(titles)]})
     return {"books": out, "active7": now["active7"], "active30": now["active30"], "week_starts": now["week_starts"]}
 

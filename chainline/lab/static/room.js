@@ -545,11 +545,16 @@ if (page === "desk") {
         <p class="strip-ends" aria-hidden="true"><span>${esc(wk(starts[0]))}</span><span>This week</span></p>
         <ol class="sr">${bk.weeks.map((n, i) => `<li>Week from ${esc(wk(starts[i]))}: ${esc(n)} page${n === 1 ? "" : "s"}</li>`).join("")}</ol>`
         : `<p class="facts">No pages read in the last ${bk.weeks.length} weeks.</p>`; };
+    // CL36: how long a book takes readers, from first page to last
+    const days = d => d < 1 ? "under a day" : `${d} day${d === 1 ? "" : "s"}`;
+    const took = bk => `${esc(bk.finished30)} finished in the last 30 days · ${bk.finishers
+      ? `from first page to last took ${esc(days(bk.median_days))} (median of ${esc(ppl(bk.finishers))})` : "nobody has finished it since the log began"}`;
     $("#pulsenow").textContent = `Reading now: ${ppl(pd.active7 || 0)} in the last 7 days · ${ppl(pd.active30 || 0)} in the last 30.`;
     $("#pulse").innerHTML = (pd.books || []).map(bk => {
       const top = Math.max(1, ...bk.chapters.map(c => c.stopped));
       return `<div class="pulse"><h3>${esc(bk.title)} <span class="by">· ${esc(bk.author)}</span></h3>
         <p class="facts">${esc(bk.readers)} reader${bk.readers === 1 ? "" : "s"} · ${esc(bk.finished)} finished · ${esc(bk.active7)} reading in the last 7 days · ${esc(bk.active30)} in the last 30</p>
+        <p class="facts">${took(bk)}</p>
         ${weeks(bk)}
         ${bk.readers ? `<ol class="bars">${bk.chapters.map((c, i) => `<li><span class="ct">${esc(i + 1)}. ${esc(c.title)}</span>
           <span class="bt" aria-hidden="true"><span style="width:${c.stopped ? Math.max(3, 100 * c.stopped / top) : 0}%"></span></span>
