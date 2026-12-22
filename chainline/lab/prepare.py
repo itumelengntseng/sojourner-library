@@ -127,10 +127,26 @@ def book_swaps(chapters, pairs, override=None):
             if counts.get(a.lower(), 0) >= SWAP_MIN_EACH and counts.get(b.lower(), 0) >= SWAP_MIN_EACH]
 
 
+def load_glossary(folder):
+    """books/<slug>/glossary.json: {"words": {"word": "meaning"}}, written by the author.
+    Only entries with a meaning count; an empty or missing file means no marked words."""
+    p = folder / "glossary.json"
+    if not p.exists():
+        return {}
+    try:
+        words = json.loads(p.read_text(encoding="utf-8")).get("words", {})
+    except (ValueError, AttributeError):
+        print(f"  {folder.name}/glossary.json isn't valid JSON, so no words are marked.")
+        return {}
+    return {w.strip(): m.strip() for w, m in words.items()
+            if isinstance(w, str) and isinstance(m, str) and w.strip() and m.strip()}
+
+
 def lock_book(master, slug, folder, pairs):
     meta = json.loads((folder / "book.json").read_text(encoding="utf-8"))
     chapters = parse_book(folder)
     meta["swaps"] = book_swaps(chapters, pairs, meta.get("swaps"))
+    meta["glossary"] = load_glossary(folder)
     pages = paginate(chapters)
     key = derive(master, f"book:{slug}")
     aes = AESGCM(key)
@@ -147,7 +163,9 @@ def lock_book(master, slug, folder, pairs):
     meta["chapters"] = [t for _, t in meta["chapters"]]
     (out / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     pairs_txt = ", ".join("/".join(p) for p in meta["swaps"]) or "none (space marks only)"
-    print(f"Locked {meta['title']}: {len(pages)} pages in {len(meta['chapters'])} chapters. Word swaps: {pairs_txt}.")
+    gl = len(meta["glossary"])
+    print(f"Locked {meta['title']}: {len(pages)} pages in {len(meta['chapters'])} chapters. Word swaps: {pairs_txt}. "
+          f"Glossary: {gl} word{'' if gl == 1 else 's'}.")
     return meta
 
 

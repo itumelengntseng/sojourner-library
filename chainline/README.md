@@ -75,6 +75,8 @@ To load new drafts, put the manuscript files in a folder called `manuscripts` (T
 
 Each book is a folder in `books/` with a `book.json` and its chapters as `.md` files, one chapter per file, with `## Chapter title` at the top. After any change, run `python lab/prepare.py` again. Your readers and keys stay.
 
+**Glossary:** each book folder has a `glossary.json`. It starts empty. Add your words and meanings under "words", like `"seriti": "<your meaning>"`, then run `prepare.py`. Readers see those words with a dotted underline and tap one to read your meaning.
+
 ## Before real readers
 
 - **Word swaps:** `swaps.json` holds example twin words from your Ledger draft. Approve or remove each pair, because they change your prose for some readers.

@@ -14,6 +14,7 @@ import hmac
 import json
 import os
 import random
+import re
 import secrets
 import sys
 import threading
@@ -90,6 +91,8 @@ class Room:
         # each book carries the twin pairs its own voice uses (worked out by prepare.py)
         self.swaps = {b["slug"]: marks.Swaps(b.get("swaps", [])) for b in self.shelf}
         self.perms = [permutation(self.master, k) for k in range(FONT_POOL)]
+        # each book's glossary (written by the author): marked words a reader can tap
+        self.gloss = {b["slug"]: gloss_finder(b.get("glossary", {})) for b in self.shelf}
         self.sessions = {}   # sid -> {reader, font, exp, device}
         self.buckets = {}    # reader or ip -> [tokens, last time]
         self.hourly = {}     # reader -> list of times
@@ -107,7 +110,11 @@ class Room:
 
     def scramble(self, paras, font):
         perm = self.perms[font]
-        return [[["".join(perm.get(c, c) for c in t), em] for t, em in p] for p in paras]
+        return [[["".join(perm.get(c, c) for c in run[0]), *run[1:]] for run in p] for p in paras]
+
+    def scramble_text(self, text, font):
+        perm = self.perms[font]
+        return "".join(perm.get(c, c) for c in text)
 
     # pace --------------------------------------------------------------
     def pace_ok(self, who):
@@ -451,12 +458,55 @@ class Handler(BaseHTTPRequestHandler):
         page = ROOM.page(slug, n)
         page_id = f"{slug}:{n}"
         paras = marks.mark_page(page["paras"], ROOM.mark_key, code, page_id, ROOM.swaps[slug])
+        paras, used = mark_glossary(paras, *ROOM.gloss[slug])
         paras = ROOM.scramble(paras, font)
+        gloss = [{"word": ROOM.scramble_text(w, font), "meaning": ROOM.scramble_text(m, font)} for w, m in used]
         log("page", reader=rid or "public", book=slug, page=n)
         if rid:
             save_place(rid, slug, n)
-        return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras,
+        return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras, "gloss": gloss,
                                "lines": marks.chain_gaps(code), "code": f"{code:04d}"})
+
+
+def gloss_finder(words):
+    """A pattern that finds the glossary's words as whole words (any case; a phrase may be
+    joined by ordinary or no-break spaces), longest first, plus a lookup by lower case."""
+    if not words:
+        return None, {}
+    keys = sorted(words, key=len, reverse=True)
+    alt = "|".join(r"[ \u00a0]+".join(re.escape(part) for part in k.split()) for k in keys)
+    pat = re.compile(r"(?<![\w'’])(" + alt + r")(?![\w'’])", re.IGNORECASE | re.UNICODE)
+    return pat, {" ".join(k.lower().split()): (k, words[k]) for k in keys}
+
+
+def mark_glossary(paras, pat, lookup):
+    """Split runs so each glossary word is its own run [text, italic, n], where n points
+    into the list of (word, meaning) this page uses. Text is unchanged, so marks and
+    tracing are untouched."""
+    if not pat:
+        return paras, []
+    used, index = [], {}
+    out = []
+    for para in paras:
+        new = []
+        for run in para:
+            text, em = run[0], run[1]
+            last = 0
+            for m in pat.finditer(text):
+                key = " ".join(m.group(1).replace(marks.NBSP, " ").lower().split())
+                if key not in lookup:
+                    continue
+                if m.start() > last:
+                    new.append([text[last:m.start()], em])
+                if key not in index:
+                    index[key] = len(used)
+                    used.append(lookup[key])
+                new.append([m.group(1), em, index[key]])
+                last = m.end()
+            if last < len(text):
+                new.append([text[last:], em])
+        out.append(new)
+    return out, used
 
 
 def public_font(ip):

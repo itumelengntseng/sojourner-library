@@ -22,6 +22,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from docx2md import convert  # noqa: E402
 
 WORDS_PER_PAGE = 230  # same as lab/prepare.py
+GLOSSARY_NOTE = ("Your words and their meanings, e.g. \"seriti\": \"<your meaning>\". Readers tap a marked word to "
+                 "see its meaning. Only you write these; run prepare.py after any change.")
 
 
 def clean_italics(t):
@@ -48,6 +50,9 @@ def write_book(out, slug, meta, chapters):
     meta["words"] = sum(len(l.split()) for _, ls in chapters for l in ls if l != "---")
     meta["chapter_count"] = len(chapters)
     (d / "book.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+    gl = d / "glossary.json"
+    if not gl.exists():  # starts empty: the meanings are the author's to write
+        gl.write_text(json.dumps({"note": GLOSSARY_NOTE, "words": {}}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{slug}: {len(chapters)} chapters, {meta['words']:,} words, chapter one = {pages} free pages")
 
 

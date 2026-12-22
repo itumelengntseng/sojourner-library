@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 results = []
 skipped = []
+GLOSS_SAMPLE = "Sample meaning for the test only"
 SHOTS = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None  # save page screenshots here
 
 
@@ -115,6 +116,17 @@ def pages_check(base, slug):
         pg.click("#mode")
         check("the reading page turns paper, day and night", len({bg, day, night}) == 3 and pg.inner_text("#mode") == "Paper",
               f"{bg} / {day} / {night}")
+        if pg.query_selector(".text .gl"):
+            pg.click(".text .gl")
+            opened = pg.is_visible("#glossbox") and pg.evaluate("document.activeElement.id") == "gclose"
+            res = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+            pg.keyboard.press("Escape")
+            check("tapping a marked word opens its meaning; Esc closes it", opened and not res and not pg.is_visible("#glossbox"),
+                  ", ".join(res))
+            if SHOTS:
+                pg.click(".text .gl")
+                pg.screenshot(path=str(Path(SHOTS) / "glossary.png"))
+                pg.keyboard.press("Escape")
         by = pg.inner_text("#by")
         check("the reading page names the author", by == "Itumeleng Ntseng", by)
         look("/login", "sign-in page", "#f")
@@ -144,6 +156,10 @@ def main():
         ed = tmp / "placeholder-edition.md"
         placeholder_edition(ed)
         subprocess.run([py, "lab/import_books.py", "edition", str(ed), "books"], cwd=room, check=True)
+        gl = room / "books" / "placeholder-edition" / "glossary.json"
+        check("an imported book's glossary starts empty", json.loads(gl.read_text())["words"] == {})
+        # a placeholder sample, for this test only: the real meanings are the author's to write
+        gl.write_text(json.dumps({"words": {"placeholder": GLOSS_SAMPLE, "no such word here": "unused"}}))
     out = subprocess.run([py, "lab/prepare.py"], cwd=room, check=True, capture_output=True, text=True).stdout
     print(out.strip())
     if not books_arg:
@@ -198,8 +214,20 @@ def main():
         check("a reader signs in", st == 200)
         st, page = call(r1, f"/api/page?book={slug}&n={min(fp + 1, b['pages'] - 1)}")
         check("the reader reads past chapter one", st == 200)
-        copied = " ".join("".join(t for t, _ in para) for para in page["paras"])
+        copied = " ".join("".join(run[0] for run in para) for para in page["paras"])
         check("copied text is scrambled", " the " not in copied.lower(), copied[:50] + "…")
+
+        if not books_arg:
+            sys.path.insert(0, str(room / "lab"))
+            from prepare import permutation  # noqa: E402
+            master = (room / "data" / "keys" / "master.key").read_bytes()
+            marked = [run for para in page["paras"] for run in para if len(run) == 3]
+            g = page.get("gloss") or [{}]
+            plain = ["".join({v: k for k, v in permutation(master, k).items()}.get(c, c) for c in g[0].get("meaning", ""))
+                     for k in range(16)]
+            check("glossary words are marked, with the author's meaning (scrambled like the page)",
+                  len(marked) >= 1 and len(g) == 1 and GLOSS_SAMPLE in plain and g[0]["meaning"] != GLOSS_SAMPLE,
+                  f"{len(marked)} marked")
 
         desk = client()
         call(desk, "/api/desk/login", {"password": "deskpass123"})

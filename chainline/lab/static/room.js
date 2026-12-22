@@ -106,8 +106,11 @@ if (page === "reader") {
     if (status !== 200) { toast(data.message || data.error || "That page didn't open."); return; }
     n = data.n; total = data.total; store(key, n);
     $("#chapter").textContent = data.chapter || "";
+    gloss = data.gloss || [];
+    closeGloss();
     $("#text").innerHTML = data.paras.map(p => {
-      const html = p.map(([t, em]) => em ? `<em>${esc(t)}</em>` : esc(t)).join("");
+      const html = p.map(([t, em, g]) => { const w = g === undefined ? esc(t) : `<button type="button" class="gl" data-g="${esc(g)}">${esc(t)}</button>`;
+        return em ? `<em>${w}</em>` : w; }).join("");
       return `<p${p.length === 1 && p[0][0] === "· · ·" ? ' class="break"' : ""}>${html}</p>`;
     }).join("");
     $("#where").textContent = `Page ${n + 1} of ${total}`;
@@ -115,6 +118,22 @@ if (page === "reader") {
     lines(data.lines);
     window.scrollTo(0, 0);
   }
+  // glossary: tap a marked word to see the author's meaning
+  let gloss = [];
+  const box = document.createElement("div");
+  box.className = "glossbox"; box.id = "glossbox"; box.hidden = true; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Meaning");
+  document.body.append(box);
+  let opener = null;
+  function closeGloss() { box.hidden = true; if (opener) { opener.setAttribute("aria-expanded", "false"); opener = null; } }
+  $("#text").addEventListener("click", e => {
+    const b = e.target.closest(".gl"); if (!b) return;
+    const g = gloss[+b.dataset.g]; if (!g) return;
+    if (opener === b) { closeGloss(); b.focus(); return; }
+    closeGloss(); opener = b; b.setAttribute("aria-expanded", "true");
+    box.innerHTML = `<p class="gw">${esc(g.word)}</p><p class="gm">${esc(g.meaning)}</p><button type="button" class="btn small" id="gclose">Close</button>`;
+    box.hidden = false; $("#gclose").onclick = () => { const o = opener; closeGloss(); o && o.focus(); }; $("#gclose").focus();
+  });
+  addEventListener("keydown", e => { if (e.key === "Escape" && !box.hidden) { const o = opener; closeGloss(); o && o.focus(); } });
   $("#prev").onclick = () => n > 0 && show(n - 1);
   $("#next").onclick = () => n < total - 1 && show(n + 1);
   addEventListener("keydown", e => { if (e.key === "ArrowRight") $("#next").click(); if (e.key === "ArrowLeft") $("#prev").click(); });
