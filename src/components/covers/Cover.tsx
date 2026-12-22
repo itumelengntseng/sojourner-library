@@ -62,20 +62,20 @@ export const COVERS: Record<string, CoverSpec> = {
 
 const FALLBACK: CoverSpec = COVERS["draft-untitled"];
 
-export function Cover({ slug, title, series, size = "md", still = false }: { slug: string; title: string; series?: string; size?: "sm" | "md" | "lg"; still?: boolean }) {
+export function Cover({ slug, title, series, size = "md", still = false, delay = 0 }: { slug: string; title: string; series?: string; size?: "sm" | "md" | "lg"; still?: boolean; delay?: number }) {
   const spec = COVERS[slug] ?? FALLBACK;
   const id = `cv-${slug}`;
   const w = size === "lg" ? "w-full max-w-[20rem]" : size === "sm" ? "w-28" : "w-full";
   return (
-    <figure className={`cover group relative aspect-[2/3] overflow-hidden rounded-[3px] shadow-[0_18px_40px_-12px_rgba(0,0,0,.85)] ${w} ${still ? "cover-still" : ""}`}>
+    <figure style={{ ["--cover-delay" as string]: `${-delay}s` }} className={`cover group relative aspect-[2/3] overflow-hidden rounded-[3px] shadow-[0_18px_40px_-12px_rgba(0,0,0,.85)] ${w} ${still ? "cover-still" : ""}`}>
       <svg viewBox="0 0 200 300" className="absolute inset-0 h-full w-full" role="img" aria-label={`Cover: ${spec.a.caption} dissolving into ${spec.b.caption.toLowerCase()}`}>
-        <g className="cover-scene-a">
-          <Sky id={`${id}-a`} p={spec.a.p} />
-          {spec.a.scene(spec.a.p)}
-        </g>
         <g className="cover-scene-b">
           <Sky id={`${id}-b`} p={spec.b.p} />
           {spec.b.scene(spec.b.p)}
+        </g>
+        <g className="cover-scene-a">
+          <Sky id={`${id}-a`} p={spec.a.p} />
+          {spec.a.scene(spec.a.p)}
         </g>
         <rect width="200" height="300" fill={`url(#${id}-sheen)`} />
         <defs>

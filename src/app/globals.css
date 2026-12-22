@@ -101,8 +101,7 @@ body {
 @keyframes cover-drift { from { transform: translateX(0); } to { transform: translateX(-6px); } }
 @keyframes cover-twinkle { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
 @keyframes cover-lamp { 0%, 100% { opacity: .85; } 50% { opacity: 1; } }
-.cover-scene-a { animation: cover-dissolve 16s ease-in-out infinite; }
-.cover:nth-of-type(2n) .cover-scene-a { animation-delay: -5s; }
+.cover-scene-a { animation: cover-dissolve 16s ease-in-out infinite; animation-delay: var(--cover-delay, 0s); }
 .cover-drift { animation: cover-drift 9s ease-in-out infinite alternate; }
 .cover-drift-slow { animation: cover-drift 14s ease-in-out infinite alternate; }
 .cover-twinkle { animation: cover-twinkle 3.5s ease-in-out infinite; }
