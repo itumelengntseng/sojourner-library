@@ -39,7 +39,7 @@ Priority order, top first. Each task ≤ ~1 h. `[x]` = done & verified (see STAT
   - AC: e2e asks "can I finish by Friday" and gets an answer.
 - [x] **T17 Highlights & margin notes** — select text → highlight / note; margin rail; persisted.
   - AC: e2e highlight + note survive reload.
-- [ ] **T18 Reading ledger** — history, hours per book, streaks, notes export (Markdown download).
+- [x] **T18 Reading ledger** — history, hours per book, streaks, notes export (Markdown download).
   - AC: unit tests for streaks/export; e2e sees ledger + downloads export.
 
 ## P2 — Supabase & owner tools
