@@ -294,6 +294,10 @@ class Handler(BaseHTTPRequestHandler):
                                     "accessible": bool(v.get("accessible")),
                                     "status": v["status"], "devices": len(v["devices"]), "pattern": marks.chain_gaps(v["code"])}
                                    for k, v in rs.items()])
+        if path == "/api/desk/pulse":
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            return self.send(200, pulse())
         if path == "/api/desk/log":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -529,6 +533,51 @@ def mark_glossary(paras, pat, lookup):
                 new.append([text[last:], em])
         out.append(new)
     return out, used
+
+
+def chapter_pages(slug):
+    """Which chapter each page of a book belongs to (cached)."""
+    key = "ch:" + slug
+    if key not in ROOM.words:
+        ROOM.words[key] = [ROOM.page(slug, n)["ch"] for n in range(ROOM.metas[slug]["pages"])]
+    return ROOM.words[key]
+
+
+def pulse():
+    """Where signed-in readers stop: each reader's furthest page per book (from room.log),
+    counted by chapter. Free-sample visitors aren't counted: they can't be told apart."""
+    far = {}
+    p = DATA / "room.log"
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("event") != "page" or e.get("reader") in (None, "public") or e.get("book") not in ROOM.metas:
+                continue
+            k = (e["reader"], e["book"])
+            far[k] = max(far.get(k, -1), int(e.get("page", 0)))
+    out = []
+    for b in ROOM.shelf:
+        slug, last = b["slug"], b["pages"] - 1
+        raw = chapter_pages(slug)
+        pos = {c: i for i, c in enumerate(sorted(set(raw)))}  # a chapter with no pages has no title on the shelf
+        chs = [pos[c] for c in raw]
+        titles = b["chapters"]
+        stopped, reached = [0] * len(titles), [0] * len(titles)
+        finished = 0
+        mine = [min(v, last) for (r, s), v in far.items() if s == slug]
+        for v in mine:
+            if v >= last:
+                finished += 1
+            else:
+                stopped[chs[v]] += 1
+            for c in range(chs[v] + 1):
+                reached[c] += 1
+        out.append({"slug": slug, "title": b["title"], "author": b["author"], "readers": len(mine), "finished": finished,
+                    "chapters": [{"title": t, "stopped": stopped[i], "reached": reached[i]} for i, t in enumerate(titles)]})
+    return out
 
 
 def public_font(ip):

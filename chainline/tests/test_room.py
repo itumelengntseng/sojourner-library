@@ -294,6 +294,17 @@ def main():
         st, _ = call(anon, "/api/room")
         check("your room needs sign-in", st == 401)
 
+        # CL5: pulse — where readers stop, by chapter
+        st, pl = call(desk, "/api/desk/pulse")
+        bk = next((x for x in pl if x["slug"] == slug), {}) if st == 200 else {}
+        chs = bk.get("chapters", [])
+        check("the pulse counts each reader once, in the chapter they stopped",
+              bk.get("readers") == 2 and len(chs) >= 2 and chs[1]["stopped"] == 2 and chs[0]["reached"] == 2
+              and sum(c["stopped"] for c in chs) + bk.get("finished", 0) == 2,
+              str([(c["stopped"], c["reached"]) for c in chs]))
+        st, _ = call(anon, "/api/desk/pulse")
+        check("the pulse is for the desk only", st == 401)
+
         try:
             pages_check(base, slug)
         except Exception as e:  # a broken page shows as a failure, not a crash

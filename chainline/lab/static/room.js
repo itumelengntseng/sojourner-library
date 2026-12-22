@@ -189,6 +189,15 @@ if (page === "desk") {
       <button class="btn small" data-acc="${esc(r.id)}" data-on="${r.accessible ? "" : "1"}">${r.accessible ? "Accessible mode off" : "Accessible mode on"}</button></div></td></tr>`).join("") : `<tr><td colspan="4">No readers yet. Add one below.</td></tr>`;
     document.querySelectorAll("#readers button[data-id]").forEach(b => b.onclick = async () => { await api("/api/desk/status", {id: b.dataset.id, status: b.dataset.s, clear_devices: !!b.dataset.clear}); load(); });
     document.querySelectorAll("#readers button[data-acc]").forEach(b => b.onclick = async () => { await api("/api/desk/accessible", {id: b.dataset.acc, on: !!b.dataset.on}); load(); });
+    const pl = await api("/api/desk/pulse");
+    $("#pulse").innerHTML = (pl.data || []).map(bk => {
+      const top = Math.max(1, ...bk.chapters.map(c => c.stopped));
+      return `<div class="pulse"><h3>${esc(bk.title)} <span class="by">· ${esc(bk.author)}</span></h3>
+        <p class="facts">${esc(bk.readers)} reader${bk.readers === 1 ? "" : "s"} · ${esc(bk.finished)} finished</p>
+        ${bk.readers ? `<ol class="bars">${bk.chapters.map((c, i) => `<li><span class="ct">${esc(i + 1)}. ${esc(c.title)}</span>
+          <span class="bt" aria-hidden="true"><span style="width:${c.stopped ? Math.max(3, 100 * c.stopped / top) : 0}%"></span></span>
+          <span class="bn">${esc(c.stopped)} stopped · ${esc(c.reached)} reached</span></li>`).join("")}</ol>` : ""}</div>`;
+    }).join("") || "<p>No books on the shelf.</p>";
     const lg = await api("/api/desk/log");
     $("#log").innerHTML = lg.data.slice(0, 25).map(l => `<tr><td>${esc(l.t)}</td><td>${esc(l.event)}</td><td>${esc(l.reader || "")}</td><td>${esc(l.page ?? "")}</td></tr>`).join("");
   }

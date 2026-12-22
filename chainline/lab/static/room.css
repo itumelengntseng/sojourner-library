@@ -116,3 +116,13 @@ body.reading .bar{background:#f6f2e8f2}body.reading.day .bar{background:#fffffff
 .glossbox .gw{font:600 17px/1.3 RoomSession,Literata,Georgia,serif;margin:0 0 4px}
 .glossbox .gm{font:400 17px/1.5 RoomSession,Literata,Georgia,serif;margin:0 0 10px}
 .glossbox .btn{color:inherit;border-color:currentColor}
+/* the desk's pulse: one bar per chapter */
+.pulse{margin:18px 0 26px}
+.pulse h3{font:800 17px/1.25 var(--label);margin:0}
+.pulse h3 .by{font-weight:400}
+.pulse .facts{color:var(--quiet);margin:2px 0 10px;font-size:14px}
+.bars{list-style:none;padding:0;margin:0}
+.bars li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:2px 12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.bars .bt{display:block;height:10px;background:var(--rule)}
+.bars .bt span{display:block;height:100%;background:var(--ink)}
+.bars .bn{grid-column:1 / -1;color:var(--quiet);font-size:13px}
