@@ -240,6 +240,14 @@ def pages_check(base, slug, b_pages):
         pg.click("#in button")
         pg.wait_for_selector("#work:not([hidden]) #readers tr")
         look("/desk", "desk (open)", "#work:not([hidden]) #readers tr")
+        # CL27 in the browser: the recent activity can show one kind of event
+        pg.select_option("#lshow", "login")
+        pg.wait_for_function("[...document.querySelectorAll('#log tr td:nth-child(2)')].every(td => td.textContent.startsWith('login'))")
+        kinds = pg.eval_on_selector_all("#log tr td:nth-child(2)", "els => els.map(e => e.textContent)")
+        who_col = pg.eval_on_selector_all("#log tr td:nth-child(3)", "els => els.map(e => e.textContent)")
+        check("the desk's recent activity shows one kind of event, with readers' names",
+              kinds and all(k.startswith("login") for k in kinds) and any("Test Reader" in w for w in who_col), f"{len(kinds)} rows")
+        pg.select_option("#lshow", "")
         # CL23 in the browser: the activity form downloads a file and says how many events it holds
         with pg.expect_download() as dl:
             pg.click("#logf button")
@@ -854,6 +862,18 @@ def main():
               (st_p, st_in, st_r, st_bad, st_none, st_anon2) == (200, 401, 200, 400, 404, 401)
               and "reader_paused" in evs and "reader_reopened" in evs and state == "active",
               f"{st_p} {st_in} {st_r} {st_bad} {st_none} {st_anon2} {evs}")
+        # CL27: the desk's recent activity names readers and books, and shows one kind of event if asked
+        st_l, recent = call(desk, "/api/desk/log")
+        st_lq, recent_q = call(desk, "/api/desk/log?event=quote")
+        st_la, _ = call(anon, "/api/desk/log")
+        old_row = list(_csv.reader(body_old.lstrip("\ufeff").splitlines()))[1]
+        check("recent activity names readers and books, newest first, one kind of event if asked; pages count from 1",
+              st_l == 200 and 0 < len(recent) <= 60 and recent[0]["time"] >= recent[-1]["time"]
+              and any(x["reader"] == "Minutes Reader" for x in recent) and all("reader" in x and "book" in x for x in recent)
+              and st_lq == 200 and len(recent_q) == 10 and all(x["event"] == "quote" and x["reader"] == "Test Reader"
+                                                               and x["book"] == "Placeholder Edition" for x in recent_q)
+              and st_la == 401 and old_row[5] == "1",
+              f"{len(recent)} recent, {len(recent_q)} quotes, first page {old_row[5]}")
         check("a bad range is refused, a formula stays text, and only the desk downloads",
               bad == [400, 400, 400] and st_anon == 401 and any(r[4] == "'=HYPERLINK(1)" for r in rows[1:]), f"{bad} {st_anon}")
 

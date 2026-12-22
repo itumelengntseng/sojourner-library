@@ -462,9 +462,18 @@ if (page === "desk") {
           <span class="bt" aria-hidden="true"><span style="width:${c.stopped ? Math.max(3, 100 * c.stopped / top) : 0}%"></span></span>
           <span class="bn">${esc(c.stopped)} stopped · ${esc(c.reached)} reached</span></li>`).join("")}</ol>` : ""}</div>`;
     }).join("") || "<p>No books on the shelf.</p>";
-    const lg = await api("/api/desk/log");
-    $("#log").innerHTML = lg.data.slice(0, 25).map(l => `<tr><td>${esc(l.t)}</td><td>${esc(l.event)}</td><td>${esc(l.reader || "")}</td><td>${esc(l.page ?? "")}</td></tr>`).join("");
+    drawLog();
   }
+  // recent activity: readers by name and books by title, one kind of event if chosen (as the download reads it)
+  $("#lshow").innerHTML = $("#lev").innerHTML;
+  async function drawLog() {
+    const ev = $("#lshow").value;
+    const lg = await api("/api/desk/log" + (ev ? "?event=" + encodeURIComponent(ev) : ""));
+    $("#log").innerHTML = (lg.data || []).map(l => `<tr><td>${esc(l.time)}</td><td>${esc(l.event)}${l.details ? `<br><span class="by">${esc(l.details)}</span>` : ""}</td>
+      <td>${esc(l.reader || "")}${l.email ? `<br>${esc(l.email)}` : ""}</td><td>${esc(l.book || "")}${l.page !== "" && l.page !== undefined ? ` · page ${esc(l.page)}` : ""}</td></tr>`).join("")
+      || `<tr><td colspan="4">${ev ? "No events of that kind yet." : "Nothing has happened yet."}</td></tr>`;
+  }
+  $("#lshow").onchange = drawLog;
   const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   $("#lto").value = isoDay(new Date()); $("#lfrom").value = isoDay(new Date(Date.now() - 29 * 86400000));
   $("#logf").onsubmit = async e => {

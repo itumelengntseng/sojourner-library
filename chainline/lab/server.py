@@ -445,9 +445,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/desk/log":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
-            p = DATA / "room.log"
-            lines = p.read_text(encoding="utf-8").splitlines()[-60:] if p.exists() else []
-            return self.send(200, [json.loads(x) for x in reversed(lines)])
+            # the newest 60 events (of one kind, if asked), named as in the download
+            rows = log_rows(q.get("event", "").strip())
+            return self.send(200, [dict(zip(LOG_COLUMNS, r)) for r in reversed(rows[-60:])])
         return self.send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -809,26 +809,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "The first day comes after the last."})
         if (to - frm).days > LOG_CSV_MAX_DAYS:
             return self.send(400, {"error": f"Choose {LOG_CSV_MAX_DAYS + 1} days at most."})
-        event = q.get("event", "").strip()
-        rs, titles = readers(), {b["slug"]: b["title"] for b in ROOM.shelf}
-        lo, hi = frm.isoformat(), to.isoformat() + " 99"
-        rows = []
-        p = DATA / "room.log"
-        if p.exists():
-            for line in p.read_text(encoding="utf-8").splitlines():
-                try:
-                    e = json.loads(line)
-                except ValueError:
-                    continue
-                t = str(e.get("t", ""))
-                if not lo <= t <= hi or (event and e.get("event") != event):
-                    continue
-                rid = e.get("reader", "")
-                r = rs.get(rid)
-                book = e.get("book", "")
-                rest = "; ".join(f"{k}={v}" for k, v in e.items() if k not in ("t", "event", "reader", "book", "page") and v != "")
-                rows.append([t, e.get("event", ""), r["name"] if r else ("free-sample visitor" if rid == "public" else rid),
-                             r["email"] if r else "", titles.get(book, book), e.get("page", ""), rest])
+        rows = log_rows(q.get("event", "").strip(), frm.isoformat(), to.isoformat() + " 99")
 
         def cell(v):
             v = str(v)
@@ -836,7 +817,7 @@ class Handler(BaseHTTPRequestHandler):
             return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["time", "event", "reader", "email", "book", "page", "details"])
+        w.writerow(LOG_COLUMNS)
         for row in rows:
             w.writerow([cell(v) for v in row])
         name = f"chainline-activity-{frm.isoformat()}-to-{to.isoformat()}.csv"
@@ -1227,6 +1208,35 @@ def chapter_pages(slug):
     if key not in ROOM.words:
         ROOM.words[key] = [ROOM.page(slug, n)["ch"] for n in range(ROOM.metas[slug]["pages"])]
     return ROOM.words[key]
+
+
+LOG_COLUMNS = ["time", "event", "reader", "email", "book", "page", "details"]
+
+
+def log_rows(event="", lo="", hi="\uffff"):
+    """room.log as rows for the desk, oldest first: readers by name and email, books by title.
+    Only one kind of event if asked, and only times from lo to hi (as text, "2026-12-22 ...")."""
+    rs, titles = readers(), {b["slug"]: b["title"] for b in ROOM.shelf}
+    rows = []
+    p = DATA / "room.log"
+    if not p.exists():
+        return rows
+    for line in p.read_text(encoding="utf-8").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        t = str(e.get("t", ""))
+        if not lo <= t <= hi or (event and e.get("event") != event):
+            continue
+        rid = e.get("reader", "")
+        r = rs.get(rid)
+        book = e.get("book", "")
+        page = e["page"] + 1 if isinstance(e.get("page"), int) else ""  # as readers count pages: the first is page 1
+        rest = "; ".join(f"{k}={v}" for k, v in e.items() if k not in ("t", "event", "reader", "book", "page") and v != "")
+        rows.append([t, e.get("event", ""), r["name"] if r else ("free-sample visitor" if rid == "public" else rid),
+                     r["email"] if r else "", titles.get(book, book), page, rest])
+    return rows
 
 
 def page_words(slug):

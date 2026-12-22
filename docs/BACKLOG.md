@@ -57,10 +57,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA83 (22 Dec) QA pass across both houses after CL23–CL25 and L6.
 - [x] CL26 (22 Dec; defect found in QA83) Pausing or reopening a reader at the desk wasn't logged (so it never showed in the activity download), any status string was stored (a typo would lock a reader out for good), and an unknown reader answered "ok". Now: only active/paused, unknown → 404, and `reader_paused` / `reader_reopened` / `devices_cleared` are logged.
 
-### Ideas for run 20 (not started; each adds something a reader or Itu can use)
-- CL27 Recent activity on the desk shows reader names (not ids) and an event filter, using the same reading as the download.
-- CL28 "Your reading" in Your room: pages read per day for the last 14 days and total minutes, the reader's own (as the desk's one-reader view).
-- L7 Library: the Writer's Room previews the Chainline card (colour field, title, "Itumeleng Ntseng", subtitle) in the Send to Chainline form as Itu edits it.
+### Proposals, run 20 (22 Dec; each adds something a reader or Itu can use)
+- [x] CL27 (22 Dec) Recent activity on the desk shows reader names (not ids) and books by title, with an event filter, read the same way as the download.
+- [ ] CL28 "Your reading" in Your room: the reader's own pages read per day for the last 14 days, as bars, and about how many minutes in all.
+- [ ] L7 The Send to Chainline form previews the Chainline card (colour field, title, subtitle, "Itumeleng Ntseng") live as Itu edits it.
+- [ ] QA84 QA pass across both houses after CL27, CL28 and L7.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
