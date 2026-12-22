@@ -59,7 +59,7 @@ Content for all of these (family members, eras, scenes, rules, treatments) must 
 the app ships empty structures and editors, never invented canon.
 
 ### a. Lineage Explorer — interactive Ntseng family tree across eras
-- [ ] **L1 Data model** — `lineage/*.yaml` (or `lineage_people`, `lineage_links` tables with owner-write/member-read RLS): person {id, name, era, born?, died?, canon: historical|composite|both, notes_owner_only}, link {parent, child, kind}. Validation + unit tests.
+- [x] **L1 Data model** — `lineage/*.yaml` (or `lineage_people`, `lineage_links` tables with owner-write/member-read RLS): person {id, name, era, born?, died?, canon: historical|composite|both, notes_owner_only}, link {parent, child, kind}. Validation + unit tests.
   - AC: parser rejects cycles and dangling ids; canon filter tested.
 - [ ] **L2 Layout engine** — generational layout (era bands left→right, generations top→bottom), pure function, unit-tested with a fixture of placeholder people ("Person A", "Person B").
 - [ ] **L3 Explorer page** `/lineage` — SVG tree with era bands styled as courtyard wall courses; pan/zoom; keyboard focus moves along relationships.
@@ -75,5 +75,5 @@ the app ships empty structures and editors, never invented canon.
 ### e. Pitch Room
 - [ ] P1 password-gated route (separate from membership; hashed passphrase per pitch, expiring), P2 treatment pages from Markdown, P3 print/PDF styles.
 
-**Now building:** L1 (Lineage data model).
+**Now building:** L2 (generational layout engine).
 

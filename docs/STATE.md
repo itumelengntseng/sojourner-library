@@ -18,10 +18,11 @@ npm run build && npm run e2e    # end-to-end (Playwright, demo mode; uses codes 
   T08 membership-card sign-in + proxy gate · T09 Front Hall covers · T10 halls/shelves ·
   T11 book detail · T12 checkout + due slip · T13 reader (scroll) · T14 reader (paged) ·
   T15 expiry lock/renew · T16 time widgets + query box · T17 highlights & margin notes.
-- Verified: 105 unit tests green; 17 Playwright e2e (desktop) green; RLS suite green; `next build` passes.
+- T22 QA pass — see `docs/QA.md` (axe 0 violations incl. all reader themes; no overflow at 375 px; RLS suite; security review).
+- Verified: 113 unit tests green; 21 Playwright e2e green (incl. axe + 375 px); RLS suite green; `next build` and `eslint` clean.
 
 ## In progress
-- T22 Full QA pass (a11y, 375 px, performance, RLS re-check).
+- Next iteration a. Lineage Explorer — L1 done (data model + validation in `src/lib/lineage/model.ts`, empty `content/lineage/lineage.yaml` for Itu to fill).
 
 ## Known issues
 - Reader ships a whole manuscript to the client per open (~150 KB for samples). Fine to ~1 MB; chunk per chapter if real manuscripts are far larger.
@@ -29,7 +30,7 @@ npm run build && npm run e2e    # end-to-end (Playwright, demo mode; uses codes 
 - Sessions credit forward progress only (≤ 2,500 words per step) — big jumps via Contents are treated as navigation, not reading.
 
 ## NEXT TASK
-- T22 QA pass, then write NEXT ITERATION in BACKLOG.md and start the Lineage Explorer.
+- L2 Lineage layout engine (pure function: era bands × generations → x/y positions; unit tests with placeholder fixture), then L3 `/lineage` page.
 
 ## NEEDS ITU
 Full steps in `docs/SETUP.md`.
@@ -56,3 +57,4 @@ Full steps in `docs/SETUP.md`.
 - **Owner cannot read readers' loans/notes** (privacy); owner sees member list.
 - **Owner's room never deletes manuscripts** (safety rail); re-shelving replaces text for the same work+canon.
 - **Invited role** comes from the `invites` table, never from user-editable metadata.
+- **Lineage content** lives in `content/lineage/lineage.yaml` (empty until Itu writes it); people can be canon-tagged and spoiler-gated with `reveal_after: <work>` (hidden from guests until they finish that work).

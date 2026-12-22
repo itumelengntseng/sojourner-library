@@ -1,0 +1,22 @@
+# The Ntseng lineage — written by Itu only. The app never invents people or relationships.
+# Shape (remove the leading "# " to use):
+#
+# eras:
+#   - id: era-1
+#     label: "First era"          # your own label
+#     from: 1890                  # optional years
+#     to: 1930
+# people:
+#   - id: person-a                # lowercase slug, unique
+#     name: "Name"
+#     era: era-1
+#     canon: both                 # historical | composite | both
+#     born: 1901                  # optional
+#     died: 1960                  # optional
+#     reveal_after: sojourner-1   # optional: hide from readers until they have finished this work
+# links:
+#   - { parent: person-a, child: person-b }
+#   - { spouse: [person-a, person-c] }
+eras: []
+people: []
+links: []
