@@ -319,6 +319,15 @@ def pages_check(base, slug, b_pages):
         took_line = pg.inner_text("#pulse .pulse")
         check("the desk's pulse says how many finished in the last 30 days and how long first page to last took",
               "finished in the last 30 days · " in took_line and ("took " in took_line or "nobody has finished it" in took_line), took_line[:200])
+        # CL38 in the browser: a reader gone quiet is listed, and "See" opens them in One reader
+        qline = " ".join(pg.inner_text("#pulse .quiet").split()) if pg.query_selector("#pulse .quiet") else ""
+        if pg.query_selector("#pulse button[data-oner]"):
+            pg.click("#pulse button[data-oner]")
+            pg.wait_for_function("document.querySelector('#rdetail').textContent.includes('Gone Quiet Reader')")
+        foc = pg.evaluate("document.activeElement && document.activeElement.id")
+        check("the desk's pulse lists readers gone quiet, and See opens one in the One reader view",
+              "Gone Quiet Reader · stopped at page 2" in qline and "20 days ago" in qline and foc == "rd"
+              and "Gone Quiet Reader" in pg.inner_text("#rdetail"), f"{qline[:120]!r} focus {foc}")
         check("the desk's pulse says who is reading now and draws pages a week (with a list for screen readers)",
               now_line.startswith("Reading now: ") and "in the last 7 days" in now_line and strips >= 8 and strips % 8 == 0
               and spoken.count("Week from") == 8, f"{now_line} · {strips} columns")
@@ -982,6 +991,26 @@ def main():
         check("the pulse gives each book its finishers in the last 30 days and how long they took",
               all(k in bk for k in ("finished30", "finishers", "median_days")) and bk["finishers"] == bk.get("finished")
               and bk["finished30"] <= bk["finishers"] and (bk["median_days"] is None) == (bk["finishers"] == 0), str({k: bk.get(k) for k in ("finished", "finished30", "finishers", "median_days")}))
+        # CL38: readers gone quiet — no page in 14+ days, not finished
+        from server import quiet_readers  # noqa: E402
+        qv = [("2026-12-01 09:00:00", "a", "b1", 3), ("2026-12-02 09:00:00", "a", "b1", 5),
+              ("2026-11-01 09:00:00", "b", "b1", 2), ("2026-12-09 09:00:00", "c", "b1", 4), ("2026-12-08 23:00:00", "d", "b1", 1),
+              ("2026-11-01 09:00:00", "e", "b1", 9), ("2026-12-20 09:00:00", "f", "b1", 2), ("2026-11-01 09:00:00", "f", "b1", 7),
+              ("2026-11-01 09:00:00", "g", "b9", 1), ("bad", "h", "b1", 1), ("2026-11-01 09:00:00", "i", "b1", "3")]
+        qq = quiet_readers(qv, {"b1": 9}, "2026-12-22")
+        check("readers gone quiet: latest page 14+ days ago, not finished, furthest page kept, longest quiet first",
+              [x["reader"] for x in qq.get("b1", [])] == ["b", "a", "d"] and qq["b1"][1] == {"reader": "a", "furthest": 5, "last": "2026-12-02", "days": 20}
+              and qq["b1"][2]["days"] == 14 and "b9" not in qq, json.dumps(qq)[:240])
+        call(desk, "/api/desk/add", {"name": "Gone Quiet Reader", "email": "gonequiet@example.com", "password": "gonequiet1"})
+        gq = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Gone Quiet Reader")["id"]
+        old = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 20 * 86400))
+        with open(room / "data" / "room.log", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": old, "event": "page", "reader": gq, "book": slug, "page": 1}) + "\n")
+        bkq = next(x for x in call(desk, "/api/desk/pulse")[1]["books"] if x["slug"] == slug)
+        mineq = [q for q in bkq.get("quiet", []) if q["reader"] == gq]
+        check("the desk's pulse lists a reader gone quiet on a book, by name, with where they stopped",
+              len(mineq) == 1 and mineq[0]["name"] == "Gone Quiet Reader" and mineq[0]["page"] == 2 and mineq[0]["days"] == 20
+              and mineq[0]["chapter"] == bkq["chapters"][0]["title"] and all(q["reader"] != tid for q in bkq["quiet"]), str(bkq.get("quiet"))[:200])
         st, _ = call(anon, "/api/desk/pulse")
         check("the pulse is for the desk only", st == 401)
 

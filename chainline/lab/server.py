@@ -1444,6 +1444,35 @@ def finish_times(events, lasts, today):
     return res
 
 
+QUIET_DAYS = 14
+
+
+def quiet_readers(events, lasts, today, days=QUIET_DAYS):
+    """CL38: readers gone quiet on a book. From (time, reader, book, page) page events and each book's
+    last page index: per book, readers whose latest page of it is `days` or more days before today and who
+    never reached its last page, with their furthest page and the day they last read it (longest quiet first)."""
+    latest, far = {}, {}
+    for t, reader, book, page in events:
+        if not isinstance(page, int):
+            continue
+        try:
+            d = datetime.date.fromisoformat(str(t)[:10])
+        except ValueError:
+            continue
+        k = (reader, book)
+        latest[k] = max(latest.get(k, d), d)
+        far[k] = max(far.get(k, -1), page)
+    t0 = datetime.date.fromisoformat(today)
+    out = {}
+    for (reader, book), d in latest.items():
+        if book not in lasts or far[(reader, book)] >= lasts[book] or (t0 - d).days < days:
+            continue
+        out.setdefault(book, []).append({"reader": reader, "furthest": far[(reader, book)], "last": d.isoformat(), "days": (t0 - d).days})
+    for v in out.values():
+        v.sort(key=lambda x: (-x["days"], x["reader"]))
+    return out
+
+
 def pulse():
     """Where signed-in readers stop: each reader's furthest page per book (from room.log),
     counted by chapter; and (CL31) who is reading now and pages per week.
@@ -1463,7 +1492,10 @@ def pulse():
             events.append((str(e.get("t", ""))[:10], e["reader"], e["book"]))
             timed.append((str(e.get("t", "")), e["reader"], e["book"], e.get("page")))
     now = pulse_over_time(events, time.strftime("%Y-%m-%d"))
-    took = finish_times(timed, {b["slug"]: b["pages"] - 1 for b in ROOM.shelf}, time.strftime("%Y-%m-%d"))
+    lasts = {b["slug"]: b["pages"] - 1 for b in ROOM.shelf}
+    took = finish_times(timed, lasts, time.strftime("%Y-%m-%d"))
+    quiet = quiet_readers(timed, lasts, time.strftime("%Y-%m-%d"))
+    people = load("readers.json", {})
     out = []
     for b in ROOM.shelf:
         slug, last = b["slug"], b["pages"] - 1
@@ -1485,6 +1517,10 @@ def pulse():
         out.append({"slug": slug, "title": b["title"], "author": b["author"], "readers": len(mine), "finished": finished,
                     "active7": t["active7"], "active30": t["active30"], "weeks": t["weeks"],
                     **took.get(slug, {"finished30": 0, "finishers": 0, "median_days": None}),
+                    "quiet": [{"reader": q["reader"], "name": people[q["reader"]]["name"], "page": min(q["furthest"], last) + 1,
+                               "chapter": titles[chs[min(q["furthest"], last)]] if chs[min(q["furthest"], last)] < len(titles) else "",
+                               "last": q["last"], "days": q["days"]}
+                              for q in quiet.get(slug, []) if q["reader"] in people],
                     "chapters": [{"title": t, "stopped": stopped[i], "reached": reached[i]} for i, t in enumerate(titles)]})
     return {"books": out, "active7": now["active7"], "active30": now["active30"], "week_starts": now["week_starts"]}
 

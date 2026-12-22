@@ -561,6 +561,10 @@ if (page === "desk") {
         <p class="strip-ends" aria-hidden="true"><span>${esc(wk(starts[0]))}</span><span>This week</span></p>
         <ol class="sr">${bk.weeks.map((n, i) => `<li>Week from ${esc(wk(starts[i]))}: ${esc(n)} page${n === 1 ? "" : "s"}</li>`).join("")}</ol>`
         : `<p class="facts">No pages read in the last ${bk.weeks.length} weeks.</p>`; };
+    // CL38: readers gone quiet on this book (no page in 14+ days, not finished), each one click from the One reader view
+    const quiet = bk => (bk.quiet || []).length ? `<p class="kicker" style="margin:10px 0 4px">Gone quiet · ${esc(bk.quiet.length)} (no page in 14 days or more, not finished)</p>
+      <ul class="plain quiet">${bk.quiet.map(q => `<li><b>${esc(q.name)}</b> · stopped at page ${esc(q.page)}${q.chapter ? `, ${esc(q.chapter)}` : ""} · last read ${esc(wk(q.last))}, ${esc(q.days)} days ago
+        <button type="button" class="btn small" data-oner="${esc(q.reader)}">See ${esc(q.name)}<span class="sr"> in One reader</span></button></li>`).join("")}</ul>` : "";
     // CL36: how long a book takes readers, from first page to last
     const days = d => d < 1 ? "under a day" : `${d} day${d === 1 ? "" : "s"}`;
     const took = bk => `${esc(bk.finished30)} finished in the last 30 days · ${bk.finishers
@@ -571,11 +575,15 @@ if (page === "desk") {
       return `<div class="pulse"><h3>${esc(bk.title)} <span class="by">· ${esc(bk.author)}</span></h3>
         <p class="facts">${esc(bk.readers)} reader${bk.readers === 1 ? "" : "s"} · ${esc(bk.finished)} finished · ${esc(bk.active7)} reading in the last 7 days · ${esc(bk.active30)} in the last 30</p>
         <p class="facts">${took(bk)}</p>
+        ${quiet(bk)}
         ${weeks(bk)}
         ${bk.readers ? `<ol class="bars">${bk.chapters.map((c, i) => `<li><span class="ct">${esc(i + 1)}. ${esc(c.title)}</span>
           <span class="bt" aria-hidden="true"><span style="width:${c.stopped ? Math.max(3, 100 * c.stopped / top) : 0}%"></span></span>
           <span class="bn">${esc(c.stopped)} stopped · ${esc(c.reached)} reached</span></li>`).join("")}</ol>` : ""}</div>`;
     }).join("") || "<p>No books on the shelf.</p>";
+    document.querySelectorAll("button[data-oner]").forEach(b => b.onclick = () => {
+      const rd = $("#rd"); rd.value = b.dataset.oner; rd.dispatchEvent(new Event("change")); rd.focus();
+    });
     drawLog();
   }
   // recent activity: readers by name and books by title, one kind of event if chosen (as the download reads it)
