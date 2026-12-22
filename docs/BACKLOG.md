@@ -47,7 +47,7 @@ Priority order, top first. Each task ≤ ~1 h. `[x]` = done & verified (see STAT
   - AC: guest cannot read others' rows, cannot read owner-only manuscripts, cannot change role; owner can.
 - [x] **T20 SupabaseStore + server manuscript source** — implementation of store and Storage-backed manuscripts.
   - AC: type-checks; unit tests with mocked client; documented setup.
-- [ ] **T21 Owner room** — upload Markdown manuscript to Storage (validates frontmatter), invite reader (service role, server only).
+- [x] **T21 Owner room** — upload Markdown manuscript to Storage (validates frontmatter), invite reader (service role, server only).
   - AC: owner-only route guarded; validation unit-tested.
 
 ## P3 — QA
