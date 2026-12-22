@@ -229,6 +229,18 @@ def main():
         ed2 = tmp / "placeholder-edition-two.md"
         placeholder_edition(ed2, "Placeholder Edition Two")
         subprocess.run([py, "lab/import_books.py", "edition", str(ed2), "books"], cwd=room, check=True)
+        # L1: the Library's "Send to Chainline" zip (edition + book.json card) re-imports book two in one step
+        import zipfile
+        sent = tmp / "placeholder-edition-two-for-chainline.zip"
+        with zipfile.ZipFile(sent, "w") as z:
+            z.write(ed2, "placeholder-edition-two-2026-12-22.md")
+            z.writestr("book.json", json.dumps({"title": "Placeholder Edition Two", "author": "Itumeleng Ntseng", "colour": "#2a5db0",
+                                                "subtitle": "Placeholder subtitle", "blurb": "Placeholder blurb.", "free_chapters": 2}))
+        subprocess.run([py, "lab/import_books.py", "edition", str(sent), "books"], cwd=room, check=True, capture_output=True)
+        card = json.loads((room / "books" / "placeholder-edition-two" / "book.json").read_text())
+        check("a Send to Chainline zip brings the book's card in one step",
+              card.get("colour") == "#2a5db0" and card.get("subtitle") == "Placeholder subtitle" and card.get("free_chapters") == 2
+              and card.get("author") == "Itumeleng Ntseng", str({k: card.get(k) for k in ("colour", "free_chapters", "free_pages")}))
         # a placeholder saga order for the test only: the real orders are the author's to set
         (room / "saga.json").write_text(json.dumps({"lived": ["placeholder-edition", "placeholder-edition-two"], "written": []}))
         gl = room / "books" / "placeholder-edition" / "glossary.json"
@@ -275,6 +287,11 @@ def main():
         anon = client()
         st, shelf = call(anon, "/api/shelf")
         check("shelf opens", st == 200 and len(shelf) >= 1, ", ".join(b["title"] for b in shelf))
+        two = next((x for x in shelf if x["slug"] == "placeholder-edition-two"), None)
+        if two:
+            st2, p2 = call(anon, f"/api/page?book=placeholder-edition-two&n={shelf[0]['free_pages'] + 1}")
+            check("two free chapters read free when the card says so", two["free_chapters"] == 2
+                  and two["free_pages"] > shelf[0]["free_pages"] and st2 == 200, f"{two['free_pages']} free pages")
         b = shelf[0]
         slug, fp = b["slug"], b["free_pages"]
         blob = (room / "data" / "books" / slug / "0000.bin").read_bytes()
@@ -407,7 +424,8 @@ def main():
         tid = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Test Reader")["id"]
         past = min(fp + 1, b["pages"] - 1)
         hold = lambda **kw: call(desk, "/api/desk/holding", {"id": tid, "book": slug, **kw})[0]
-        st_page = lambda book=slug: call(q, f"/api/page?book={book}&n={past}")
+        two_past = next((x["free_pages"] for x in shelf if x["slug"] == "placeholder-edition-two"), past)
+        st_page = lambda book=slug: call(q, f"/api/page?book={book}&n={past if book == slug else two_past}")
         hold(kind="borrow", until=day(-1))
         st, cl = st_page()
         st_free, _ = call(q, f"/api/page?book={slug}&n=0")

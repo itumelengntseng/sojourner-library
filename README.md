@@ -12,14 +12,14 @@ This repo holds two separate products by Itumeleng Ntseng. They share one road b
 
 ## The road between them: an edition
 
-A book moves one way only, from the Library to Chainline, as an **edition**. An edition is the Markdown file the Writer's Room makes with "Download Markdown": front matter, then `# Title`, then `## Chapter` headings.
+A book moves one way only, from the Library to Chainline, as an **edition**. An edition is the Markdown file the Writer's Room makes with "Download Markdown": front matter, then `# Title`, then `## Chapter` headings. "Send to Chainline" (beside it) downloads a zip with the edition and its Chainline card (colour, subtitle, blurb, free chapters); the import takes either.
 
 ```
-python chainline/lab/import_books.py edition the-ledger-2026-12-22.md chainline/books
+python chainline/lab/import_books.py edition the-ledger-for-chainline-2026-12-22.zip chainline/books
 python chainline/lab/prepare.py
 ```
 
-Re-importing an edition replaces that book's chapters. Its book card (colour, blurb, free pages) is kept.
+Re-importing an edition replaces that book's chapters. Its book card (colour, blurb, free pages) is kept, unless the zip brings a new card from the Library.
 
 Chainline never writes back to the Library. Reader data stays in each house: Chainline readers are not Library card holders.
 

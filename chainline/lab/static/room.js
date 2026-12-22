@@ -17,7 +17,8 @@ const lum = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) ret
 const inkOn = hex => { const L = lum(hex); return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.0575) ? "#fff" : "#111"; };
 const colourOf = b => /^#[0-9a-f]{6}$/i.test(b.colour || "") ? b.colour : "#121212";
 const field = (b, tag = "div") => `<${tag} class="field" style="background:${colourOf(b)};color:${inkOn(colourOf(b))}">${esc(b.title)}${b.subtitle ? `<span>${esc(b.subtitle)}</span>` : ""}</${tag}>`;
-const facts = b => `${b.chapters.length} chapter${b.chapters.length === 1 ? "" : "s"} · chapter one free`;
+const freeWords = b => (b.free_chapters || 1) > 1 ? `the first ${b.free_chapters} chapters` : "chapter one";
+const facts = b => `${b.chapters.length} chapter${b.chapters.length === 1 ? "" : "s"} · ${freeWords(b)} free`;
 const savedPage = slug => parseInt(store("pos:" + slug) || "0", 10) || 0;
 const who = () => api("/api/me").then(({data}) => {
   const w = $("#who"); if (!w) return data;
@@ -50,11 +51,11 @@ if (page === "book") {
     const at = me.reader ? ((prog.data[slug] || {}).page || 0) : savedPage(slug), read = `/read?book=${encodeURIComponent(slug)}`;
     let go, alt = "";
     const shut = held && !held.open;
-    if (shut && at < b.free_pages) go = at > 0 ? `Continue at page ${at + 1}` : "Read chapter one free";
+    if (shut && at < b.free_pages) go = at > 0 ? `Continue at page ${at + 1}` : `Read ${freeWords(b)} free`;
     else if (shut) { go = "See your room"; }
     else if (at > 0 && at < b.pages) go = `Continue at page ${at + 1}`;
     else if (me.reader) go = "Start reading";
-    else { go = "Read chapter one free"; alt = `<p class="alt">Have an invitation? <a href="/login?next=${encodeURIComponent(read)}">Sign in</a> to read on after chapter one.</p>`; }
+    else { go = `Read ${freeWords(b)} free`; alt = `<p class="alt">Have an invitation? <a href="/login?next=${encodeURIComponent(read)}">Sign in</a> to read on after ${freeWords(b)}.</p>`; }
     $("#piece").innerHTML = `${field(b)}<div class="plate"><p class="kicker">${esc(b.kind === "book" ? "Book" : b.kind || "Book")}</p>
       <h1>${esc(b.title)}</h1>${b.subtitle ? `<p style="margin:0 0 6px">${esc(b.subtitle)}</p>` : ""}<span class="by">${esc(b.author)}</span>
       ${b.blurb ? `<p class="blurb">${esc(b.blurb)}</p>` : ""}<p class="facts" style="margin:0">${esc(facts(b))} · ${esc(b.pages)} pages</p>${held && held.kind !== "open" ? `<p style="margin:6px 0 0"><b>${esc(held.label)}</b></p>` : ""}

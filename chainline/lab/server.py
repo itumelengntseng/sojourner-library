@@ -271,7 +271,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.static(path[1:], "text/css" if path.endswith("css") else "text/javascript")
         if path == "/api/shelf":
             return self.send(200, [{k: b[k] for k in ("slug", "title", "subtitle", "author", "colour", "blurb",
-                                                       "pages", "chapters", "free_pages", "kind")} for b in ROOM.shelf])
+                                                       "pages", "chapters", "free_pages", "kind")}
+                                   | {"free_chapters": b.get("free_chapters", 1)} for b in ROOM.shelf])
         if path == "/api/progress":
             sid, s = self.session()
             if not s:
@@ -654,7 +655,7 @@ def holding(r, slug, today=None):
     h = hs.get(slug)
     if not h:
         return {"kind": "none", "open": False, "label": "Chapter one only",
-                "message": "Chapter one is free. Ask the author to lend or give you this book to read on."}
+                "message": "The free pages are open to everyone. Ask the author to lend or give you this book to read on."}
     if h.get("kind") == "own":
         return {"kind": "own", "open": True, "label": "Yours"}
     until = h.get("until", "")

@@ -22,7 +22,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL9 (22 Dec; accounts → NEEDS ITU 5) Hosting plan for Round 1 online. Write `chainline/DEPLOY.md`: HTTPS, where the master key lives, backups, costs. Opening accounts goes under NEEDS ITU.
 
 ### The Library (`library/`)
-- [ ] L1 "Send to Chainline" in the Writer's Room: beside "Download Markdown", a download of the edition plus a `book.json` card (colour, subtitle, blurb, free chapters), so Chainline's import takes both in one step. Owner-only, read-only.
+- [x] L1 (22 Dec) "Send to Chainline" in the Writer's Room: beside "Download Markdown", a download of the edition plus a `book.json` card (colour, subtitle, blurb, free chapters), so Chainline's import takes both in one step. Owner-only, read-only.
 - [ ] L2 C242 (a real defect): re-importing a placeholder backup marks it as Itu's own words. Mark placeholder backups in their front matter and warn in the import preview.
 - [ ] L3 QA pass across both houses after CL1–CL3 and L1.
 

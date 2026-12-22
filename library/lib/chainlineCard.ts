@@ -1,0 +1,58 @@
+// L1: "Send to Chainline" — one zip holding the edition (the same Markdown as "Download Markdown")
+// and a book.json card for Chainline's shelf, so Chainline's import takes both in one step.
+// The Library never talks to Chainline: the zip is the only road between the two houses.
+import { AUTHOR } from "./site";
+import { exportFilename, manuscriptMarkdown, type ExportWork } from "./manuscriptExport";
+import type { ZipEntry } from "./zip";
+
+export interface CardWork extends ExportWork { series?: string | null; description?: string; isPlaceholder?: boolean }
+export interface CardOptions { colour: string; subtitle: string; blurb: string; freeChapters: number }
+
+export const DEFAULT_COLOUR = "#121212";
+export const SUBTITLE_MAX = 120;
+export const BLURB_MAX = 600;
+
+const clean = (s: string | null | undefined, max: number) => (s ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** The card's settings from the "Send to Chainline" form, each checked; anything odd falls back to a safe default. */
+export function cardOptions(q: URLSearchParams, w: CardWork): CardOptions {
+  const shelved = w.chapters.filter((c) => !c.archived).length;
+  const colour = (q.get("colour") ?? "").trim();
+  const free = Number.parseInt(q.get("free") ?? "", 10);
+  return {
+    colour: /^#[0-9a-fA-F]{6}$/.test(colour) ? colour.toLowerCase() : DEFAULT_COLOUR,
+    subtitle: clean(q.get("subtitle"), SUBTITLE_MAX),
+    blurb: clean(q.has("blurb") ? q.get("blurb") : w.description, BLURB_MAX),
+    freeChapters: Number.isFinite(free) ? Math.min(Math.max(free, 1), Math.max(shelved, 1)) : 1,
+  };
+}
+
+export function chainlineCard(w: CardWork, o: CardOptions, sentAt: Date) {
+  const author = (w.author ?? "").includes(AUTHOR) ? w.author : AUTHOR;
+  return {
+    title: w.title,
+    subtitle: o.subtitle,
+    author,
+    kind: "book",
+    colour: o.colour,
+    series: w.series ?? null,
+    blurb: o.blurb,
+    blurb_status: o.blurb ? "from the Library" : "yours to write",
+    free_chapters: o.freeChapters,
+    placeholder: Boolean(w.isPlaceholder),
+    sent_from: "the Library",
+    sent: sentAt.toISOString(),
+  };
+}
+
+export function chainlineFilename(slug: string, sentAt: Date): string {
+  return `${slug.replace(/[^a-z0-9-]/g, "") || "work"}-for-chainline-${sentAt.toISOString().slice(0, 10)}.zip`;
+}
+
+/** The two files: the edition and its card. Set-aside chapters never travel. */
+export function chainlineEntries(w: CardWork, o: CardOptions, sentAt: Date): ZipEntry[] {
+  return [
+    { name: exportFilename(w.slug, "shelved", sentAt), data: manuscriptMarkdown(w, "shelved", sentAt) },
+    { name: "book.json", data: JSON.stringify(chainlineCard(w, o, sentAt), null, 1) + "\n" },
+  ];
+}

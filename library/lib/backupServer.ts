@@ -9,6 +9,7 @@ import { atlasFlags, waitingForWords, waitingReadme } from "./waiting";
 import { manuscriptMarkdown, type ExportChapter, type ExportWork } from "./manuscriptExport";
 import { ownerClient } from "./writersRoom";
 import type { ZipEntry } from "./zip";
+import type { CardWork } from "./chainlineCard";
 
 type Owner = Awaited<ReturnType<typeof ownerClient>>;
 type Sb = NonNullable<Owner["supabase"]>;
@@ -36,6 +37,23 @@ export async function loadExportWork(owner: Owner, slug: string): Promise<Export
   const { data: w } = await owner.supabase.from("works").select("id, title, author").eq("slug", slug).maybeSingle();
   if (!w) return null;
   return { title: w.title as string, slug, author: withAuthor(w.author as string), chapters: await chaptersFor(owner.supabase, w.id as string) };
+}
+
+/** L1: a work plus what its Chainline card needs (series, description, placeholder flag). */
+export async function loadCardWork(owner: Owner, slug: string): Promise<CardWork | null> {
+  if (owner.reason === "preview") {
+    const w = getWork(slug);
+    const base = previewWork(slug);
+    return w && base ? { ...base, series: w.series, description: "", isPlaceholder: w.isPlaceholder } : null;
+  }
+  if (!owner.supabase) return null;
+  const { data: w } = await owner.supabase.from("works").select("id, title, author, series, description, is_placeholder").eq("slug", slug).maybeSingle();
+  if (!w) return null;
+  return {
+    title: w.title as string, slug, author: withAuthor(w.author as string), series: (w.series as string | null) ?? null,
+    description: (w.description as string | null) ?? "", isPlaceholder: Boolean(w.is_placeholder),
+    chapters: await chaptersFor(owner.supabase, w.id as string),
+  };
 }
 
 const json = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
