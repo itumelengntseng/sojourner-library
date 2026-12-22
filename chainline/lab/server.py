@@ -419,6 +419,8 @@ class Handler(BaseHTTPRequestHandler):
                     inv[k]["used"] = "cancelled"
                 save("invites.json", inv)
             return self.send(200, {"ok": True})
+        if path == "/api/desk/card":
+            return self.edit_card(b)
         if path == "/api/desk/holding":
             kind, slug = b.get("kind"), b.get("book")
             until = str(b.get("until") or "")
@@ -576,6 +578,44 @@ class Handler(BaseHTTPRequestHandler):
         wait = max(0, int(last + REMOVE_EVERY_DAYS * 86400 - time.time()))
         return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "devices": devices, "max": MAX_DEVICES,
                                "remove_wait_days": -(-wait // 86400)})
+
+    def edit_card(self, b):
+        """The desk edits a book's card. The title, text and author stay as imported."""
+        slug = b.get("book")
+        if slug not in ROOM.metas:
+            return self.send(404, {"error": "No such book."})
+        colour = str(b.get("colour", "")).strip().lower()
+        if not re.fullmatch(r"#[0-9a-f]{6}", colour):
+            return self.send(400, {"error": "Choose a colour like #c8102e."})
+        squash = lambda t, n: " ".join(str(t or "").split())[:n]
+        try:
+            free = int(b.get("free_chapters", 1))
+        except (TypeError, ValueError):
+            return self.send(400, {"error": "Free chapters must be a number."})
+        meta = ROOM.metas[slug]
+        free = max(1, min(free, len(meta["chapters"])))
+        raw = chapter_pages(slug)
+        order = sorted(set(raw))
+        free_pages = next((n for n, c in enumerate(raw) if c not in order[:free]), len(raw))
+        change = {"colour": colour, "subtitle": squash(b.get("subtitle"), 120), "blurb": squash(b.get("blurb"), 600),
+                  "free_chapters": free, "free_pages": free_pages}
+        if change["blurb"] != meta.get("blurb"):
+            change["blurb_status"] = "set at the desk" if change["blurb"] else "yours to write"
+        with LOCK:
+            src = ROOT / "books" / slug / "book.json"  # the book's own card, so prepare.py keeps the change
+            if src.exists():
+                card = json.loads(src.read_text(encoding="utf-8"))
+                card.update(change)
+                src.write_text(json.dumps(card, indent=1, ensure_ascii=False), encoding="utf-8")
+            locked = DATA / "books" / slug / "meta.json"
+            m = json.loads(locked.read_text(encoding="utf-8"))
+            m.update(change)
+            locked.write_text(json.dumps(m, indent=1), encoding="utf-8")
+            meta.update(change)
+            save("shelf.json", ROOM.shelf)
+        log("card_changed", book=slug)
+        return self.send(200, {"ok": True, "free_pages": free_pages,
+                               "message": f"Saved. {'Chapter one is' if free == 1 else f'The first {free} chapters are'} free ({free_pages} pages)."})
 
     def welcome(self, b):
         """An invited reader sets their own password; the invitation is then used up."""

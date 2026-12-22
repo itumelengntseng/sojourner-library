@@ -7,6 +7,10 @@
 <div id="work" hidden>
 <section><h2>Readers</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>Reader</th><th>Mark and chain lines</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="readers"></tbody></table></div></section>
+<section><h2>Books · their cards</h2><form id="cardf" class="card"><p style="margin-top:0">How each book shows on the shelf. The title, text and your name stay as imported.</p>
+<label for="cb">Book</label><select id="cb"></select>
+<div class="row"><div style="flex:0 0 auto"><label for="cc">Colour</label><input id="cc" type="color" style="width:72px;height:44px;padding:2px"></div><div style="flex:1 1 200px"><label for="cs">Subtitle</label><input id="cs" maxlength="120"></div><div style="flex:0 0 120px"><label for="cf">Free chapters</label><input id="cf" type="number" min="1"></div></div>
+<label for="cbl">Blurb</label><textarea id="cbl" rows="3" maxlength="600"></textarea><p id="cmsg" aria-live="polite"></p><button class="btn go">Save the card</button></form></section>
 <section><h2>Holdings · who reads what</h2><p style="margin-top:0">A reader with no holdings reads every book. Once you set one, they read past chapter one only in books they own or have on a running borrow. When a borrow ends the book closes; their place is kept.</p>
 <label for="hr">Reader</label><select id="hr"></select><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Now</th><th>Change to</th><th><span class="sr">Save</span></th></tr></thead><tbody id="hold"></tbody></table></div>
 <p><button class="btn small" id="hopen" type="button">Open every book to this reader (clear holdings)</button></p><p id="hmsg" aria-live="polite"></p></section>

@@ -30,7 +30,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL10 (22 Dec) Contents on the reading page: a drawer listing the book's chapters (free ones marked, closed ones marked for a reader without the book), jump to any open chapter; the current chapter marked.
 - [x] CL11 (22 Dec) Change your password in "Your room" (current + new, 8+ characters); signs out the reader's other device.
 - [x] CL12 (22 Dec) Invite links: the desk makes a one-time link (valid 7 days) instead of choosing a reader's password; the reader opens it and sets their own.
-- [ ] CL13 The desk edits a book's card (colour, subtitle, blurb, free chapters) in a form, with the free pages worked out again, no JSON editing or re-import needed.
+- [x] CL13 (22 Dec) The desk edits a book's card (colour, subtitle, blurb, free chapters) in a form, with the free pages worked out again, no JSON editing or re-import needed.
 - [ ] L4 Glossary in the Library: an owner-only glossary per work in the Writer's Room (word → meaning, written by Itu; starts empty), carried in the "Send to Chainline" zip as `glossary.json` and taken by Chainline's import. Never prefilled.
 - [ ] CL14 Reader page in the desk: one reader's activity (pages per day for 14 days, books, quote cards this month, devices) to decide on pauses.
 - [ ] QA79 QA pass across both houses after CL10–CL14 and L4.

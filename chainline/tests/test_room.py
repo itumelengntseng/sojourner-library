@@ -524,6 +524,20 @@ def main():
               and chs[1]["start"] == fp and not chs[1]["open"] and chs[1]["why"] == "sign in"
               and all(c["open"] for c in toc2.get("chapters", [])), str([(c["start"], c["open"]) for c in chs]))
 
+        # CL13: the desk edits a book's card
+        st, cr = call(desk, "/api/desk/card", {"book": slug, "colour": "#336699", "subtitle": "Placeholder subtitle two",
+                                               "blurb": "Placeholder blurb from the desk.", "free_chapters": 2})
+        sh2 = {x["slug"]: x for x in call(anon, "/api/shelf")[1]}
+        st_free, _ = call(anon, f"/api/page?book={slug}&n={fp}")
+        src_card = json.loads((room / "books" / slug / "book.json").read_text())
+        st_bad, _ = call(desk, "/api/desk/card", {"book": slug, "colour": "blue", "free_chapters": 1})
+        st_anon, _ = call(anon, "/api/desk/card", {"book": slug, "colour": "#000000", "free_chapters": 1})
+        check("the desk edits a book's card; free chapters open at once and survive a re-lock",
+              st == 200 and sh2[slug]["colour"] == "#336699" and sh2[slug]["free_chapters"] == 2 and sh2[slug]["free_pages"] == 2 * fp
+              and st_free == 200 and src_card.get("free_pages") == 2 * fp and src_card.get("author") == "Itumeleng Ntseng"
+              and (st_bad, st_anon) == (400, 401), f"{cr.get('message')} {st_free} {st_bad} {st_anon}")
+        call(desk, "/api/desk/card", {"book": slug, "colour": "#121212", "subtitle": "", "blurb": "", "free_chapters": 1})
+
         # CL5: pulse — where readers stop, by chapter
         st, pl = call(desk, "/api/desk/pulse")
         bk = next((x for x in pl if x["slug"] == slug), {}) if st == 200 else {}

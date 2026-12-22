@@ -344,6 +344,13 @@ if (page === "desk") {
     };
     pick.onchange = drawHold; drawHold();
     $("#hopen").onclick = async () => { const res = await api("/api/desk/holding", {id: pick.value, kind: "open-all"}); $("#hmsg").textContent = res.status === 200 ? "Every book is open to this reader." : res.data.error; load(); };
+    // book cards
+    const sh = (await api("/api/shelf")).data || [], cb = $("#cb"), keepBook = cb.value;
+    cb.innerHTML = sh.map(b => `<option value="${esc(b.slug)}">${esc(b.title)}</option>`).join("");
+    if (sh.some(b => b.slug === keepBook)) cb.value = keepBook;
+    const fillCard = () => { const b = sh.find(x => x.slug === cb.value); if (!b) return;
+      $("#cc").value = colourOf(b); $("#cs").value = b.subtitle || ""; $("#cbl").value = b.blurb || ""; $("#cf").value = b.free_chapters || 1; $("#cf").max = b.chapters.length; };
+    cb.onchange = fillCard; fillCard();
     const iv = await api("/api/desk/invites");
     $("#invites").innerHTML = (iv.data || []).map(i => `<tr><td><b>${esc(i.name)}</b><br>${esc(i.email)}</td><td>${esc(new Date(i.exp * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}</td>
       <td><button class="btn small" data-inv="${esc(i.id)}">Cancel<span class="sr"> the invitation for ${esc(i.name)}</span></button></td></tr>`).join("") || `<tr><td colspan="3">No invitations waiting.</td></tr>`;
@@ -361,6 +368,11 @@ if (page === "desk") {
     $("#log").innerHTML = lg.data.slice(0, 25).map(l => `<tr><td>${esc(l.t)}</td><td>${esc(l.event)}</td><td>${esc(l.reader || "")}</td><td>${esc(l.page ?? "")}</td></tr>`).join("");
   }
   $("#in").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/login", {password: $("#dpw").value}); if (r.status === 200) load(); else $("#derr").textContent = r.data.error; };
+  $("#cardf").onsubmit = async e => {
+    e.preventDefault();
+    const r = await api("/api/desk/card", {book: $("#cb").value, colour: $("#cc").value, subtitle: $("#cs").value, blurb: $("#cbl").value, free_chapters: +$("#cf").value});
+    $("#cmsg").textContent = r.data.message || r.data.error || ""; if (r.status === 200) load();
+  };
   $("#inv").onsubmit = async e => {
     e.preventDefault();
     const r = await api("/api/desk/invite", {name: $("#iname").value, email: $("#iemail").value});
