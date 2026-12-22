@@ -1,26 +1,97 @@
 @import "tailwindcss";
 
+/* ───────────── The Sojourner Library palette ─────────────
+   Stone halls, timber shelves, lamplight, Sesotho clay & ochre (litema walls),
+   Highveld sky. Text tokens are AA against their intended grounds. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --stone-950: #15120f;
+  --stone-900: #1f1a16;
+  --stone-850: #27211c;
+  --stone-800: #302822;
+  --stone-700: #44392f;
+  --stone-500: #7a6b5c;
+  --timber-800: #3e2716;
+  --timber-700: #5a3a22;
+  --timber-500: #8a5a34;
+  --timber-300: #c09466;
+  --lamp: #f0b955;
+  --lamp-soft: #f7dca0;
+  --parchment: #f2e8d3;
+  --parchment-dim: #cbbfa8; /* 9.6:1 on stone-900 */
+  --muted: #a89a85; /* 6.3:1 on stone-900 */
+  --ochre: #c8872f;
+  --clay: #b0583a;
+  --sky: #7f9db3;
+  --ink: #1d1915;
+  --focus: #ffd27a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-stone-950: var(--stone-950);
+  --color-stone-900: var(--stone-900);
+  --color-stone-850: var(--stone-850);
+  --color-stone-800: var(--stone-800);
+  --color-stone-700: var(--stone-700);
+  --color-stone-500: var(--stone-500);
+  --color-timber-800: var(--timber-800);
+  --color-timber-700: var(--timber-700);
+  --color-timber-500: var(--timber-500);
+  --color-timber-300: var(--timber-300);
+  --color-lamp: var(--lamp);
+  --color-lamp-soft: var(--lamp-soft);
+  --color-parchment: var(--parchment);
+  --color-parchment-dim: var(--parchment-dim);
+  --color-muted: var(--muted);
+  --color-ochre: var(--ochre);
+  --color-clay: var(--clay);
+  --color-sky: var(--sky);
+  --color-ink: var(--ink);
+  --font-display: var(--font-cormorant), "Iowan Old Style", Georgia, serif;
+  --font-serif: var(--font-literata), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-courier), "Courier New", monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html { background: var(--stone-950); }
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(240 185 85 / 0.13), transparent 70%),
+    var(--stone-900);
+  color: var(--parchment);
+  font-family: var(--font-serif);
+  min-height: 100dvh;
+}
+
+/* stone grain: cheap, GPU-friendly */
+.stone-grain {
+  background-image:
+    radial-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
+    radial-gradient(rgb(0 0 0 / 0.12) 1px, transparent 1px);
+  background-size: 3px 3px, 7px 7px;
+  background-position: 0 0, 1px 2px;
+}
+
+/* timber shelf */
+.timber {
+  background:
+    repeating-linear-gradient(92deg, rgb(255 255 255 / 0.035) 0 2px, transparent 2px 9px),
+    linear-gradient(180deg, var(--timber-500), var(--timber-700) 55%, var(--timber-800));
+  box-shadow: 0 10px 18px -6px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.skip-link { position: absolute; left: -999px; top: 0; }
+.skip-link:focus { left: 1rem; top: 1rem; z-index: 100; background: var(--lamp); color: var(--ink); padding: .5rem 1rem; }
+
+@keyframes lamp-flicker {
+  0%, 100% { opacity: .92; } 40% { opacity: 1; } 43% { opacity: .86; } 47% { opacity: .97; } 70% { opacity: .9; }
+}
+.lamp-glow { animation: lamp-flicker 7s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }

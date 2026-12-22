@@ -22,6 +22,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/card`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    env: { DEMO_ACCESS_CODE: "lamplight", NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_ANON_KEY: "" },
+    env: { E2E: "1", DEMO_ACCESS_CODE: "lamplight", DEMO_OWNER_CODE: "threshold", NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_ANON_KEY: "" },
   },
 });
