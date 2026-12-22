@@ -198,11 +198,11 @@ ul.plain li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .warn:empty{display:none}
 
 /* CL37: the note on this page's bookmark, under the running head */
-.bmnote{margin:-14px 0 18px;font:400 13px/1.3 Literata,Georgia,serif}
-.bmnote label{display:block;margin-bottom:4px;font-style:italic}
+.bmnote{margin:-8px 0 20px;font:400 13px/1.3 Literata,Georgia,serif}
+.bmnote label{display:block;margin:0 0 4px;font:italic 400 13px/1.3 Literata,Georgia,serif;text-transform:none;letter-spacing:normal;color:inherit}
 .bmnote .row{gap:8px;flex-wrap:nowrap}
 .bmnote input{flex:1;min-width:0;font:400 15px/1.4 Literata,Georgia,serif;padding:4px 8px;border:1px solid currentColor;background:transparent;color:inherit}
-.bmnote .btn{color:inherit;border-color:currentColor;flex:none}
+.bmnote .btn{color:inherit;border-color:currentColor;flex:none;font-family:Literata,Georgia,serif;font-weight:400}
 .bmmsg{display:block;margin-top:4px;font-weight:400}
 .bmmsg:empty{display:none}
 .quiet li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:4px 0}

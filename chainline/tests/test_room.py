@@ -261,6 +261,8 @@ def pages_check(base, slug, b_pages):
         where1 = pg.inner_text("#where")
         pg.click("#bmnote button[type=submit]")
         pg.wait_for_function("document.querySelector('#bmmsg').textContent === 'Note saved.'")
+        if SHOTS:
+            pg.screenshot(path=str(Path(SHOTS) / "reading-page-with-a-bookmark-note.png"))
         pg.add_script_tag(content=axe)
         res_r = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         wide_r = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")

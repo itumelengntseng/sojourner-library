@@ -563,7 +563,7 @@ if (page === "desk") {
         : `<p class="facts">No pages read in the last ${bk.weeks.length} weeks.</p>`; };
     // CL38: readers gone quiet on this book (no page in 14+ days, not finished), each one click from the One reader view
     const quiet = bk => (bk.quiet || []).length ? `<p class="kicker" style="margin:10px 0 4px">Gone quiet · ${esc(bk.quiet.length)} (no page in 14 days or more, not finished)</p>
-      <ul class="plain quiet">${bk.quiet.map(q => `<li><b>${esc(q.name)}</b> · stopped at page ${esc(q.page)}${q.chapter ? `, ${esc(q.chapter)}` : ""} · last read ${esc(wk(q.last))}, ${esc(q.days)} days ago
+      <ul class="plain quiet">${bk.quiet.map(q => `<li><span><b>${esc(q.name)}</b> · stopped at page ${esc(q.page)}${q.chapter ? `, ${esc(q.chapter)}` : ""} · last read ${esc(wk(q.last))}, ${esc(q.days)} days ago</span>
         <button type="button" class="btn small" data-oner="${esc(q.reader)}">See ${esc(q.name)}<span class="sr"> in One reader</span></button></li>`).join("")}</ul>` : "";
     // CL36: how long a book takes readers, from first page to last
     const days = d => d < 1 ? "under a day" : `${d} day${d === 1 ? "" : "s"}`;

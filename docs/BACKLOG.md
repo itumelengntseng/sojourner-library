@@ -87,7 +87,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL37 (22 Dec) A reader can write or change the note on the page's bookmark from the reading page itself (beside "Bookmarked", or in the Contents drawer), not only in Your room.
 - [x] CL38 (22 Dec) The desk's Pulse lists, per book, readers who have gone quiet: no page in 14+ days and not finished, with where they stopped, so Itu can send a note or a borrow.
 - [x] L10 (22 Dec) The Writer's Room shows each work's series beside its title and can show one series at a time, now that the room reads `works.series` (L9).
-- [ ] QA89 QA pass across both houses after CL37, CL38 and L10.
+- [x] QA89 (22 Dec) QA pass across both houses after CL37, CL38 and L10.
+
+### Ideas for run 24 (not started; each adds something a reader or Itu can use)
+- CL39 The desk sends a short note to one reader (from One reader, or "Gone quiet" on the Pulse): shown at the top of that reader's Your room until they next open a page; logged.
+- CL40 The reading page offers "Back to your furthest page (N)" when a reader opens an earlier page (from a bookmark or the contents), one click back.
+- L11 The halls show a series' works together in their series order (`works.series_order`, already in 0001), with the series name as a shelf label.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
