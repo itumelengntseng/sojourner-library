@@ -89,10 +89,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L10 (22 Dec) The Writer's Room shows each work's series beside its title and can show one series at a time, now that the room reads `works.series` (L9).
 - [x] QA89 (22 Dec) QA pass across both houses after CL37, CL38 and L10.
 
-### Ideas for run 24 (not started; each adds something a reader or Itu can use)
-- CL39 The desk sends a short note to one reader (from One reader, or "Gone quiet" on the Pulse): shown at the top of that reader's Your room until they next open a page; logged.
-- CL40 The reading page offers "Back to your furthest page (N)" when a reader opens an earlier page (from a bookmark or the contents), one click back.
-- L11 The halls show a series' works together in their series order (`works.series_order`, already in 0001), with the series name as a shelf label.
+### Proposals, run 24 (22 Dec; each adds something a reader or Itu can use)
+- [x] CL39 (22 Dec) The desk sends a short note to one reader (from One reader, or "Gone quiet" on the Pulse): shown at the top of that reader's Your room until they next open a page; logged.
+- [ ] CL40 The reading page offers "Back to your furthest page (N)" when a reader opens an earlier page (from a bookmark or the contents), one click back.
+- [ ] L11 The halls show a series' works together in their series order (`works.series_order`, already in 0001), with the series name as a shelf label.
+- [ ] QA90 QA pass across both houses after CL39, CL40 and L11.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

@@ -379,7 +379,7 @@ if (page === "room") {
       <td><a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}">${b.page === null ? "Start" : "Continue"}<span class="sr"> ${esc(b.title)}</span></a></td></tr>`;
     const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>
       <td><button class="btn small" data-h="${esc(d.handle)}"${data.remove_wait_days ? " disabled" : ""}>Remove<span class="sr"> ${esc(d.label)}</span></button></td></tr>`;
-    $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p><aside class="notice" id="notice" hidden></aside>
+    $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p>${data.note_for_you ? `<aside class="notice" id="foryou" aria-labelledby="foryouh"><h2 class="kicker" id="foryouh">A note for you from the author</h2><p>${esc(data.note_for_you.text)}</p><p class="facts">${esc(new Date(data.note_for_you.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}))} · Itumeleng Ntseng</p></aside>` : ""}<aside class="notice" id="notice" hidden></aside>
       <section class="desk-like"><h2 id="bookshead" tabindex="-1">Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
       <tbody>${started.concat(rest).map(row).join("")}</tbody></table></div></section>
       ${finished.length ? `<section class="desk-like" id="finished"><h2>Finished · ${esc(finished.length)} book${finished.length === 1 ? "" : "s"}</h2>
@@ -515,12 +515,23 @@ if (page === "desk") {
       $("#rdetail").innerHTML = `<p class="facts" style="margin-top:12px"><b>${esc(d.name)}</b> · ${esc(d.email)} · mark ${esc(d.code)} · ${esc(d.status)}${d.accessible ? " · accessible mode" : ""}</p>
         <h3 class="mini">Pages a day, last 14 days · ${esc(total)} in all${d.refused ? ` · ${esc(d.refused)} refused by the gate` : ""}</h3>
         <ol class="bars">${d.days.map(x => `<li><span class="ct">${esc(fmt(x.day))}</span><span class="bt" aria-hidden="true"><span style="width:${x.pages ? Math.max(3, 100 * x.pages / top) : 0}%"></span></span><span class="bn">${esc(x.pages)} page${x.pages === 1 ? "" : "s"}</span></li>`).join("")}</ol>
+        <h3 class="mini">A note to ${esc(d.name)}</h3>
+        <form id="rnform"><p class="facts" style="margin:0 0 6px">${d.note ? (d.note.seen ? `Seen ${esc(new Date(d.note.seen * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}; it goes when they next open a page.` : "Waiting: they haven't opened Your room since.") : "Shown at the top of their room until they next open a page after seeing it."}</p>
+          <label for="rntext">Your note to ${esc(d.name)} (up to 280 characters)</label><textarea id="rntext" maxlength="280" rows="2">${esc(d.note ? d.note.text : "")}</textarea>
+          <p class="row" style="margin-top:8px"><button class="btn go" type="submit">Leave the note</button>${d.note ? '<button class="btn" type="button" id="rnclear">Clear it</button>' : ""}</p><p id="rnmsg" tabindex="-1" aria-live="polite"></p></form>
         <h3 class="mini">Books</h3><ul class="plain">${d.books.map(b => `<li><b>${esc(b.title)}</b> · ${esc(b.holding)} · ${b.page ? `at page ${esc(b.page)} of ${esc(b.pages)}, furthest ${esc(b.furthest)}` : "not opened"}</li>`).join("")}</ul>
         <h3 class="mini">Asking for · ${esc(d.requests.length)} open</h3><ul class="plain">${d.requests.map(x => `<li><b>${esc(x.book)}</b> · asked ${esc(new Date(x.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}${x.note ? ` · “${esc(x.note)}”` : ""}</li>`).join("") || "<li>No requests waiting.</li>"}</ul>
         <h3 class="mini">Bookmarks · ${esc(d.bookmarks)}</h3>${d.bookmarks_by_book.length ? `<ul class="plain">${d.bookmarks_by_book.map(x => `<li><b>${esc(x.title)}</b> · ${esc(x.count)}</li>`).join("")}</ul>` : "<p>None yet.</p>"}
         <h3 class="mini">Quote cards this month</h3><p>${esc(d.quotes_this_month)} made · ${esc(d.quotes_left)} left</p>
         <h3 class="mini">Devices · ${esc(d.devices.length)} of 3</h3><ul class="plain">${d.devices.map(v => `<li>${esc(v.label)}${v.last ? ` · last signed in ${esc(new Date(v.last * 1000).toLocaleDateString())}` : ""}</li>`).join("") || "<li>None yet</li>"}</ul>
         <h3 class="mini">Activity</h3><p><a id="rdlog" href="/api/desk/log.csv?${new URLSearchParams({reader: d.id, from: isoDay(new Date(Date.now() - 29 * 86400000)), to: isoDay(new Date())})}" download>Download ${esc(d.name)}'s activity, the last 30 days</a> · <a href="#lshow" id="rdshow">Show it in recent activity</a></p>`;
+      const sendNote = async text => {  // CL39
+        const res = await api("/api/desk/reader-note", {id: d.id, text});
+        await drawReader();
+        $("#rnmsg").textContent = res.data.message || res.data.error || "That didn't save."; $("#rnmsg").focus();
+      };
+      $("#rnform").onsubmit = e => { e.preventDefault(); sendNote($("#rntext").value); };
+      if ($("#rnclear")) $("#rnclear").onclick = () => sendNote("");
       $("#rdshow").onclick = e => { e.preventDefault(); logReader = d.id; $("#lwho").textContent = `Showing ${d.name} only · `; $("#lall").hidden = false; drawLog(); $("#log").scrollIntoView(); };
     };
     rd.onchange = drawReader; drawReader();

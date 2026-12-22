@@ -187,6 +187,9 @@ def pages_check(base, slug, b_pages):
         with pg.expect_navigation(url=base + "/room"):
             pg.click("#f button")
         look("/room", "your room", "#notice:not([hidden])")
+        fy = pg.inner_text("#foryou") if pg.query_selector("#foryou") else ""
+        check("Your room shows the author's note to this reader at the top, signed Itumeleng Ntseng",
+              "A NOTE FOR YOU FROM THE AUTHOR" in fy.upper() and "Placeholder note for the second reader." in fy and "Itumeleng Ntseng" in fy, fy[:120])
         yr = pg.inner_text("#reading")
         bars = pg.evaluate("document.querySelectorAll('#reading .days li').length + 100 * document.querySelectorAll('#reading .strip span').length")
         check("Your room shows the reader's last 14 days as a strip (and a list for screen readers), with pages and minutes", bars == 1414 and " pages, about " in yr, yr[:80].replace("\n", " / "))
@@ -327,6 +330,20 @@ def pages_check(base, slug, b_pages):
             pg.click("#pulse button[data-oner]")
             pg.wait_for_function("document.querySelector('#rdetail').textContent.includes('Gone Quiet Reader')")
         foc = pg.evaluate("document.activeElement && document.activeElement.id")
+        # CL39 in the browser: the One reader view shows the waiting note, and a new one can be left
+        waiting_txt = pg.input_value("#rntext") if pg.query_selector("#rntext") else ""
+        wait_line = pg.inner_text("#rnform") if pg.query_selector("#rnform") else ""
+        if pg.query_selector("#rntext"):
+            pg.fill("#rntext", "Placeholder note left in the browser.")
+            pg.click("#rnform button[type=submit]")
+            pg.wait_for_function("document.querySelector('#rnmsg') && document.querySelector('#rnmsg').textContent.includes('waits at the top')")
+        pg.add_script_tag(content=axe)
+        res_rn = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        check("the desk's One reader view shows a waiting note and leaves a new one (axe clean)",
+              waiting_txt == "Placeholder note for the quiet reader." and "Waiting" in wait_line
+              and pg.input_value("#rntext") == "Placeholder note left in the browser." and pg.query_selector("#rnclear") is not None and not res_rn,
+              f"{waiting_txt!r} {wait_line[:60]!r} {res_rn}")
+        pg.focus("#rd")
         check("the desk's pulse lists readers gone quiet, and See opens one in the One reader view",
               "Gone Quiet Reader · stopped at page 2" in qline and "20 days ago" in qline and foc == "rd"
               and "Gone Quiet Reader" in pg.inner_text("#rdetail"), f"{qline[:120]!r} focus {foc}")
@@ -1016,6 +1033,38 @@ def main():
         st, _ = call(anon, "/api/desk/pulse")
         check("the pulse is for the desk only", st == 401)
 
+        # CL39: a note from the desk to one reader
+        st_nd, _ = call(q, "/api/desk/reader-note", {"id": tid, "text": "hi"})
+        st_bad, _ = call(desk, "/api/desk/reader-note", {"id": "nobody", "text": "hi"})
+        st_long, _ = call(desk, "/api/desk/reader-note", {"id": tid, "text": "x" * 281})
+        st_ok, okb = call(desk, "/api/desk/reader-note", {"id": tid, "text": "  Placeholder note   to one reader. "})
+        waiting = call(desk, f"/api/desk/reader?id={tid}")[1].get("note") or {}
+        call(q, f"/api/page?book={slug}&n=0")  # a page before they have seen it: the note stays
+        still = call(q, "/api/room")[1].get("note_for_you")
+        seen = call(desk, f"/api/desk/reader?id={tid}")[1].get("note") or {}
+        other = call(r2, "/api/room")[1].get("note_for_you")
+        req = urllib.request.Request(base + "/api/room/export")
+        with q.open(req, timeout=30) as resp:
+            exp_note = json.loads(resp.read().decode("utf-8")).get("note_from_the_author")
+        for _ in range(6):  # seen, then a page: it goes (waiting out the pace limit like a reader would)
+            st_pg, pg_b = call(q, f"/api/page?book={slug}&n=1")
+            if st_pg == 200:
+                break
+            time.sleep(min(10, max(1, int((pg_b or {}).get("retry", 2)))))
+        gone = call(q, "/api/room")[1].get("note_for_you")
+        gone_desk = call(desk, f"/api/desk/reader?id={tid}")[1].get("note")
+        call(desk, "/api/desk/reader-note", {"id": tid, "text": "Placeholder second note."})
+        st_clr, clr = call(desk, "/api/desk/reader-note", {"id": tid, "text": ""})
+        cleared = call(q, "/api/room")[1].get("note_for_you")
+        check("the desk leaves a note for one reader: shown in their room, kept until they open a page after seeing it; desk-only; others don't see it",
+              st_nd == 401 and st_bad == 404 and st_long == 400 and st_ok == 200 and "Test Reader" in okb["message"]
+              and waiting.get("text") == "Placeholder note to one reader." and not waiting.get("seen")
+              and (still or {}).get("text") == "Placeholder note to one reader." and seen.get("seen") and other is None
+              and (exp_note or {}).get("text") == "Placeholder note to one reader." and gone is None and gone_desk is None
+              and st_clr == 200 and "cleared" in clr["message"] and cleared is None,
+              f"{st_nd} {st_bad} {st_long} {st_ok} {waiting} {still} {seen} {other} {exp_note} {gone} {gone_desk} {cleared}")
+        call(desk, "/api/desk/reader-note", {"id": gq, "text": "Placeholder note for the quiet reader."})
+
         # CL21: a note from the author on the shelf and in every reader's room
         empty = call(anon, "/api/notice")[1]
         st_long, _ = call(desk, "/api/desk/notice", {"text": "x" * 281})
@@ -1157,6 +1206,7 @@ def main():
         check("a bad range is refused, a formula stays text, and only the desk downloads",
               bad == [400, 400, 400] and st_anon == 401 and any(r[4] == "'=HYPERLINK(1)" for r in rows[1:]), f"{bad} {st_anon}")
 
+        call(desk, "/api/desk/reader-note", {"id": two["id"], "text": "Placeholder note for the second reader."})  # CL39, seen in the browser
         try:
             pages_check(base, slug, b["pages"])
         except Exception as e:  # a broken page shows as a failure, not a crash

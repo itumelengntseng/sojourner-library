@@ -280,6 +280,18 @@ def finished_at(rid, places):
     return out
 
 
+def note_read(rid):
+    """CL39: a note to one reader goes once they have seen it in Your room and then open a page."""
+    with LOCK:
+        notes = load("reader_notes.json", {})
+        n = notes.get(rid)
+        if not n or not n.get("seen"):
+            return
+        notes.pop(rid)
+        save("reader_notes.json", notes)
+    log("reader_note_read", reader=rid)
+
+
 def new_chapters(place, slug):
     """Chapters added (by a re-imported edition) since this reader last read the book."""
     if not place or "known" not in place or slug not in ROOM.metas:
@@ -624,6 +636,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.edit_card(b)
         if path == "/api/desk/request":
             return self.answer_request(b)
+        if path == "/api/desk/reader-note":  # CL39: a short note to one reader, at the top of their room
+            rid = str(b.get("id") or "")
+            if rid not in readers():
+                return self.send(404, {"error": "No such reader."})
+            text = re.sub(r"\s+", " ", str(b.get("text") or "")).strip()
+            if len(text) > NOTICE_MAX:
+                return self.send(400, {"error": f"Keep the note to {NOTICE_MAX} characters."})
+            with LOCK:
+                notes = load("reader_notes.json", {})
+                if text:
+                    notes[rid] = {"text": text, "at": int(time.time())}
+                else:
+                    notes.pop(rid, None)
+                save("reader_notes.json", notes)
+            log("reader_note_set" if text else "reader_note_cleared", reader=rid, length=len(text))
+            name = readers()[rid]["name"]
+            return self.send(200, {"ok": True, "message": f"Your note waits at the top of {name}'s room until they next open a page after seeing it." if text else f"The note to {name} is cleared."})
         if path == "/api/desk/notice":
             text = re.sub(r"\s+", " ", str(b.get("text") or "")).strip()
             if len(text) > NOTICE_MAX:
@@ -812,7 +841,14 @@ class Handler(BaseHTTPRequestHandler):
         pages = sum(per_day.values())
         reading = {"days": [{"day": d, "pages": per_day[d]} for d in days], "pages": pages,
                    "minutes": minutes(words) if pages else 0}
-        return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "bookmarks": bookmarks,
+        with LOCK:  # CL39: the author's note to this reader, now seen
+            notes = load("reader_notes.json", {})
+            mine_note = notes.get(s["reader"])
+            if mine_note and not mine_note.get("seen"):
+                mine_note["seen"] = int(time.time())
+                save("reader_notes.json", notes)
+        for_you = {"text": mine_note["text"], "at": mine_note["at"]} if mine_note else None
+        return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "bookmarks": bookmarks, "note_for_you": for_you,
                                "devices": devices, "max": MAX_DEVICES,
                                "reading": reading,
                                "remove_wait_days": -(-wait // 86400)})
@@ -847,6 +883,7 @@ class Handler(BaseHTTPRequestHandler):
             "quote_cards": load("quotes.json", {}).get(rid, []),
             "bookmarks": load("bookmarks.json", {}).get(rid, {}),
             "bookmark_notes": load("bookmark_notes.json", {}).get(rid, {}),
+            "note_from_the_author": {k: v for k, v in load("reader_notes.json", {}).get(rid, {}).items() if k in ("text", "at")} or None,
             "book_requests": [{k: v for k, v in x.items() if k != "reader"} for x in load("requests.json", {}).values() if x["reader"] == rid],
             "activity": events,
             "not_included": "Your password is kept only as a scrambled hash, so it isn't in this file.",
@@ -956,6 +993,7 @@ class Handler(BaseHTTPRequestHandler):
             "bookmarks": sum(len(v) for k, v in marks.items() if k in titles),
             "bookmarks_by_book": [{"title": titles[k], "count": len(v)} for k, v in marks.items() if k in titles and v],
             "accessible": bool(r.get("accessible")),
+            "note": load("reader_notes.json", {}).get(rid),
             "days": [{"day": d, "pages": per_day[d]} for d in days], "refused": refused,
             "books": books, "quotes_this_month": len(quotes), "quotes_left": max(0, QUOTES_A_MONTH - len(quotes)),
             "devices": [{"label": info.get(d, {}).get("label", "A device"), "last": info.get(d, {}).get("last")} for d in r["devices"]]})
@@ -1198,6 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
         log("page", reader=rid or "public", book=slug, page=n)
         if rid:
             save_place(rid, slug, n)
+            note_read(rid)
         return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras, "gloss": gloss,
                                "lines": marks.chain_gaps(code), "code": f"{code:04d}", "accessible": every,
                                "left_min": chapter_minutes_left(slug, n)})
