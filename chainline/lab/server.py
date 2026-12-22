@@ -265,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         path = u.path
-        pages = {"/": "index.html", "/book": "book.html", "/room": "room.html", "/saga": "saga.html", "/welcome": "welcome.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
+        pages = {"/": "index.html", "/book": "book.html", "/room": "room.html", "/saga": "saga.html", "/welcome": "welcome.html", "/privacy": "privacy.html", "/read": "reader.html", "/login": "login.html", "/desk": "desk.html"}
         if path in pages:
             return self.static(pages[path], "text/html; charset=utf-8")
         if path in ("/room.css", "/room.js"):
@@ -283,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
                                    for k, v in progress_of(s["reader"]).items() if k in ROOM.metas})
         if path == "/api/room":
             return self.your_room()
+        if path == "/api/room/export":
+            return self.export_mine()
         if path == "/api/contents":
             return self.contents(q.get("book", ""))
         if path == "/api/saga":
@@ -582,6 +584,41 @@ class Handler(BaseHTTPRequestHandler):
         wait = max(0, int(last + REMOVE_EVERY_DAYS * 86400 - time.time()))
         return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "devices": devices, "max": MAX_DEVICES,
                                "remove_wait_days": -(-wait // 86400)})
+
+    def export_mine(self):
+        """A reader's own record, as a file: everything the room keeps about them, and nothing about anyone else."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin"})
+        rid = s["reader"]
+        r = readers()[rid]
+        info = r.get("device_info", {})
+        events = []
+        p = DATA / "room.log"
+        if p.exists():
+            for line in p.read_text(encoding="utf-8").splitlines():
+                if rid in line:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    if e.get("reader") == rid:
+                        events.append({k: v for k, v in e.items() if k != "reader"})
+        out = {
+            "exported": time.strftime("%Y-%m-%d %H:%M:%S"), "room": "Chainline",
+            "you": {"name": r["name"], "email": r["email"], "reader_mark": f"{r['code']:04d}", "status": r["status"],
+                    "accessible_mode": bool(r.get("accessible")), "reading_order": r.get("order")},
+            "devices": [{"label": info.get(d, {}).get("label", "A device"), "first": info.get(d, {}).get("first"),
+                         "last": info.get(d, {}).get("last")} for d in r["devices"]],
+            "places": progress_of(rid),
+            "holdings": r.get("holdings", "every book open (no holdings set)"),
+            "quote_cards": load("quotes.json", {}).get(rid, []),
+            "activity": events,
+            "not_included": "Your password is kept only as a scrambled hash, so it isn't in this file.",
+        }
+        log("data_exported", reader=rid)
+        return self.send(200, json.dumps(out, indent=1, ensure_ascii=False), "application/json; charset=utf-8",
+                         extra={"Content-Disposition": f'attachment; filename="chainline-my-data-{time.strftime("%Y-%m-%d")}.json"'})
 
     def reader_detail(self, rid):
         """One reader at a glance, for the desk: pages a day (14 days), books, quote cards, devices."""

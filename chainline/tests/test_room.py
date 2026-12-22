@@ -147,6 +147,7 @@ def pages_check(base, slug, b_pages):
         by = pg.inner_text("#by")
         check("the reading page names the author", by == "Itumeleng Ntseng", by)
         look("/login", "sign-in page", "#f")
+        look("/privacy", "privacy page", "main h1")
         if WELCOME:
             look(WELCOME[0], "welcome page", "#wf:not([hidden])")
             pg.fill("#wp", "pagereader1")
@@ -550,6 +551,17 @@ def main():
               st == 200 and len(rdt["days"]) == 14 and today.get("pages", 0) >= 3 and rdt["quotes_this_month"] == 10
               and rdt["quotes_left"] == 0 and bk.get("page") and len(rdt["devices"]) == 3 and st_anon == 401,
               f"today {today.get('pages')} pages, refused {rdt.get('refused')}, {bk}")
+
+        # CL15: a reader's own data
+        req = urllib.request.Request(base + "/api/room/export")
+        with q.open(req, timeout=30) as r:
+            raw, disp = r.read().decode("utf-8"), r.headers.get("Content-Disposition", "")
+        mine = json.loads(raw)
+        st_anon, _ = call(anon, "/api/room/export")
+        check("a reader downloads their own data, and nobody else's",
+              mine["you"]["email"] == "test@example.com" and len(mine["quote_cards"]) == 10 and slug in mine["places"]
+              and mine["activity"] and "two@example.com" not in raw and "scrypt" not in raw and '"pw"' not in raw
+              and "attachment" in disp and st_anon == 401, f"{len(mine['activity'])} events")
 
         # CL5: pulse — where readers stop, by chapter
         st, pl = call(desk, "/api/desk/pulse")

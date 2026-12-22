@@ -34,7 +34,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L4 (22 Dec; migration 0015 → NEEDS ITU 1) Glossary in the Library: an owner-only glossary per work in the Writer's Room (word → meaning, written by Itu; starts empty), carried in the "Send to Chainline" zip as `glossary.json` and taken by Chainline's import. Never prefilled.
 - [x] CL14 (22 Dec) Reader page in the desk: one reader's activity (pages per day for 14 days, books, quote cards this month, devices) to decide on pauses.
 - [x] QA79 (22 Dec) QA pass across both houses after CL10–CL14 and L4.
-- [ ] CL15 A reader's own data: a plain `/privacy` page (what the room keeps — name, email, devices, pages read, holdings, quote counts — and why: the gate and leak tracing), linked from sign-in and welcome; and "Download my data" in Your room (their own record as JSON, no other reader's).
+- [x] CL15 (22 Dec; wording → NEEDS ITU 6) A reader's own data: a plain `/privacy` page (what the room keeps — name, email, devices, pages read, holdings, quote counts — and why: the gate and leak tracing), linked from sign-in and welcome; and "Download my data" in Your room (their own record as JSON, no other reader's).
 - [ ] CL16 Bookmarks: a reader keeps up to 20 bookmarks per book (server-side, follow them to any device), set from the reading page and listed in the contents drawer.
 - [ ] CL17 Forgotten password without email: the desk makes a one-time reset link for a reader (like invites, 3 days); the reader sets a new password and every other session ends.
 - [ ] QA80 QA pass across both houses after CL15–CL17.

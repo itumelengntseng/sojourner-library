@@ -289,6 +289,8 @@ if (page === "room") {
       <section class="desk-like"><h2>Reading with a screen reader</h2><p>${data.accessible
         ? "Accessible mode is on for you: pages come as real text, so your screen reader reads them aloud."
         : "Pages are drawn in a protected font that screen readers can't read. If you use one, ask the author to switch on accessible mode for your account."}</p></section>
+      <section class="desk-like"><h2>Your data</h2><p>Everything the room keeps about you, in one file. <a href="/privacy">What it keeps, and why</a>.</p>
+      <p><a class="btn small" href="/api/room/export" download>Download my data</a></p></section>
       <section class="desk-like"><h2>Your password</h2><form id="pwf" class="card" style="max-width:420px">
       <label for="pwc">Current password</label><input id="pwc" type="password" autocomplete="current-password" required>
       <label for="pwn">New password</label><input id="pwn" type="password" autocomplete="new-password" minlength="8" required>
