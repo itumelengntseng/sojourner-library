@@ -19,6 +19,7 @@ const colourOf = b => /^#[0-9a-f]{6}$/i.test(b.colour || "") ? b.colour : "#1212
 const field = (b, tag = "div") => `<${tag} class="field" style="background:${colourOf(b)};color:${inkOn(colourOf(b))}">${esc(b.title)}${b.subtitle ? `<span>${esc(b.subtitle)}</span>` : ""}</${tag}>`;
 const freeWords = b => (b.free_chapters || 1) > 1 ? `the first ${b.free_chapters} chapters` : "chapter one";
 const facts = b => `${b.chapters.length} chapter${b.chapters.length === 1 ? "" : "s"} · ${freeWords(b)} free`;
+const newWords = k => `${k} new chapter${k === 1 ? "" : "s"} since you last read`;
 const savedPage = slug => parseInt(store("pos:" + slug) || "0", 10) || 0;
 const who = () => api("/api/me").then(({data}) => {
   const w = $("#who"); if (!w) return data;
@@ -58,7 +59,7 @@ if (page === "book") {
     else { go = `Read ${freeWords(b)} free`; alt = `<p class="alt">Have an invitation? <a href="/login?next=${encodeURIComponent(read)}">Sign in</a> to read on after ${freeWords(b)}.</p>`; }
     $("#piece").innerHTML = `${field(b)}<div class="plate"><p class="kicker">${esc(b.kind === "book" ? "Book" : b.kind || "Book")}</p>
       <h1>${esc(b.title)}</h1>${b.subtitle ? `<p style="margin:0 0 6px">${esc(b.subtitle)}</p>` : ""}<span class="by">${esc(b.author)}</span>
-      ${b.blurb ? `<p class="blurb">${esc(b.blurb)}</p>` : ""}<p class="facts" style="margin:0">${esc(facts(b))} · ${esc(b.pages)} pages</p>${held && held.kind !== "open" ? `<p style="margin:6px 0 0"><b>${esc(held.label)}</b></p>` : ""}
+      ${b.blurb ? `<p class="blurb">${esc(b.blurb)}</p>` : ""}<p class="facts" style="margin:0">${esc(facts(b))} · ${esc(b.pages)} pages</p>${held && held.kind !== "open" ? `<p style="margin:6px 0 0"><b>${esc(held.label)}</b></p>` : ""}${me.reader && (prog.data[slug] || {}).new_chapters ? `<p class="new" style="margin:6px 0 0"><b>${esc(newWords(prog.data[slug].new_chapters))}</b></p>` : ""}
       <p class="decide"><a class="btn go" href="${go === "See your room" ? "/room" : read}">${esc(go)}</a></p>${alt}<p class="alt"><a href="/">‹ The shelf</a></p></div>`;
   });
 }
@@ -178,7 +179,7 @@ if (page === "reader") {
     if (status !== 200) { toast("The contents didn't open."); return; }
     let cur = -1; data.chapters.forEach((c, i) => { if (c.start <= n) cur = i; });
     $("#toclist").innerHTML = data.chapters.map((c, i) => `<li><button type="button" class="tocitem" data-p="${esc(c.start)}"${c.open ? "" : " disabled"}${i === cur ? ' aria-current="true"' : ""}>
-      <span class="tt">${esc(c.title)}</span><span class="tm">page ${esc(c.start + 1)}${c.free ? " · free" : ""}${c.open ? "" : ` · ${esc(c.why)}`}${i === cur ? " · you are here" : ""}</span></button></li>`).join("");
+      <span class="tt">${esc(c.title)}</span><span class="tm">page ${esc(c.start + 1)}${c.new ? " · new" : ""}${c.free ? " · free" : ""}${c.open ? "" : ` · ${esc(c.why)}`}${i === cur ? " · you are here" : ""}</span></button></li>`).join("");
     const chapterAt = p => { let t = ""; data.chapters.forEach(c => { if (c.start <= p) t = c.title; }); return t; };
     $("#tocmarks").innerHTML = marks.length ? `<h3 class="tocsub">Your bookmarks</h3><ol>${marks.map(p => `<li><button type="button" class="tocitem" data-p="${esc(p)}">
       <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span></button></li>`).join("")}</ol><h3 class="tocsub">Chapters</h3>` : "";
@@ -300,7 +301,7 @@ if (page === "room") {
     const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
       <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.asked ? `Asked the author on ${esc(when(b.asked))}<br>`
-        : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}
+        : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}${b.new_chapters ? `<br><b class="new">${esc(newWords(b.new_chapters))}</b>` : ""}
       ${b.page === null ? "" : `<br><span class="bar-pct" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, b.pct))}%"></span></span>`}</td>
       <td><a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}">${b.page === null ? "Start" : "Continue"}<span class="sr"> ${esc(b.title)}</span></a></td></tr>`;
     const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>

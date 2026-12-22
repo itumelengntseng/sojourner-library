@@ -195,13 +195,33 @@ def same_origin(origin, host):
     return u.scheme in ("http", "https") and bool(u.netloc) and u.netloc.lower() == host.strip().lower()
 
 
+def chapter_index(slug, n):
+    """The 0-based place of page n's chapter in the book."""
+    raw = chapter_pages(slug)
+    return sorted(set(raw)).index(raw[n])
+
+
 def save_place(rid, slug, n):
+    count = len(ROOM.metas[slug]["chapters"])
+    at_ch = chapter_index(slug, n)
     with LOCK:
         allp = load("progress.json", {})
         mine = allp.setdefault(rid, {})
         old = mine.get(slug, {})
-        mine[slug] = {"page": n, "furthest": max(n, old.get("furthest", 0)), "at": int(time.time())}
+        # "known": how many chapters the book had when the reader last read into its newest part.
+        # It moves on once they open a page in a chapter they hadn't had before.
+        known = old.get("known", count) if old else count
+        if at_ch >= known:
+            known = count
+        mine[slug] = {"page": n, "furthest": max(n, old.get("furthest", 0)), "at": int(time.time()), "known": min(known, count)}
         save("progress.json", allp)
+
+
+def new_chapters(place, slug):
+    """Chapters added (by a re-imported edition) since this reader last read the book."""
+    if not place or "known" not in place or slug not in ROOM.metas:
+        return 0
+    return max(0, len(ROOM.metas[slug]["chapters"]) - place["known"])
 
 
 # ---------- web --------------------------------------------------------------
@@ -294,7 +314,8 @@ class Handler(BaseHTTPRequestHandler):
             if not s:
                 return self.send(200, {})
             last = {k: ROOM.metas[k]["pages"] - 1 for k in ROOM.metas}  # a re-import may shorten a book
-            return self.send(200, {k: {"page": min(v["page"], last[k]), "furthest": min(v.get("furthest", v["page"]), last[k])}
+            return self.send(200, {k: {"page": min(v["page"], last[k]), "furthest": min(v.get("furthest", v["page"]), last[k]),
+                                       "new_chapters": new_chapters(v, k)}
                                    for k, v in progress_of(s["reader"]).items() if k in ROOM.metas})
         if path == "/api/room":
             return self.your_room()
@@ -629,13 +650,15 @@ class Handler(BaseHTTPRequestHandler):
         for n, c in enumerate(raw):
             starts.setdefault(c, n)
         free = meta.get("free_pages", 0)
+        place = progress_of(s["reader"]).get(slug) if s else None
+        known = place["known"] if new_chapters(place, slug) else None
         out = []
         for i, c in enumerate(sorted(starts)):
             start = starts[c]
             ok = start < free or bool(h and h["open"])
             why = "" if ok else ("sign in" if not s else "needs the book")
             out.append({"title": meta["chapters"][i] if i < len(meta["chapters"]) else f"Chapter {i + 1}",
-                        "start": start, "free": start < free, "open": ok, "why": why})
+                        "start": start, "free": start < free, "open": ok, "why": why, "new": known is not None and i >= known})
         return self.send(200, {"chapters": out, "pages": meta["pages"]})
 
     def your_room(self):
@@ -654,7 +677,7 @@ class Handler(BaseHTTPRequestHandler):
                           "pages": b["pages"], "page": p["page"] if p else None,
                           "pct": round(100 * (p["page"] + 1) / b["pages"]) if p else 0, "at": p["at"] if p else None,
                           "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"},
-                          "asked": asked.get(b["slug"])})
+                          "asked": asked.get(b["slug"]), "new_chapters": new_chapters(mine.get(b["slug"]), b["slug"])})
         info = r.get("device_info", {})
         devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]

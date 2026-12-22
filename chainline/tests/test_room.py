@@ -32,11 +32,11 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
 
 
-def placeholder_edition(path, title="Placeholder Edition"):
+def placeholder_edition(path, title="Placeholder Edition", count=3):
     """A clearly-labelled placeholder in the Library's edition format. Not prose."""
     twins = ["somebody", "someone", "anybody", "anyone", "toward"]
     chapters = []
-    for c in range(1, 4):
+    for c in range(1, count + 1):
         paras = []
         for p in range(1, 41):
             w = twins[(c + p) % len(twins)]
@@ -45,7 +45,7 @@ def placeholder_edition(path, title="Placeholder Edition"):
                          f"spaces and twin words that mark each copy for the author's desk to trace.")
         chapters.append(f"## Placeholder chapter {c}\n\n" + "\n\n".join(paras))
     path.write_text(f'---\ntitle: "{title}"\nauthor: "Itumeleng Ntseng"\n'
-                    'exported: 2026-12-22T00:00:00.000Z\npart: shelved\nchapters: 3\n---\n'
+                    f'exported: 2026-12-22T00:00:00.000Z\npart: shelved\nchapters: {count}\n---\n'
                     f"# {title}\n\n" + "\n\n".join(chapters) + "\n", encoding="utf-8")
 
 
@@ -227,6 +227,53 @@ def pages_check(base, slug, b_pages):
         check("a closed book offers 'Ask the author', and the desk lists the request", not res and "Placeholder note from the browser check." in row,
               ", ".join(res) or row.replace("\n", " / ")[:120])
         browser.close()
+
+
+def new_chapters_check(room, py, tmp):
+    """CL20: a re-imported edition with more chapters tells a reader what's new since they last read."""
+    subprocess.run([py, "lab/server.py", "add", "Serial Reader", "serial@example.com", "serialpass1"], cwd=room, check=True, capture_output=True)
+    rid = next(k for k, v in json.loads((room / "data" / "readers.json").read_text()).items() if v["email"] == "serial@example.com")
+    prog = room / "data" / "progress.json"
+    allp = json.loads(prog.read_text()) if prog.exists() else {}
+    allp[rid] = {"placeholder-edition-two": {"page": 5, "furthest": 5, "at": 1, "known": 3}}
+    prog.write_text(json.dumps(allp))
+    ed = tmp / "placeholder-edition-two-longer.md"
+    placeholder_edition(ed, "Placeholder Edition Two", count=5)
+    subprocess.run([py, "lab/import_books.py", "edition", str(ed), "books"], cwd=room, check=True, capture_output=True)
+    subprocess.run([py, "lab/prepare.py"], cwd=room, check=True, capture_output=True)
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    srv = subprocess.Popen([py, "lab/server.py", "run", "--port", str(port)], cwd=room, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(base + "/api/shelf", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+        def call(path, body=None):
+            req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None,
+                                         headers={"Content-Type": "application/json"})
+            with op.open(req, timeout=60) as r:
+                return json.loads(r.read() or b"{}")
+        call("/api/login", {"email": "serial@example.com", "password": "serialpass1", "device": "serial-phone"})
+        mine = {b["slug"]: b["new_chapters"] for b in call("/api/room")["books"]}
+        prog_api = call("/api/progress")["placeholder-edition-two"]["new_chapters"]
+        toc = call("/api/contents?book=placeholder-edition-two")["chapters"]
+        check("a longer edition tells a reader '2 new chapters since you last read', and the contents mark them",
+              mine.get("placeholder-edition-two") == 2 and mine.get("placeholder-edition") == 0 and prog_api == 2
+              and [c["new"] for c in toc] == [False, False, False, True, True], f"{mine} {[c['new'] for c in toc]}")
+        call(f"/api/page?book=placeholder-edition-two&n={toc[1]['start']}")
+        still = call("/api/room")["books"]
+        call(f"/api/page?book=placeholder-edition-two&n={toc[3]['start']}")
+        after = call("/api/room")["books"]
+        n_of = lambda bs: next(b["new_chapters"] for b in bs if b["slug"] == "placeholder-edition-two")
+        check("the note stays until the reader opens a new chapter", n_of(still) == 2 and n_of(after) == 0, f"{n_of(still)} then {n_of(after)}")
+    finally:
+        srv.terminate()
+        srv.wait()
 
 
 def online_check(room, py, slug):
@@ -678,6 +725,8 @@ def main():
             check("page checks ran", False, f"{type(e).__name__}: {str(e)[:300]}")
         srv.terminate()
         srv.wait()
+        if not books_arg:
+            new_chapters_check(room, py, tmp)
         online_check(room, py, slug)
     finally:
         srv.terminate()
