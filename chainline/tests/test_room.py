@@ -188,6 +188,8 @@ def pages_check(base, slug, b_pages):
             pg.click("#f button")
         look("/room", "your room", "#notice:not([hidden])")
         fy = pg.inner_text("#foryou") if pg.query_selector("#foryou") else ""
+        if SHOTS and pg.query_selector("#foryou"):
+            pg.locator("#foryou").screenshot(path=str(Path(SHOTS) / "your-room-note-from-the-author.png"))
         check("Your room shows the author's note to this reader at the top, signed Itumeleng Ntseng",
               "A NOTE FOR YOU FROM THE AUTHOR" in fy.upper() and "Placeholder note for the second reader." in fy and "Itumeleng Ntseng" in fy, fy[:120])
         yr = pg.inner_text("#reading")
@@ -281,6 +283,8 @@ def pages_check(base, slug, b_pages):
         pg.goto(base + f"/read?book={slug}&p={int(target) + 1}", wait_until="networkidle")
         pg.wait_for_selector("#tofar:not([hidden]) button", timeout=10000)
         far_txt = pg.inner_text("#tofar")
+        if SHOTS:
+            pg.screenshot(path=str(Path(SHOTS) / "reading-page-back-to-furthest.png"))
         far_n = int(far_txt.rsplit("(", 1)[1].rstrip(")"))
         pg.add_script_tag(content=axe)
         res_f = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
@@ -352,6 +356,8 @@ def pages_check(base, slug, b_pages):
             pg.fill("#rntext", "Placeholder note left in the browser.")
             pg.click("#rnform button[type=submit]")
             pg.wait_for_function("document.querySelector('#rnmsg') && document.querySelector('#rnmsg').textContent.includes('waits at the top')")
+            if SHOTS:
+                pg.locator("#rnform").screenshot(path=str(Path(SHOTS) / "desk-note-to-one-reader.png"))
         pg.add_script_tag(content=axe)
         res_rn = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         check("the desk's One reader view shows a waiting note and leaves a new one (axe clean)",

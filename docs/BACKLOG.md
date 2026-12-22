@@ -93,7 +93,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL39 (22 Dec) The desk sends a short note to one reader (from One reader, or "Gone quiet" on the Pulse): shown at the top of that reader's Your room until they next open a page; logged.
 - [x] CL40 (22 Dec) The reading page offers "Back to your furthest page (N)" when a reader opens an earlier page (from a bookmark or the contents), one click back.
 - [x] L11 (22 Dec) The halls show a series' works together in their series order (`works.series_order`, already in 0001), with the series name as a shelf label.
-- [ ] QA90 QA pass across both houses after CL39, CL40 and L11.
+- [x] QA90 (22 Dec) QA pass across both houses after CL39, CL40 and L11.
+
+### Ideas for run 25 (not started; each adds something a reader or Itu can use)
+- CL41 A reader can answer the author's note once, in up to 200 characters, from Your room; the answer shows in the desk's One reader view and the requests list, is logged, and is in "Download my data". Acceptance: one answer a note; desk-only to read; 400 over the limit.
+- L12 The work page shows "Before this in the series" and "Next in the series" (by `series_order`), with each one's reading time at the reader's own pace; nothing shows for a work in no series. Acceptance: unit tests for the neighbours; QA step on a local shared-series copy.
+- L13 The reading-time box answers "how long to finish the series?" and "can I finish the series by <date>?" for the work's series (words left across every work in it, from the reader's bookmarks). Acceptance: parser and engine unit tests; one end-to-end answer.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
