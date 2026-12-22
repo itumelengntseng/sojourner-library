@@ -18,7 +18,12 @@ export function useLoans() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh().catch(() => setLoans([]));
     const iv = setInterval(() => refresh().catch(() => {}), 30_000);
-    return () => clearInterval(iv);
+    const onChange = () => refresh().catch(() => {});
+    window.addEventListener("sl:loans", onChange);
+    return () => {
+      clearInterval(iv);
+      window.removeEventListener("sl:loans", onChange);
+    };
   }, [refresh]);
   return { loans, now, refresh };
 }

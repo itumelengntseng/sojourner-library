@@ -111,3 +111,16 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .cover-scene-a, .cover-drift, .cover-drift-slow, .cover-twinkle, .cover-lamp { animation: none !important; }
 }
+
+/* ───────────── reader ───────────── */
+.reader .rbtn { border: 1px solid var(--r-rule); border-radius: 2px; padding: .2rem .5rem; }
+.reader .rbtn:hover { border-color: var(--ochre); }
+.reader-text { font-family: var(--font-serif); font-size: calc(1.125rem * var(--r-scale, 1)); line-height: 1.75; hyphens: auto; }
+.reader-text p, .reader-text blockquote { margin: 0 0 1em; text-align: justify; text-wrap: pretty; }
+.reader-text p + p { text-indent: 1.4em; }
+.reader-text blockquote { padding-left: 1.2em; border-left: 2px solid var(--r-rule); font-style: italic; }
+.reader-text .reader-break { text-align: center; text-indent: 0; letter-spacing: .5em; color: var(--r-dim); margin: 1.5em 0; }
+.reader-chapter-title { font-family: var(--font-display); font-size: 2em; font-weight: 600; margin: 0 0 1em; line-height: 1.15; break-after: avoid; }
+.reader-text [data-hl] { cursor: pointer; border-radius: 2px; }
+.reader-text ::selection { background: rgb(240 185 85 / .5); }
+[data-mode="paged"] .reader-text p { break-inside: auto; orphans: 2; widows: 2; }
