@@ -108,6 +108,8 @@ def pages_check(base, slug, b_pages):
                 check(f"{name} at 1280px", False, f"{wide2}px over, " + ", ".join(res2))
 
         look("/", "front room", ".work")
+        pg.wait_for_selector("#notice:not([hidden])")
+        check("the front room shows the author's note above the shelf", "Placeholder note from the test." in pg.inner_text("#notice"))
         n_fields = pg.evaluate("document.querySelectorAll('.shelf .field').length")
         check("the front room is the shelf, one colour field per book", n_fields >= 1)
         look(f"/book?b={slug}", "book page", ".decide")
@@ -162,7 +164,7 @@ def pages_check(base, slug, b_pages):
         pg.fill("#pw", "testpass456")
         with pg.expect_navigation(url=base + "/room"):
             pg.click("#f button")
-        look("/room", "your room", "#yours table")
+        look("/room", "your room", "#notice:not([hidden])")
         pg.goto(base + f"/read?book={slug}&p=1", wait_until="networkidle")
         pg.wait_for_selector(".text p:nth-child(2)")
         pg.click("#toc")
@@ -718,6 +720,19 @@ def main():
               str([(c["stopped"], c["reached"]) for c in chs]))
         st, _ = call(anon, "/api/desk/pulse")
         check("the pulse is for the desk only", st == 401)
+
+        # CL21: a note from the author on the shelf and in every reader's room
+        empty = call(anon, "/api/notice")[1]
+        st_long, _ = call(desk, "/api/desk/notice", {"text": "x" * 281})
+        st_anon, _ = call(anon, "/api/desk/notice", {"text": "Not the author"})
+        st_set, _ = call(desk, "/api/desk/notice", {"text": "  Placeholder note\n from the test.  "})
+        shown = call(anon, "/api/notice")[1]
+        st_clr, _ = call(desk, "/api/desk/notice", {"text": ""})
+        cleared = call(anon, "/api/notice")[1]
+        check("the desk shows a short note to readers, or clears it; only the desk",
+              empty["text"] == "" and (st_long, st_anon, st_set, st_clr) == (400, 401, 200, 200)
+              and shown["text"] == "Placeholder note from the test." and shown["at"] and cleared["text"] == "", str(shown))
+        call(desk, "/api/desk/notice", {"text": "Placeholder note from the test."})
 
         try:
             pages_check(base, slug, b["pages"])

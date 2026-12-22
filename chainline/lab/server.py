@@ -49,6 +49,7 @@ QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
 BOOKMARKS_PER_BOOK = 20
 RESET_DAYS = 3          # a password-reset link works once, for this many days
 INVITE_DAYS = 7         # an invite link works once, for this many days
+NOTICE_MAX = 280        # characters in the author's note on the shelf
 ASK_NOTE_MAX = 200      # characters in a reader's note asking for a book
 ASKS_OPEN_MAX = 10      # requests a reader can have waiting at once
 ASK_BORROW_DAYS = 30    # "Borrow 30 days" from a request at the desk
@@ -369,6 +370,9 @@ class Handler(BaseHTTPRequestHandler):
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
             return self.reader_detail(q.get("id", ""))
+        if path == "/api/notice":
+            n = load("notice.json", {})
+            return self.send(200, {"text": n.get("text", ""), "at": n.get("at")})
         if path == "/api/desk/requests":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -524,6 +528,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.edit_card(b)
         if path == "/api/desk/request":
             return self.answer_request(b)
+        if path == "/api/desk/notice":
+            text = re.sub(r"\s+", " ", str(b.get("text") or "")).strip()
+            if len(text) > NOTICE_MAX:
+                return self.send(400, {"error": f"Keep the note to {NOTICE_MAX} characters."})
+            with LOCK:
+                save("notice.json", {"text": text, "at": int(time.time())} if text else {})
+            log("notice_set" if text else "notice_cleared", length=len(text))
+            return self.send(200, {"ok": True, "message": "Your note is on the shelf and in every reader's room." if text else "The note is cleared."})
         if path == "/api/desk/holding":
             kind, slug = b.get("kind"), b.get("book")
             until = str(b.get("until") or "")

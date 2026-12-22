@@ -30,9 +30,20 @@ const who = () => api("/api/me").then(({data}) => {
 
 const page = document.body.dataset.page;
 
+// the author's note: one short line, written at the desk, on the shelf and in each reader's room
+const notice = async el => {
+  if (!el) return;
+  const {data} = await api("/api/notice");
+  if (!data.text) { el.hidden = true; el.innerHTML = ""; return; }
+  const d = data.at ? new Date(data.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+  el.innerHTML = `<h2 class="kicker">A note from the author</h2><p>${esc(data.text)}</p>${d ? `<p class="facts">${esc(d)}</p>` : ""}`;
+  el.hidden = false;
+};
+
 // ---------- front room: the shelf is the whole home page ----------
 if (page === "front") {
   who();
+  notice($("#notice"));
   api("/api/shelf").then(({data}) => {
     $("#shelf").innerHTML = data.length ? data.map(b => `<li><a class="work" href="/book?b=${encodeURIComponent(b.slug)}">${field(b)}
       <span class="plate"><b>${esc(b.title)}</b><span class="by">${esc(b.author)}</span><span class="facts">${esc(facts(b))}</span></span></a></li>`).join("")
@@ -306,7 +317,7 @@ if (page === "room") {
       <td><a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}">${b.page === null ? "Start" : "Continue"}<span class="sr"> ${esc(b.title)}</span></a></td></tr>`;
     const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>
       <td><button class="btn small" data-h="${esc(d.handle)}"${data.remove_wait_days ? " disabled" : ""}>Remove<span class="sr"> ${esc(d.label)}</span></button></td></tr>`;
-    $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p>
+    $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p class="kicker">${esc(data.reader)}</p><aside class="notice" id="notice" hidden></aside>
       <section class="desk-like"><h2>Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
       <tbody>${started.concat(rest).map(row).join("")}</tbody></table></div></section>
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
@@ -323,6 +334,7 @@ if (page === "room") {
       <label for="pwn">New password</label><input id="pwn" type="password" autocomplete="new-password" minlength="8" required>
       <label for="pwr">New password again</label><input id="pwr" type="password" autocomplete="new-password" minlength="8" required>
       <p id="pwmsg" aria-live="polite"></p><button class="btn go">Change password</button></form></section>`;
+    notice($("#notice"));
     $("#pwf").onsubmit = async e => {
       e.preventDefault();
       if ($("#pwn").value !== $("#pwr").value) { $("#pwmsg").textContent = "The two new passwords don't match."; return; }
@@ -408,6 +420,9 @@ if (page === "desk") {
     const fillCard = () => { const b = sh.find(x => x.slug === cb.value); if (!b) return;
       $("#cc").value = colourOf(b); $("#cs").value = b.subtitle || ""; $("#cbl").value = b.blurb || ""; $("#cf").value = b.free_chapters || 1; $("#cf").max = b.chapters.length; };
     cb.onchange = fillCard; fillCard();
+    const nt = await api("/api/notice");
+    if (document.activeElement !== $("#nt")) $("#nt").value = nt.data.text || "";
+    $("#ntnow").textContent = nt.data.text ? "Readers see this note now." : "No note is showing.";
     const rq = await api("/api/desk/requests");
     const day = t => new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"});
     $("#requests").innerHTML = (rq.data || []).map(x => `<tr><td><b>${esc(x.name)}</b><br>${esc(x.email)}</td><td><b>${esc(x.title)}</b><br>${esc(x.holding)} · asked ${esc(day(x.at))}${x.note ? `<br>“${esc(x.note)}”` : ""}</td>
@@ -435,6 +450,12 @@ if (page === "desk") {
     $("#log").innerHTML = lg.data.slice(0, 25).map(l => `<tr><td>${esc(l.t)}</td><td>${esc(l.event)}</td><td>${esc(l.reader || "")}</td><td>${esc(l.page ?? "")}</td></tr>`).join("");
   }
   $("#in").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/login", {password: $("#dpw").value}); if (r.status === 200) load(); else $("#derr").textContent = r.data.error; };
+  $("#ntf").onsubmit = async e => {
+    e.preventDefault();
+    const clear = e.submitter && e.submitter.id === "ntclear";
+    const r = await api("/api/desk/notice", {text: clear ? "" : $("#nt").value});
+    $("#ntmsg").textContent = r.data.message || r.data.error || ""; if (r.status === 200) { if (clear) $("#nt").value = ""; load(); }
+  };
   $("#cardf").onsubmit = async e => {
     e.preventDefault();
     const r = await api("/api/desk/card", {book: $("#cb").value, colour: $("#cc").value, subtitle: $("#cs").value, blurb: $("#cbl").value, free_chapters: +$("#cf").value});

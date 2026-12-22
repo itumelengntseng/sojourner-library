@@ -43,7 +43,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL18 (22 Dec; defect) The room's cross-site check on every POST only asks that the Origin *ends with* the host, so a look-alike site (`https://evil-example.com` for `example.com`) passes it. Compare the Origin's host exactly, and refuse `null`.
 - [x] CL19 (22 Dec) "Ask the author for this book": a signed-in reader on a closed book (not held, or borrow ended) sends a request (optional note, 200 characters); one open request per book. Your room shows "Asked on <date>". The desk's new "Requests" section lists them with "Own", "Borrow 30 days" and "Dismiss"; granting sets the holding. Logged; in "Download my data".
 - [x] CL20 (22 Dec) New chapters since you last read: when a re-imported edition brings more chapters than a reader had when they last read it, Your room and the book page say "2 new chapters since you last read" (and the Contents drawer marks them "new").
-- [ ] CL21 A note from the author: the desk writes one short note (up to 280 characters, plain text) shown at the top of the shelf and in Your room, or clears it. Itu's own words; the build team never writes one.
+- [x] CL21 (22 Dec) A note from the author: the desk writes one short note (up to 280 characters, plain text) shown at the top of the shelf and in Your room, or clears it. Itu's own words; the build team never writes one.
 - [ ] L5 The Writer's Room remembers when each work was last sent to Chainline (per browser, like "Last backed up") and shows "Last sent to Chainline on <date>" beside the button.
 - [ ] QA81 QA pass across both houses after CL18–CL21 and L5.
 
