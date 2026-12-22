@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { BLURB_MAX, DEFAULT_COLOUR, SUBTITLE_MAX, cardInk, subtitleWarning } from "@/lib/chainlineCard";
 import { glossaryNote } from "@/lib/glossary";
-import { parseSent, sentKey, sentNote, type SentCard } from "@/lib/chainlineSent";
+import { parseSent, parseSeriesColour, seriesKey, seriesOffer, sentKey, sentNote, type SentCard, type SeriesColour } from "@/lib/chainlineSent";
 
 function read(key: string): string | null {
   try { return window.localStorage.getItem(key); } catch { return null; }
@@ -14,8 +14,9 @@ function write(key: string, v: string) {
 /** L1: beside "Download Markdown" — the edition plus its Chainline card in one zip. Owner-only, read-only.
  *  L7: previews the card as it will stand on Chainline's shelf, live as the form changes.
  *  L6: says whether the zip brings a glossary, and how many words.
- *  L5: remembers (per browser) when this work was last sent, and starts the form from that card. */
-export function SendToChainline({ slug, title, description = "", chapters, glossaryWords }: { slug: string; title: string; description?: string; chapters: number; glossaryWords?: number }) {
+ *  L5: remembers (per browser) when this work was last sent, and starts the form from that card.
+ *  L9: offers the colour last sent for another work in the same series, one click away. */
+export function SendToChainline({ slug, title, description = "", chapters, glossaryWords, series = null }: { slug: string; title: string; description?: string; chapters: number; glossaryWords?: number; series?: string | null }) {
   const id = `cl-${slug.replace(/[^a-z0-9-]/g, "")}`;
   const max = Math.max(chapters, 1);
   const [colour, setColour] = useState(DEFAULT_COLOUR);
@@ -23,27 +24,42 @@ export function SendToChainline({ slug, title, description = "", chapters, gloss
   const [blurb, setBlurb] = useState(description.slice(0, BLURB_MAX));
   const [free, setFree] = useState(1);
   const [sent, setSent] = useState<SentCard | null | undefined>(undefined); // undefined = not read yet
+  const [seriesLast, setSeriesLast] = useState<SeriesColour | null>(null);
+  const sKey = seriesKey(series);
   useEffect(() => {
     const s = parseSent(read(sentKey(slug)), Date.now(), max);
     setSent(s);
     if (s) { setColour(s.colour); setSubtitle(s.subtitle); setBlurb(s.blurb); setFree(s.free); }
-  }, [slug, max]);
+    setSeriesLast(sKey ? parseSeriesColour(read(sKey), Date.now()) : null);
+  }, [slug, max, sKey]);
+  const offer = seriesOffer(seriesLast, slug, colour);
+  // another work in the series may have been sent since this page loaded: look again whenever the form opens
+  const reread = (open: boolean) => { if (open && sKey) setSeriesLast(parseSeriesColour(read(sKey), Date.now())); };
   const remember = () => {
     const s: SentCard = { at: Date.now(), colour, subtitle: subtitle.slice(0, SUBTITLE_MAX), blurb: blurb.slice(0, BLURB_MAX), free: Math.min(Math.max(free || 1, 1), max) };
     write(sentKey(slug), JSON.stringify(s));
     setSent(s);
+    if (sKey && /^#[0-9a-f]{6}$/i.test(colour)) write(sKey, JSON.stringify({ at: s.at, slug, title, colour: colour.toLowerCase() } satisfies SeriesColour));
   };
   const field = "mt-1 w-full rounded-sm border border-timber bg-stone-wall/70 px-2 py-1.5 font-sans text-sm text-paper";
   const label = "mt-2 block font-sans text-[0.65rem] uppercase tracking-wider text-sandstone";
   return (
-    <details className="inline-block align-top font-sans text-xs">
+    <details className="inline-block align-top font-sans text-xs" data-series={series ?? ""} onToggle={(e) => reread(e.currentTarget.open)}>
       <summary className="cursor-pointer text-lamplight underline underline-offset-2">Send to Chainline<span className="sr-only">: {title}</span></summary>
       <form method="get" action={`/writers-room/chainline/${encodeURIComponent(slug)}`} onSubmit={remember} className="mt-2 max-w-sm rounded-sm border border-timber-dark bg-ink/40 p-3">
         <p className="text-sandstone">One zip with this work&apos;s edition and its Chainline card. On Chainline&apos;s side: <code>python lab/import_books.py edition &lt;the zip&gt; books</code>, then <code>python lab/prepare.py</code>.</p>
         <p role="status" className="mt-1 min-h-4 text-sandstone">{sent !== undefined && sentNote(sent)}</p>
         <p className="mt-1 text-sandstone" data-glossary-note>{glossaryNote(glossaryWords)}</p>
         <label htmlFor={`${id}-colour`} className={label}>Colour on Chainline&apos;s shelf</label>
-        <input id={`${id}-colour`} name="colour" type="color" value={colour} onChange={(e) => setColour(e.target.value)} className="mt-1 h-9 w-16 rounded-sm border border-timber bg-stone-wall/70" />
+        <span className="flex flex-wrap items-center gap-2">
+          <input id={`${id}-colour`} name="colour" type="color" value={colour} onChange={(e) => setColour(e.target.value)} className="mt-1 h-9 w-16 rounded-sm border border-timber bg-stone-wall/70" />
+          {offer && (
+            <button type="button" data-series-colour onClick={() => setColour(offer.colour)} className="mt-1 inline-flex items-center gap-1.5 rounded-sm border border-timber px-2 py-1 text-lamplight hover:bg-lamplight/10">
+              <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm border border-paper/40" style={{ background: offer.colour }} />
+              Same colour as last time for this series<span className="text-sandstone"> · {offer.title}</span><span className="sr-only"> ({offer.colour})</span>
+            </button>
+          )}
+        </span>
         <label htmlFor={`${id}-subtitle`} className={label}>Subtitle</label>
         <input id={`${id}-subtitle`} name="subtitle" maxLength={SUBTITLE_MAX} value={subtitle} onChange={(e) => setSubtitle(e.target.value)} className={field} />
         <label htmlFor={`${id}-blurb`} className={label}>Blurb</label>

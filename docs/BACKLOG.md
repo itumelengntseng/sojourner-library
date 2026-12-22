@@ -80,7 +80,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA87 (22 Dec) Quick QA pass across both houses before run 22.
 - [x] CL35 (22 Dec) A reader's bookmark can carry a short note of their own (up to 80 characters, plain text), shown in the Contents drawer and Your room; in "Download my data".
 - [x] CL36 (22 Dec) The desk's Pulse shows, per book, how many readers finished in the last 30 days and the median days from first page to last (from room.log), so Itu sees how long a book takes readers.
-- [ ] L9 The Writer's Room "Send to Chainline" form offers "Same colour as last time for this series": when another work in the same series was sent from this browser, its colour is one click away (series shelves look of a piece on Chainline).
+- [x] L9 (22 Dec) The Writer's Room "Send to Chainline" form offers "Same colour as last time for this series": when another work in the same series was sent from this browser, its colour is one click away (series shelves look of a piece on Chainline).
 - [ ] QA88 QA pass across both houses after CL35, CL36 and L9.
 
 ### Parked (placeholder-only polish; don't start)

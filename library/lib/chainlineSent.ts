@@ -29,3 +29,33 @@ export function sentNote(sent: SentCard | null): string {
   const when = new Date(sent.at).toLocaleString("en-ZA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DESK_TIME_ZONE });
   return `Last sent to Chainline ${when} (from this browser); the card below is the one you sent.`;
 }
+
+// L9: per browser, the colour last sent for each series, so a series' books look of a piece on
+// Chainline's shelf. One entry per series (trimmed, case and spacing folded).
+export const SERIES_KEY_PREFIX = "soj:chainline-series:";
+export function seriesKey(series: string | null | undefined): string | null {
+  const s = (series ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  return s ? SERIES_KEY_PREFIX + s : null;
+}
+
+export interface SeriesColour { at: number; slug: string; title: string; colour: string }
+
+/** A stored series colour, or null if missing, unreadable or impossible. */
+export function parseSeriesColour(raw: string | null | undefined, now: number): SeriesColour | null {
+  if (!raw) return null;
+  let v: unknown;
+  try { v = JSON.parse(raw); } catch { return null; }
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const at = Number(o.at);
+  if (!Number.isFinite(at) || at <= 0 || at > now + 60_000) return null;
+  if (typeof o.colour !== "string" || !/^#[0-9a-fA-F]{6}$/.test(o.colour)) return null;
+  if (typeof o.slug !== "string" || !o.slug || typeof o.title !== "string") return null;
+  return { at: Math.floor(at), slug: o.slug, title: o.title.slice(0, 200), colour: o.colour.toLowerCase() };
+}
+
+/** Offer the series colour only when it came from another work in the series and differs from the form's colour. */
+export function seriesOffer(last: SeriesColour | null, slug: string, colour: string): SeriesColour | null {
+  if (!last || last.slug === slug) return null;
+  return last.colour === colour.toLowerCase() ? null : last;
+}

@@ -19,6 +19,8 @@ export interface RoomWork {
   isPlaceholder: boolean;
   description: string;
   hall: string;
+  /** L9: the series the work belongs to, if any (works.series). */
+  series?: string | null;
   words: number;
   readers: number;
   openLoans: number;
@@ -70,7 +72,7 @@ export async function loadRoom(): Promise<Room> {
       // C163/C165: the cookie desk's loans taken out in the last 30 days, and how many came back early.
       loansMonth: monthLoans(parsePreviewLoans((await cookies()).get(PREVIEW_COOKIE)?.value), Date.now()),
       works: getWorks().map((w) => ({
-        id: w.slug, slug: w.slug, title: w.title, canonStatus: w.canonStatus, visibility: "owner", isPlaceholder: true, description: "", hall: w.hall,
+        id: w.slug, slug: w.slug, title: w.title, canonStatus: w.canonStatus, visibility: "owner", isPlaceholder: true, description: "", hall: w.hall, series: w.series,
         words: 0, readers: 0, openLoans: outBySlug.get(w.slug) ?? 0, minutes: 0,
       })),
       halls: [...HALLS],
@@ -83,7 +85,7 @@ export async function loadRoom(): Promise<Room> {
   if (!supabase) return { mode: "closed", reason: reason as "signed-out" | "not-owner" };
   const nowMs = Date.now();
   const [{ data: works }, { data: stats }, { data: invites }, { data: hallRows }, { data: archived }, { data: chapterRows }, { count: cardHolders }, finishedRes, { count: dueSoon }, { data: backRows }, { count: borrowedHour }, { count: loansMonth }, { data: earlyRows }] = await Promise.all([
-    supabase.from("works").select("id, slug, title, canon_status, visibility, is_placeholder, description, hall, word_count, updated_at").is("archived_at", null).order("title"),
+    supabase.from("works").select("id, slug, title, canon_status, visibility, is_placeholder, description, hall, series, word_count, updated_at").is("archived_at", null).order("title"),
     supabase.rpc("readership"),
     supabase.from("invites").select("id, note, expires_at, redeemed_at, revoked_at").eq("role", "guest").order("created_at", { ascending: false }).limit(50),
     supabase.from("halls").select("id, name, note, position"),
@@ -135,7 +137,7 @@ export async function loadRoom(): Promise<Room> {
     works: (works ?? []).map((w) => ({
       id: w.id as string, slug: w.slug as string, title: w.title as string,
       canonStatus: w.canon_status as RoomWork["canonStatus"], visibility: w.visibility as RoomWork["visibility"],
-      isPlaceholder: w.is_placeholder as boolean, description: (w.description as string | null) ?? "", hall: (w.hall as string | null) ?? "main", words: w.word_count as number,
+      isPlaceholder: w.is_placeholder as boolean, description: (w.description as string | null) ?? "", hall: (w.hall as string | null) ?? "main", series: (w.series as string | null) ?? null, words: w.word_count as number,
       readers: Number(by.get(w.id as string)?.readers ?? 0), openLoans: Number(by.get(w.id as string)?.open_loans ?? 0),
       minutes: Number(by.get(w.id as string)?.minutes ?? 0),
       updatedAt: (w.updated_at as string | null) ?? undefined,

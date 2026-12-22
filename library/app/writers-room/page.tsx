@@ -107,7 +107,7 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
                 <Link href={`/works/${w.slug}`} className="hover:text-lamplight">{w.title}</Link>
                 <Link href={`/works/${w.slug}/proof`} className="ml-3 font-sans text-xs text-lamplight underline underline-offset-2">Read the proof</Link>
                 <span className="ml-3"><BackupLinks slug={w.slug} title={w.title} shelf={room.shelf[w.slug]} /></span>
-                <span className="ml-3"><SendToChainline slug={w.slug} title={w.title} description={w.description} chapters={room.shelf[w.slug]?.chapters.filter((c) => !c.archived).length ?? 1} glossaryWords={w.glossary ? Object.keys(w.glossary).length : undefined} /></span>
+                <span className="ml-3"><SendToChainline slug={w.slug} title={w.title} description={w.description} chapters={room.shelf[w.slug]?.chapters.filter((c) => !c.archived).length ?? 1} glossaryWords={w.glossary ? Object.keys(w.glossary).length : undefined} series={w.series} /></span>
                 {w.isPlaceholder && <Link href={replaceHref(w.slug)} className="ml-3 font-sans text-xs text-lamplight underline underline-offset-2">replace with your manuscript<span className="sr-only">: {w.title}</span></Link>}
                 <p className="font-sans text-xs text-sandstone">
                   {CANON_LABEL[w.canonStatus]}{w.isPlaceholder ? " · placeholder" : ""}{live ? ` · ${formatWords(w.words)} · ${w.readers} reader${w.readers === 1 ? "" : "s"}, ${w.openLoans} on loan now, ${w.minutes} min read` : ""}{live && w.finished !== undefined ? ` · ${w.finished} read to the end` : ""}{live && changedLabel(w.updatedAt, now) ? ` · ${changedLabel(w.updatedAt, now)}` : ""}

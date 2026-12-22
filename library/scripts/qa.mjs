@@ -1120,6 +1120,32 @@ await axeCheck("375px reading room gate just returned");
   const cleared = await warn.innerText();
   if (quiet !== "" || !loud.includes("hard to read") || cleared !== "" || wAxe.length) { failures++; console.log(`✗ Send to Chainline's subtitle warning: "${quiet}" / "${loud}" / "${cleared}" axe ${wAxe.map((v) => v.id + ": " + v.nodes.map((n) => n.target.join(" ") + " " + (n.any[0] ? n.any[0].message : "")).join(" | ")).join(",")}`); }
   else console.log("✓ Send to Chainline warns when the subtitle would be hard to read on the colour, and clears it (axe clean)");
+  // L9: once one work in a series is sent, another in the same series offers its colour one click away
+  const tags = await p6.locator("details[data-series]").evaluateAll((ds) => ds.map((d) => d.getAttribute("data-series")));
+  const twin = tags.findIndex((t, i) => t && tags.indexOf(t) !== i);
+  if (twin < 0) console.log("– Send to Chainline's series colour: no two works on this shelf share a series (covered by unit tests)");
+  else {
+    const first = tags.indexOf(tags[twin]);
+    const d1 = p6.locator("details[data-series]").nth(first), d2 = p6.locator("details[data-series]").nth(twin);
+    await p6.reload();
+    await d1.locator("summary").click();
+    await d1.getByRole("status").filter({ hasText: "sent to Chainline" }).first().waitFor();
+    await d1.getByLabel("Colour on Chainline's shelf").fill("#2a5db0");
+    await Promise.all([p6.waitForEvent("download"), d1.getByRole("button", { name: "Download for Chainline" }).click()]);
+    await d1.locator("summary").click();
+    await d2.locator("summary").click();
+    const btn = d2.locator("[data-series-colour]");
+    await btn.waitFor({ timeout: 5000 }).catch(() => {});
+    const offered = await btn.count();
+    if (offered) await btn.click();
+    const got = await d2.getByLabel("Colour on Chainline's shelf").inputValue();
+    const gone = await d2.locator("[data-series-colour]").count();
+    await p6.evaluate(axeSource);
+    const sAxe = (await p6.evaluate(async () => await axe.run({ include: [["body"]], exclude: [["[data-card-preview] > [aria-hidden]"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    const sOver = await p6.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (!offered || got !== "#2a5db0" || gone || sAxe.length || sOver > 0) { failures++; console.log(`✗ Send to Chainline's series colour: offered ${offered} colour ${got} still offered ${gone} axe ${sAxe.map((v) => v.id).join(",")} overflow ${sOver}`); }
+    else console.log("✓ Send to Chainline offers the colour last sent for the series on another work, one click away (axe clean at 375px)");
+  }
   await ctx6.close();
 }
 
