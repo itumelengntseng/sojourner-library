@@ -1,0 +1,16 @@
+# Placeholder fixture for tests — not canon.
+eras:
+  - { id: era-1, label: "Era One" }
+  - { id: era-2, label: "Era Two" }
+people:
+  - { id: person-a, name: "Person A", era: era-1, canon: both, born: 1900 }
+  - { id: person-b, name: "Person B", era: era-1, canon: historical }
+  - { id: person-c, name: "Person C", era: era-2, canon: composite }
+  - { id: person-d, name: "Person D", era: era-2, canon: both }
+  - { id: person-e, name: "Person E", era: era-2, canon: both, reveal_after: atlas-1 }
+links:
+  - { spouse: [person-a, person-b] }
+  - { parent: person-a, child: person-c }
+  - { parent: person-a, child: person-d }
+  - { parent: person-b, child: person-d }
+  - { parent: person-a, child: person-e }

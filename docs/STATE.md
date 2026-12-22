@@ -1,6 +1,6 @@
 # STATE — The Sojourner Library
 
-_Last updated: 2026-11-05 (session 1)_
+_Last updated: 2026-11-05 (end of session 1)_
 
 ## How to run
 ```bash
@@ -19,10 +19,10 @@ npm run build && npm run e2e    # end-to-end (Playwright, demo mode; uses codes 
   T11 book detail · T12 checkout + due slip · T13 reader (scroll) · T14 reader (paged) ·
   T15 expiry lock/renew · T16 time widgets + query box · T17 highlights & margin notes.
 - T22 QA pass — see `docs/QA.md` (axe 0 violations incl. all reader themes; no overflow at 375 px; RLS suite; security review).
-- Verified: 113 unit tests green; 21 Playwright e2e green (incl. axe + 375 px); RLS suite green; `next build` and `eslint` clean.
+- Verified: 119 unit tests green; 23 Playwright e2e green (incl. axe + 375 px + lineage); RLS suite green; `next build` and `eslint` clean.
 
 ## In progress
-- Next iteration a. Lineage Explorer — L1 + L2 done (layout engine `src/lib/lineage/layout.ts`) (data model + validation in `src/lib/lineage/model.ts`, empty `content/lineage/lineage.yaml` for Itu to fill).
+- Next iteration a. Lineage Explorer — L1 data model, L2 layout engine, L3 `/lineage` page done (canon filter, pan/zoom, keyboard navigation, person cards, owner-only validation errors). Ships empty until Itu fills `content/lineage/lineage.yaml`; e2e uses the placeholder fixture `e2e/fixtures/lineage.yaml` via `LINEAGE_PATH`.
 
 ## Known issues
 - Reader ships a whole manuscript to the client per open (~150 KB for samples). Fine to ~1 MB; chunk per chapter if real manuscripts are far larger.
@@ -30,7 +30,7 @@ npm run build && npm run e2e    # end-to-end (Playwright, demo mode; uses codes 
 - Sessions credit forward progress only (≤ 2,500 words per step) — big jumps via Contents are treated as navigation, not reading.
 
 ## NEXT TASK
-- L3 `/lineage` explorer page: SVG tree from `layoutLineage`, era bands styled as courtyard wall courses, pan/zoom, keyboard navigation along relationships, empty state for Itu; e2e + axe + 375 px.
+- L4: progress-based reveals — in library mode compute finished works from `bookmarks` + catalog summaries server-side and pass them to `applyReveals` (today guests never see `reveal_after` people; owner always does). Then L5 owner editor for lineage (form → YAML in Storage or a `lineage` table, owner-write RLS).
 
 ## NEEDS ITU
 Full steps in `docs/SETUP.md`.

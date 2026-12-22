@@ -7,6 +7,7 @@ export function Header({ member }: { member: Member }) {
   const links = [
     { href: "/", label: "Front Hall" },
     { href: "/halls", label: "Halls" },
+    { href: "/lineage", label: "Lineage" },
     { href: "/ledger", label: "Ledger" },
     ...(member.role === "owner" ? [{ href: "/owner", label: "Owner's room" }] : []),
   ];

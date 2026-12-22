@@ -7,7 +7,7 @@ test("no horizontal scrolling at 375 px on any page", async ({ page }) => {
   await page.goto("/card");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await signIn(page, "Itu", "threshold");
-  for (const path of ["/", "/halls", "/halls/atlas", "/works/sojourner-2", "/ledger", "/owner"]) {
+  for (const path of ["/", "/halls", "/halls/atlas", "/works/sojourner-2", "/ledger", "/owner", "/lineage"]) {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(375);
   }
