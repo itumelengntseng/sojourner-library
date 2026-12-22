@@ -182,6 +182,16 @@ def progress_of(rid):
     return load("progress.json", {}).get(rid, {})
 
 
+def same_origin(origin, host):
+    """A POST from the room's own pages. Browsers send Origin on every POST from a page;
+    a request with none (curl, the tests) is let through, as cookies are SameSite=Strict.
+    The host must match exactly: "evil-example.com" is not "example.com"."""
+    if origin is None:
+        return True
+    u = urlparse(origin.strip())
+    return u.scheme in ("http", "https") and bool(u.netloc) and u.netloc.lower() == host.strip().lower()
+
+
 def save_place(rid, slug, n):
     with LOCK:
         allp = load("progress.json", {})
@@ -357,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         b = self.body()
-        if self.headers.get("Origin") and not self.headers["Origin"].endswith(self.headers.get("Host", "")):
+        if not same_origin(self.headers.get("Origin"), self.headers.get("Host", "")):
             return self.send(403, {"error": "origin"})
         if path == "/api/login":
             return self.login(b)

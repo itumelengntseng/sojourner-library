@@ -588,6 +588,21 @@ def main():
         check("bookmarks are kept by the room: add, remove, list; signed-out and bad pages refused",
               st == 200 and bm["pages"] == [2, 9] and got["pages"] == [2, 9] and st_anon == 401 and st_bad == 404, str(got))
 
+        # CL18: a POST from another site is refused, even one whose name ends like the room's
+        def post_from(origin):
+            hdr = {"Content-Type": "application/json", **({"Origin": origin} if origin is not None else {})}
+            req = urllib.request.Request(base + "/api/bookmarks", data=json.dumps({"book": slug, "n": 3, "on": True}).encode(), headers=hdr)
+            try:
+                with q.open(req, timeout=30) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+        host = base.split("//", 1)[1]
+        got = [post_from(o) for o in (base, f"http://evil{host}", f"http://evil-{host}", "null", f"http://{host}.evil.com")]
+        check("a POST from another site is refused, even one whose name ends like the room's",
+              got == [200, 403, 403, 403, 403], str(got))
+        call(q, "/api/bookmarks", {"book": slug, "n": 3, "on": False})
+
         # CL15: a reader's own data
         req = urllib.request.Request(base + "/api/room/export")
         with q.open(req, timeout=30) as r:
