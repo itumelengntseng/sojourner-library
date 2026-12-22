@@ -43,7 +43,7 @@ Priority order, top first. Each task ≤ ~1 h. `[x]` = done & verified (see STAT
   - AC: unit tests for streaks/export; e2e sees ledger + downloads export.
 
 ## P2 — Supabase & owner tools
-- [ ] **T19 Supabase schema + RLS + storage policies** — migration + SQL RLS tests on local Postgres.
+- [x] **T19 Supabase schema + RLS + storage policies** — migration + SQL RLS tests on local Postgres.
   - AC: guest cannot read others' rows, cannot read owner-only manuscripts, cannot change role; owner can.
 - [ ] **T20 SupabaseStore + server manuscript source** — implementation of store and Storage-backed manuscripts.
   - AC: type-checks; unit tests with mocked client; documented setup.
