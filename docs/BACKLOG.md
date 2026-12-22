@@ -45,7 +45,9 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL20 (22 Dec) New chapters since you last read: when a re-imported edition brings more chapters than a reader had when they last read it, Your room and the book page say "2 new chapters since you last read" (and the Contents drawer marks them "new").
 - [x] CL21 (22 Dec) A note from the author: the desk writes one short note (up to 280 characters, plain text) shown at the top of the shelf and in Your room, or clears it. Itu's own words; the build team never writes one.
 - [x] L5 (22 Dec) The Writer's Room remembers when each work was last sent to Chainline (per browser, like "Last backed up") and shows "Last sent to Chainline on <date>" beside the button.
-- [ ] QA81 QA pass across both houses after CL18–CL21 and L5.
+- [x] QA81 (22 Dec) QA pass across both houses after CL18–CL21 and L5.
+- [x] CL22 (22 Dec) Text size on the reading page: "A−" / "A+" (five steps, 16–26px) beside the paper colour, kept per browser like the paper colour; the line length and the chain lines stay calm at every size, no sideways scroll at 375px.
+- [x] QA82 (22 Dec) QA pass after CL22.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

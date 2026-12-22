@@ -126,6 +126,16 @@ if (page === "reader") {
     $("#mode").textContent = names[m]; $("#mode").setAttribute("aria-label", `Paper colour: ${names[m]}. Change`); };
   setMode(mode);
   $("#mode").onclick = () => { mode = paperModes[(paperModes.indexOf(mode) + 1) % 3]; setMode(mode); };
+  // text size: five steps, kept in this browser like the paper colour
+  const SIZES = [16, 19, 21, 23, 26], sizeNames = ["Small", "Standard", "Large", "Larger", "Largest"];
+  let size = SIZES.indexOf(parseInt(store("size") || "19", 10)); if (size < 0) size = 1;
+  const setSize = (i, say) => { size = Math.max(0, Math.min(SIZES.length - 1, i)); store("size", String(SIZES[size]));
+    $("#text").style.setProperty("--size", SIZES[size] + "px");
+    $("#smaller").disabled = size === 0; $("#larger").disabled = size === SIZES.length - 1;
+    $("#size").textContent = say ? `Text size: ${sizeNames[size]}` : ""; };
+  setSize(size, false);
+  $("#smaller").onclick = () => setSize(size - 1, true);
+  $("#larger").onclick = () => setSize(size + 1, true);
   api("/api/shelf").then(({data}) => { const b = data.find(x => x.slug === book); if (!b) return;
     $("#title").textContent = b.title; $("#by").textContent = b.author; $("#back").href = `/book?b=${encodeURIComponent(book)}`;
     document.title = `${b.title} · Chainline`; $("#h").textContent = `${b.title} by ${b.author}`; });

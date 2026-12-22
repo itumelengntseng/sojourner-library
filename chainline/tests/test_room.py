@@ -126,6 +126,23 @@ def pages_check(base, slug, b_pages):
         pg.click("#mode")
         check("the reading page turns paper, day and night", len({bg, day, night}) == 3 and pg.inner_text("#mode") == "Paper",
               f"{bg} / {day} / {night}")
+        fs = lambda: pg.evaluate("getComputedStyle(document.querySelector('.text p')).fontSize")
+        base_fs = fs()
+        pg.click("#larger"); pg.click("#larger"); pg.click("#larger")
+        big = fs()
+        top_off = pg.is_disabled("#larger")
+        wide_big = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        pg.reload(wait_until="networkidle")
+        pg.wait_for_selector(".text p:nth-child(2)")
+        pg.add_script_tag(content=axe)  # the reload dropped it; later checks use it
+        kept = fs()
+        for _ in range(4):
+            pg.click("#smaller")
+        small, bottom_off = fs(), pg.is_disabled("#smaller")
+        pg.click("#larger")
+        check("the reader sets the text size (16–26px); it's kept, with no sideways scroll at the largest",
+              (base_fs, big, kept, small) == ("19px", "26px", "26px", "16px") and top_off and bottom_off and wide_big <= 0 and fs() == "19px",
+              f"{base_fs} {big} {kept} {small} {wide_big}px over")
         if pg.query_selector(".text .gl"):
             pg.click(".text .gl")
             opened = pg.is_visible("#glossbox") and pg.evaluate("document.activeElement.id") == "gclose"
