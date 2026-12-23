@@ -132,8 +132,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 30b (23 Dec, after QA96; each adds something a reader or Itu can use)
 - [x] L20 (23 Dec) The card's On loan now gives each open loan the slip's "finish before it's due" line (L19), so a reader with several loans sees which needs more time without opening each work. Acceptance: same line as the slip; nothing at the end of a book; unit tests; QA step.
-- [ ] CL50 The desk's One reader shows, for a book with a "Finish by" day, whether the reader is on track today (CL47's figures), beside the minutes a day. Acceptance: desk-only; equals the reader's own page and room; nothing for a passed day.
-- [ ] QA97 QA pass across both houses after L20 and CL50.
+- [x] CL50 (23 Dec) The desk's One reader shows, for a book with a "Finish by" day, whether the reader is on track today (CL47's figures), beside the minutes a day. Acceptance: desk-only; equals the reader's own page and room; nothing for a passed day.
+- [x] QA97 (23 Dec) QA pass across both houses after L20 and CL50.
+
+### Ideas for run 31 (not started; each adds something a reader or Itu can use)
+- CL51 Your room's "Your reading" strip marks the days a reader met their "Finish by" share (CL47's figures, per day, from room.log), so a reader sees their streak toward the day. Acceptance: a day counts only when that day's pages reached that day's share; nothing without a day.
+- CL52 The reading page's end-of-book card, for a reader who had a "Finish by" day, says whether they finished by it ("Finished 2 days before Dec 25") before the day is cleared. Acceptance: the room keeps the day until the card is shown once; in "Download my data".
+- L21 The ledger's Hours per book marks open loans that won't finish before they're due at the reader's usual pace (L19's verdict), linked to the work's loan desk to renew. Acceptance: same verdict as the slip; unit tests; QA step.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

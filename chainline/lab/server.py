@@ -1014,6 +1014,8 @@ class Handler(BaseHTTPRequestHandler):
                           "finished": bool(done.get(b["slug"])),
                           "left_min": book_minutes_left(b["slug"], at) if going else None,
                           "goal": goal_view(goals[b["slug"]], b["slug"], at) if going and b["slug"] in goals else None,
+                          # CL50: and whether today is on track, with the reader's own figures (CL47/CL48)
+                          "track": on_track(goals[b["slug"]], b["slug"], at, today_pages(rid, b["slug"])) if going and b["slug"] in goals else None,
                           "page": min(pr["page"], b["pages"] - 1) + 1 if pr else None, "furthest": min(pr.get("furthest", 0), b["pages"] - 1) + 1 if pr else None,
                           "pages": b["pages"]})
         month = time.strftime("%Y-%m")

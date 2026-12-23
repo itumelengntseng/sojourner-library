@@ -467,7 +467,8 @@ def pages_check(base, slug, b_pages):
         fb_line = pg.inner_text("#rdetail .goal") if pg.query_selector("#rdetail .goal") else ""
         if SHOTS:
             pg.locator("#rdetail ul.plain").filter(has_text="Finish by").first.screenshot(path=str(Path(SHOTS) / "desk-one-reader-finish-by.png"))
-        check("the desk's One reader shows the reader's 'Finish by' day with the minutes a day", fb_line.startswith("Finish by ") and " a day for " in fb_line, fb_line)
+        check("the desk's One reader shows the reader's 'Finish by' day with the minutes a day and whether today is on track (CL50)",
+              fb_line.startswith("Finish by ") and " a day for " in fb_line and ("on track today" in fb_line or "more today to stay on track" in fb_line), fb_line)
         pg.select_option("#rd", label="Test Reader")
         pg.wait_for_selector("#rdlog")
         href = pg.get_attribute("#rdlog", "href")
@@ -1357,6 +1358,7 @@ def main():
         day3 = (today + _dt.timedelta(days=2)).isoformat()
         call(mr, "/api/room/goal", {"book": slug, "date": day3})
         tr = open_page(mr, slug, at_pg).get("track") or {}
+        d_track = {x["title"]: x for x in call(desk, f"/api/desk/reader?id={mr_id}")[1]["books"]}[title_of[slug]].get("track", "missing")
         room_now = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug]
         left_now, tr_room = room_now["left_min"], room_now.get("track", "missing")
         gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8"))
@@ -1364,6 +1366,7 @@ def main():
         (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
         tr_passed = open_page(mr, slug, at_pg).get("track", "missing")
         tr_room_passed = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug].get("track", "missing")
+        d_track_passed = {x["title"]: x for x in call(desk, f"/api/desk/reader?id={mr_id}")[1]["books"]}[title_of[slug]].get("track", "missing")
         call(mr, "/api/room/goal", {"book": slug, "date": ""})
         tr_none = open_page(mr, slug, at_pg).get("track", "missing")
         tr_room_none = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug].get("track", "missing")
@@ -1383,6 +1386,9 @@ def main():
               and soon_mr[0]["on_track"] == tr_again.get("on_track") and soon_mr[0]["more_min"] == tr_again.get("more_min")
               and not [x for x in soon_after if x["reader"] == mr_id],
               f"{st_p_anon} {soon_list} page {tr_again} after {soon_after}")
+        # CL50: the desk's One reader says the same about today
+        check("the desk's One reader says whether the reader is on track today, with the page's own figures; nothing for a passed day",
+              tr and d_track == tr and d_track_passed is None, f"desk {d_track} page {tr} | passed {d_track_passed}")
         # CL48: Your room says the same about today as the reading page
         check("Your room's 'Finish by' line says whether today is on track, with the reading page's own figures; nothing for a passed day or no day",
               tr and tr_room == tr and tr_room_passed is None and tr_room_none is None,
