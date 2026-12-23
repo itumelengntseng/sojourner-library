@@ -477,17 +477,23 @@ def pages_check(base, slug, b_pages):
         res_df = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         if SHOTS:
             pg.locator("#dff").screenshot(path=str(Path(SHOTS) / "desk-find-across-the-books.png"))
-        with pg.expect_download() as dl_info:
+        with pg.expect_download() as dl_info:  # every book (CL65)
             pg.click("#dfcsv")
         df_dl = dl_info.value
         df_file = Path(df_dl.path()).read_text(encoding="utf-8-sig").splitlines()
         pg.wait_for_function("document.querySelector('#dfmsg').textContent.startsWith('Downloaded')")
         df_after = pg.inner_text("#dfmsg")
+        pg.select_option("#dfb", "placeholder-edition-two")  # CL67: one book
+        pg.click("#dff button[type=submit]")
+        pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('in Placeholder Edition Two')")
+        df_one = (pg.inner_text("#dfmsg"), pg.locator("#dfres tr").count())
+        pg.select_option("#dfb", "")
         check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked, and downloads the lines (axe clean)",
               df_msg.startswith("“paragraph 12 of chapter 2” is found 2 times in 2 books") and len(df_rows) == 2
               and all("Placeholder chapter 2" in r[0] and r[1] == "Placeholder paragraph 12 of chapter 2." and r[2] == "paragraph 12 of chapter 2" for r in df_rows)
               and not res_df and df_dl.suggested_filename.startswith("chainline-find-paragraph-12-of-chapter-2-") and len(df_file) == 5
-              and df_after.startswith("Downloaded chainline-find-") and df_after.endswith(": 2 lines."), f"{df_msg!r} {df_rows} axe {res_df} {df_dl.suggested_filename} {df_file} {df_after!r}")
+              and df_after.startswith("Downloaded chainline-find-") and df_after.endswith(": 2 lines.")
+              and df_one == ("“paragraph 12 of chapter 2” is found 1 time in Placeholder Edition Two.", 1), f"{df_msg!r} {df_rows} axe {res_df} {df_dl.suggested_filename} {df_file} {df_after!r} one {df_one}")
         # L8 in the browser: the desk's card editor warns when the subtitle would be hard to read
         pg.select_option("#cb", "placeholder-edition-two")
         pg.fill("#cs", "Placeholder subtitle")
@@ -1740,6 +1746,14 @@ def main():
               and st_tw == 200 and tw_words == {"somebody reading", "someone reading"} and st_df_anon == 401 and st_df_rd == 401 and df_bad == [400] * 4
               and st_many == 200 and len(many["lines"]) == 200 and many["found"] > 200 and "Paragraph 12 of  chapter 2" not in log_now and "somebody reading" not in log_now,
               f"{st_df} {json.dumps(df)[:300]} twins {tw_words} {st_df_anon} {st_df_rd} {df_bad} many {len(many.get('lines', []))}/{many.get('found')}")
+        # CL67: the desk finds in one book only, and its download follows
+        st_one, one_bk = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": other_slug_g})
+        st_one_none = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": "no-such-book"})[0]
+        st_one_bad = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": ["x"]})[0]
+        other_title = next(x for x in shelf if x["slug"] == other_slug_g)["title"]
+        check("the desk can find in one book only: its lines alone, named in the count; an unknown book is refused",
+              st_one == 200 and one_bk["found"] == 1 and [l["book"] for l in one_bk["lines"]] == [other_slug_g] and one_bk["book"] == other_title
+              and df["book"] is None and st_one_none == 404 and st_one_bad == 404, f"{st_one} {one_bk} {st_one_none} {st_one_bad}")
         # CL65: the desk's find lines as a spreadsheet file
         def raw_post(cl, path, body):
             req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -1752,6 +1766,7 @@ def main():
         csv_rows = list(csv.reader(io.StringIO(csv_text)))
         st_csv_many, many_text, many_h = raw_post(desk, "/api/desk/find.csv", {"text": "manuscript"})
         many_rows = list(csv.reader(io.StringIO(many_text)))
+        one_csv = list(csv.reader(io.StringIO(raw_post(desk, "/api/desk/find.csv", {"text": "paragraph 12 of chapter 2", "book": other_slug_g})[1])))
         st_csv_anon, st_csv_rd, st_csv_bad = raw_post(anon, "/api/desk/find.csv", {"text": "manuscript"})[0], raw_post(fr, "/api/desk/find.csv", {"text": "manuscript"})[0], raw_post(desk, "/api/desk/find.csv", {"text": "a"})[0]
         check("the desk downloads its find lines as a spreadsheet file: book, page, chapter and sentence, the same lines as on screen, then the full count; desk-only",
               st_csv == 200 and csv_rows[0] == ["book", "page", "chapter", "sentence"]
@@ -1759,7 +1774,8 @@ def main():
               and csv_rows[-1] == [f"“Paragraph 12 of chapter 2” found {df['found']} times in {df['books']} books; {len(df['lines'])} sentences listed"]
               and "attachment" in csv_h.get("Content-Disposition", "") and "chainline-find-paragraph-12-of-chapter-2-" in csv_h.get("Content-Disposition", "")
               and csv_h.get("X-Rows") == str(len(df["lines"])) and st_csv_many == 200 and len(many_rows) == 1 + 200 + 2 and many_h.get("X-Rows") == "200"
-              and many_rows[-1][0].startswith(f"“manuscript” found {many['found']} times") and st_csv_anon == 401 and st_csv_rd == 401 and st_csv_bad == 400,
+              and many_rows[-1][0].startswith(f"“manuscript” found {many['found']} times") and st_csv_anon == 401 and st_csv_rd == 401 and st_csv_bad == 400
+              and len(one_csv) == 4 and one_csv[1][0] == other_title and one_csv[-1] == [f"“paragraph 12 of chapter 2” found 1 time in {other_title}; 1 sentence listed"],
               f"{st_csv} {csv_rows[:2]} last {csv_rows[-1:]} {csv_h.get('Content-Disposition')} many {len(many_rows)} {many_rows[-1:]} {st_csv_anon} {st_csv_rd} {st_csv_bad}")
         codes = []
         while len(codes) < 45 and 429 not in codes:

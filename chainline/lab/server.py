@@ -716,12 +716,18 @@ class Handler(BaseHTTPRequestHandler):
             log("accessible_on" if b.get("on") else "accessible_off", reader=b["id"])
             return self.send(200, {"ok": True})
         if path == "/api/desk/find":  # CL64
-            got = desk_find(b.get("text"))
+            one = b.get("book") or None
+            if one is not None and (not isinstance(one, str) or one not in ROOM.metas):
+                return self.send(404, {"error": "No such book."})
+            got = desk_find(b.get("text"), one)
             if got is None:
                 return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
             return self.send(200, got)
         if path == "/api/desk/find.csv":  # CL65: the same lines as a spreadsheet file
-            got = desk_find(b.get("text"))
+            one = b.get("book") or None
+            if one is not None and (not isinstance(one, str) or one not in ROOM.metas):
+                return self.send(404, {"error": "No such book."})
+            got = desk_find(b.get("text"), one)
             if got is None:
                 return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
             body, name = desk_find_csv(b["text"], got)
@@ -1654,13 +1660,14 @@ def desk_find_csv(text, got):
         w.writerow([csv_cell(v) for v in (l["title"], l["page"] + 1, l["chapter"], l["sentence"])])
     words = " ".join(text.split())
     w.writerow([])
-    w.writerow([csv_cell(f"\u201c{words}\u201d found {got['found']} time{'' if got['found'] == 1 else 's'} in {got['books']} book{'' if got['books'] == 1 else 's'}; "
+    where = got["book"] if got.get("book") else f"{got['books']} book{'' if got['books'] == 1 else 's'}"
+    w.writerow([csv_cell(f"\u201c{words}\u201d found {got['found']} time{'' if got['found'] == 1 else 's'} in {where}; "
                          f"{len(got['lines'])} sentence{'' if len(got['lines']) == 1 else 's'} listed")])
     stem = re.sub(r"[^a-z0-9]+", "-", "-".join(find_tokens(words)))[:40].strip("-") or "words"
     return "\ufeff" + buf.getvalue(), f"chainline-find-{stem}-{datetime.date.today().isoformat()}.csv"
 
 
-def desk_find(text):
+def desk_find(text, book=None):
     """CL64: the desk finds a word or phrase in every book (the desk may read everything), with the sentence around
     each place, so the author can see how a word is used from one book to the next. Read-only, not logged."""
     want = find_tokens(" ".join(text.split()) if isinstance(text, str) else "")
@@ -1669,6 +1676,8 @@ def desk_find(text):
     lines, found = [], 0
     for bk in ROOM.shelf:
         slug = bk["slug"]
+        if book and slug != book:  # CL67: one book only
+            continue
         k, at = find_matcher(slug, want)
         raw = chapter_pages(slug)
         order = {c: i for i, c in enumerate(sorted(set(raw)))}
@@ -1689,7 +1698,8 @@ def desk_find(text):
                     seen.add(sent)
                     lines.append({"book": slug, "title": bk["title"], "page": n, "chapter": chapter,
                                   "sentence": sent, "at": [ma, mz]})
-    return {"lines": lines, "found": found, "books": len({x["book"] for x in lines})}
+    return {"lines": lines, "found": found, "books": len({x["book"] for x in lines}),
+            "book": ROOM.metas[book]["title"] if book else None}
 
 
 def find_for(reader, slug, want):
