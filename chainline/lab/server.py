@@ -1046,7 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
                 notes[rid] = {"text": text, "at": now}
             save("reader_notes.json", notes)
         kept = len(quiet) - len(to)
-        log("reader_note_set_quiet", book=slug, count=len(to), replaced=len(waiting) if mode == "replace" else 0, kept=kept, length=len(text))
+        log("reader_note_set_quiet", book=slug, readers=to, count=len(to), replaced=len(waiting) if mode == "replace" else 0, kept=kept, length=len(text))
         title = ROOM.metas[slug]["title"]
         msg = f"Your note waits in the rooms of {len(to)} reader{'' if len(to) == 1 else 's'} gone quiet on {title}."
         if kept:
@@ -1599,17 +1599,43 @@ def quiet_readers(events, lasts, today, days=QUIET_DAYS):
     return out
 
 
+def back_after_notes(notes, events):
+    """CL44: per book, readers sent a "Gone quiet" note (CL42) and how many of them read a page of that
+    book after it (the same second counts). `notes` are (time, book, [readers]) and `events` (time, reader, book, page) page events,
+    times as "YYYY-MM-DD HH:MM:SS" (they sort as text). A reader's earliest note on a book counts."""
+    first = {}
+    for t, book, rids in notes:
+        for r in rids if isinstance(rids, list) else []:
+            k = (r, book)
+            if k not in first or str(t) < first[k]:
+                first[k] = str(t)
+    back = set()
+    for t, reader, book, _ in events:
+        k = (reader, book)
+        if k in first and str(t) >= first[k]:
+            back.add(k)
+    out = {}
+    for (r, book) in first:
+        o = out.setdefault(book, {"noted": 0, "back": 0})
+        o["noted"] += 1
+        o["back"] += (r, book) in back
+    return out
+
+
 def pulse():
     """Where signed-in readers stop: each reader's furthest page per book (from room.log),
     counted by chapter; and (CL31) who is reading now and pages per week.
     Free-sample visitors aren't counted: they can't be told apart."""
-    far, events, timed = {}, [], []
+    far, events, timed, qnotes = {}, [], [], []
     p = DATA / "room.log"
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():
             try:
                 e = json.loads(line)
             except ValueError:
+                continue
+            if e.get("event") == "reader_note_set_quiet" and e.get("book") in ROOM.metas:  # CL44
+                qnotes.append((str(e.get("t", "")), e["book"], e.get("readers")))
                 continue
             if e.get("event") != "page" or e.get("reader") in (None, "public") or e.get("book") not in ROOM.metas:
                 continue
@@ -1621,6 +1647,7 @@ def pulse():
     lasts = {b["slug"]: b["pages"] - 1 for b in ROOM.shelf}
     took = finish_times(timed, lasts, time.strftime("%Y-%m-%d"))
     quiet = quiet_readers(timed, lasts, time.strftime("%Y-%m-%d"))
+    returns = back_after_notes(qnotes, timed)
     people = load("readers.json", {})
     out = []
     for b in ROOM.shelf:
@@ -1643,6 +1670,7 @@ def pulse():
         out.append({"slug": slug, "title": b["title"], "author": b["author"], "readers": len(mine), "finished": finished,
                     "active7": t["active7"], "active30": t["active30"], "weeks": t["weeks"],
                     **took.get(slug, {"finished30": 0, "finishers": 0, "median_days": None}),
+                    "notes_back": returns.get(slug, {"noted": 0, "back": 0}),
                     "quiet": [{"reader": q["reader"], "name": people[q["reader"]]["name"], "page": min(q["furthest"], last) + 1,
                                "chapter": titles[chs[min(q["furthest"], last)]] if chs[min(q["furthest"], last)] < len(titles) else "",
                                "last": q["last"], "days": q["days"]}

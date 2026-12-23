@@ -401,6 +401,8 @@ def pages_check(base, slug, b_pages):
             q_done = pg.inner_text("#pulse .qmsg")
             pg.wait_for_function("document.querySelector('#rntext') && document.querySelector('#rntext').value.includes('to all, from the browser')")
             q_after = pg.input_value("#rntext")
+        nb_line = pg.inner_text("#pulse .notes-back") if pg.query_selector("#pulse .notes-back") else ""
+        check("the desk's pulse says how many came back after its notes to readers gone quiet (CL44)", "1 of 3 readers came back and read on" in nb_line, nb_line)
         check("the desk leaves one note for every reader gone quiet, asking before it replaces a note already waiting (axe clean)",
               q_btn.startswith("Leave this note for all ") and "1 of the 2 already has a note from you waiting" in q_conf and "Gone Quiet Reader" in q_conf
               and "Your note waits in the rooms of" in q_done and q_after == "Placeholder note to all, from the browser." and not res_q,
@@ -1185,6 +1187,30 @@ def main():
         for r in qids:
             call(desk, "/api/desk/reader-note", {"id": r, "text": ""})
         call(desk, "/api/desk/reader-note", {"id": gq, "text": "Placeholder note for the quiet reader."})
+        # CL44: readers who came back after a "Gone quiet" note
+        from server import back_after_notes  # noqa: E402
+        bn = back_after_notes([("2026-12-01 09:00:00", "b1", ["a", "b", "c", "d"]), ("2026-12-05 09:00:00", "b1", ["a"]), ("2026-12-02 09:00:00", "b2", "bad")],
+                              [("2026-11-30 09:00:00", "a", "b1", 1), ("2026-12-06 09:00:00", "a", "b1", 2), ("2026-12-01 09:00:00", "b", "b1", 3),
+                               ("2026-12-03 09:00:00", "c", "b2", 1), ("2026-11-01 09:00:00", "d", "b1", 1), ("2026-12-09 09:00:00", "e", "b1", 1)])
+        check("back after notes: a page of the same book at or after the reader's first note counts; earlier pages, other books and readers not noted don't",
+              bn == {"b1": {"noted": 4, "back": 2}}, json.dumps(bn))
+        call(desk, "/api/desk/add", {"name": "Third Quiet Reader", "email": "quiet3@example.com", "password": "quietpass3"})
+        gq3 = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Third Quiet Reader")["id"]
+        with open(room / "data" / "room.log", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 16 * 86400)), "event": "page", "reader": gq3, "book": slug, "page": 0}) + "\n")
+        st_cb, cb = call(desk, "/api/desk/quiet-note", {"book": slug, "text": "Placeholder note to come back.", "existing": "keep"})
+        other_slug = next(x["slug"] for x in call(anon, "/api/shelf")[1] if x["slug"] != slug)
+        with open(room / "data" / "room.log", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "page", "reader": gq3, "book": slug, "page": 1}) + "\n")
+            f.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "page", "reader": gq2, "book": other_slug, "page": 1}) + "\n")
+        for r in (gq2, gq3):
+            call(desk, "/api/desk/reader-note", {"id": r, "text": ""})
+        pb = next(x for x in call(desk, "/api/desk/pulse")[1]["books"] if x["slug"] == slug)
+        pb_other = next(x for x in call(desk, "/api/desk/pulse")[1]["books"] if x["slug"] == other_slug)
+        check("the desk's pulse counts readers who came back after a note to readers gone quiet, per book",
+              st_cb == 200 and cb["count"] == 2 and pb["notes_back"] == {"noted": 3, "back": 1} and pb_other["notes_back"] == {"noted": 0, "back": 0}
+              and all(q["reader"] != gq3 for q in pb["quiet"]),
+              f"{st_cb} {cb} {pb.get('notes_back')} {pb_other.get('notes_back')}")
 
         # CL21: a note from the author on the shelf and in every reader's room
         empty = call(anon, "/api/notice")[1]

@@ -613,6 +613,7 @@ if (page === "desk") {
       return `<div class="pulse"><h3>${esc(bk.title)} <span class="by">· ${esc(bk.author)}</span></h3>
         <p class="facts">${esc(bk.readers)} reader${bk.readers === 1 ? "" : "s"} · ${esc(bk.finished)} finished · ${esc(bk.active7)} reading in the last 7 days · ${esc(bk.active30)} in the last 30</p>
         <p class="facts">${took(bk)}</p>
+        ${bk.notes_back && bk.notes_back.noted ? `<p class="facts notes-back">After your notes to readers gone quiet: ${esc(bk.notes_back.back)} of ${esc(ppl(bk.notes_back.noted))} came back and read on</p>` : ""}
         ${quiet(bk)}
         ${weeks(bk)}
         ${bk.readers ? `<ol class="bars">${bk.chapters.map((c, i) => `<li><span class="ct">${esc(i + 1)}. ${esc(c.title)}</span>
