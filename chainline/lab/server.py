@@ -558,6 +558,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.ask(b)
         if path == "/api/room/answer":
             return self.answer_note(b)
+        if path == "/api/room/goal":  # CL45: "Finish by <date>" on a book
+            return self.set_goal(b)
         if path == "/api/welcome":
             return self.welcome(b)
         if path == "/api/quote":
@@ -820,6 +822,16 @@ class Handler(BaseHTTPRequestHandler):
         mine = progress_of(s["reader"])
         asked = {v["book"]: v["at"] for v in load("requests.json", {}).values() if v["reader"] == s["reader"] and v["status"] == "open"}
         done = finished_at(s["reader"], mine)
+        with LOCK:  # CL45: a "Finish by" date goes once the book is finished
+            goals = load("goals.json", {})
+            my_goals = goals.get(s["reader"], {})
+            gone = [k for k in my_goals if done.get(k) or k not in ROOM.metas]
+            if gone:
+                for k in gone:
+                    my_goals.pop(k)
+                if not my_goals:
+                    goals.pop(s["reader"], None)
+                save("goals.json", goals)
         books = []
         for b in ROOM.shelf:
             p = mine.get(b["slug"])
@@ -832,7 +844,8 @@ class Handler(BaseHTTPRequestHandler):
                           "asked": asked.get(b["slug"]), "new_chapters": new_chapters(mine.get(b["slug"]), b["slug"]),
                           "finished": done.get(b["slug"]),
                           # CL43: partway through (opened, not finished): about how long is left in the book
-                          "left_min": book_minutes_left(b["slug"], p["page"]) if p and not done.get(b["slug"]) else None})
+                          "left_min": book_minutes_left(b["slug"], p["page"]) if p and not done.get(b["slug"]) else None,
+                          "goal": goal_view(my_goals[b["slug"]], b["slug"], p["page"] if p else 0) if b["slug"] in my_goals else None})
         marks_all = load("bookmarks.json", {}).get(s["reader"], {})
         bookmarks = []
         for b in ROOM.shelf:  # CL33: every bookmark, by book, with the chapter it sits in
@@ -895,6 +908,7 @@ class Handler(BaseHTTPRequestHandler):
             "quote_cards": load("quotes.json", {}).get(rid, []),
             "bookmarks": load("bookmarks.json", {}).get(rid, {}),
             "bookmark_notes": load("bookmark_notes.json", {}).get(rid, {}),
+            "finish_by": load("goals.json", {}).get(rid, {}),
             "note_from_the_author": {k: v for k, v in load("reader_notes.json", {}).get(rid, {}).items() if k in ("text", "at")} or None,
             "answers_to_the_author": load("note_answers.json", {}).get(rid, []),
             "book_requests": [{k: v for k, v in x.items() if k != "reader"} for x in load("requests.json", {}).values() if x["reader"] == rid],
@@ -1052,6 +1066,41 @@ class Handler(BaseHTTPRequestHandler):
         if kept:
             msg += f" {kept} kept the note already waiting for them."
         return self.send(200, {"ok": True, "count": len(to), "kept": kept, "message": msg})
+
+    def set_goal(self, b):
+        """CL45: a reader sets (or clears, with an empty date) the day they want to finish a book by."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin", "message": "Sign in to set a date."})
+        rid, slug = s["reader"], str(b.get("book") or "")
+        if slug not in ROOM.metas:
+            return self.send(404, {"error": "No such book."})
+        day = str(b.get("date") or "").strip()
+        if day:
+            try:
+                d = datetime.date.fromisoformat(day)
+            except ValueError:
+                return self.send(400, {"error": "Choose a date."})
+            today = datetime.date.fromisoformat(time.strftime("%Y-%m-%d"))
+            if d < today:
+                return self.send(400, {"error": "Choose today or a day ahead."})
+            if (d - today).days > GOAL_MAX_DAYS:
+                return self.send(400, {"error": "Choose a day within a year."})
+            day = d.isoformat()
+        with LOCK:
+            goals = load("goals.json", {})
+            mine = goals.setdefault(rid, {})
+            if day:
+                mine[slug] = day
+            else:
+                mine.pop(slug, None)
+            if not mine:
+                goals.pop(rid, None)
+            save("goals.json", goals)
+        log("goal_set" if day else "goal_cleared", reader=rid, book=slug)
+        place = progress_of(rid).get(slug)
+        g = goal_view(day, slug, place["page"] if place else 0) if day else None
+        return self.send(200, {"ok": True, "goal": g})
 
     def answer_note(self, b):
         """CL41: a reader answers the author's note to them, once, in a few words."""
@@ -1502,6 +1551,20 @@ def book_minutes_left(slug, n):
     """CL43: about how long from the top of page n to the end of the book (the same pace as the contents)."""
     w = page_words(slug)
     return minutes(sum(w[n:]))
+
+
+GOAL_MAX_DAYS = 366     # CL45: "Finish by" at most a year ahead
+
+
+def goal_view(day, slug, page, today=None):
+    """CL45: a "Finish by" date seen from today: the days left (today counts), and about how many minutes a day
+    finish the book from `page` (at least 1), or that the day has passed."""
+    t0 = datetime.date.fromisoformat(today or time.strftime("%Y-%m-%d"))
+    d = datetime.date.fromisoformat(day)
+    days = (d - t0).days + 1
+    left = book_minutes_left(slug, min(max(0, page), ROOM.metas[slug]["pages"] - 1))
+    return {"date": day, "days": max(0, days), "passed": days < 1, "left_min": left,
+            "per_day": -(-left // days) if days >= 1 else None}
 
 
 def chapter_minutes_left(slug, n):

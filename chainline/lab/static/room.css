@@ -213,3 +213,8 @@ ul.plain li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
 /* CL41: answering the author's note in Your room */
 .notice .ansf{margin-top:10px}
 .notice .ansf textarea{width:100%}
+/* CL45: "Finish by" on a book in Your room */
+form.goal{margin-top:10px;display:flex;flex-direction:column;gap:4px}
+form.goal .row{gap:6px;align-items:center;flex-wrap:wrap}
+form.goal input[type=date]{font:inherit;padding:4px 8px;border:1px solid #111;background:#fff;color:#111;min-width:0}
+form.goal .btn{margin-left:0}

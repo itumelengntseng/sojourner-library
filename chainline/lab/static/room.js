@@ -385,9 +385,18 @@ if (page === "room") {
     const topDay = Math.max(1, ...data.reading.days.map(x => x.pages));
     const marksN = (data.bookmarks || []).reduce((a, b) => a + b.marks.length, 0);
     const dayName = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
+    // CL45: "Finish by <date>" on a book being read (or one with a date set), kept by the room
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const goalLine = g => !g ? "" : g.passed ? `${esc(dayName(g.date))} has passed: choose a new day, or clear it.`
+      : `About ${esc(hm(g.per_day))} a day to finish by ${esc(dayName(g.date))} (${esc(g.days)} day${g.days === 1 ? "" : "s"}, today counts).`;
+    const goalForm = b => b.finished || (b.page === null && !b.goal) ? "" : `<form class="goal" data-goal="${esc(b.slug)}">
+      <label for="g-${esc(b.slug)}">Finish by<span class="sr"> (${esc(b.title)})</span></label>
+      <span class="row"><input type="date" id="g-${esc(b.slug)}" value="${esc(b.goal ? b.goal.date : "")}" min="${iso(new Date())}" max="${iso(new Date(Date.now() + 365 * 86400000))}">
+      <button class="btn small" type="submit">Set<span class="sr"> the day to finish ${esc(b.title)}</span></button>${b.goal ? `<button class="btn small" type="button" data-goalclear>Clear<span class="sr"> the day to finish ${esc(b.title)}</span></button>` : ""}</span>
+      <span class="facts goalline" aria-live="polite">${goalLine(b.goal)}</span></form>`;
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
       <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.asked ? `Asked the author on ${esc(when(b.asked))}<br>`
-        : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}${b.left_min ? `<br><span class="facts left">About ${esc(hm(b.left_min))} left in the book</span>` : ""}${b.new_chapters ? `<br><b class="new">${esc(newWords(b.new_chapters))}</b>` : ""}
+        : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}${b.left_min ? `<br><span class="facts left">About ${esc(hm(b.left_min))} left in the book</span>` : ""}${goalForm(b)}${b.new_chapters ? `<br><b class="new">${esc(newWords(b.new_chapters))}</b>` : ""}
       ${b.page === null ? "" : `<br><span class="bar-pct" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, b.pct))}%"></span></span>`}</td>
       <td><a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}">${b.page === null ? "Start" : "Continue"}<span class="sr"> ${esc(b.title)}</span></a></td></tr>`;
     const dev = d => `<tr><td><b>${esc(d.label)}</b>${d.current ? " · this device" : ""}<br>${d.last ? "Last signed in " + esc(when(d.last)) : ""}</td>
@@ -439,6 +448,18 @@ if (page === "room") {
       $("#pwmsg").textContent = r.data.message || r.data.error || "That didn't work.";
       if (r.status === 200) e.target.reset();
     };
+    document.querySelectorAll("form[data-goal]").forEach(f => {  // CL45
+      const send = async date => {
+        const r = await api("/api/room/goal", {book: f.dataset.goal, date});
+        if (r.status !== 200) { f.querySelector(".goalline").textContent = r.data.error || r.data.message || "That didn't save."; return; }
+        await draw(date ? "" : "The day is cleared.");
+        const again = document.querySelector(`form[data-goal="${CSS.escape(f.dataset.goal)}"] input`);
+        if (again) again.focus();
+      };
+      f.onsubmit = e => { e.preventDefault(); send(f.querySelector("input").value); };
+      const c = f.querySelector("button[data-goalclear]");
+      if (c) c.onclick = () => send("");
+    });
     document.querySelectorAll("button[data-ask]").forEach(b => b.onclick = async () => {
       const r = await api("/api/ask", {book: b.dataset.ask});
       draw(r.data.message || r.data.error || "That didn't send.");

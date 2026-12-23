@@ -114,7 +114,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA93 (23 Dec) QA pass across both houses after CL43, CL44 and L16.
 
 ### Proposals, run 28 (23 Dec; each adds something a reader or Itu can use)
-- [ ] CL45 A reader can set "Finish by <date>" on a book they are reading, from Your room: the room keeps it (server-side, per reader, per book) and shows "About N min a day to finish by <date>" from their place, or that the date has passed; Clear removes it, and it goes when the book is finished. In "Download my data". Acceptance: a date in the past or more than a year ahead is refused; minutes a day = time left ÷ days left (today counts).
+- [x] CL45 (23 Dec) A reader can set "Finish by <date>" on a book they are reading, from Your room: the room keeps it (server-side, per reader, per book) and shows "About N min a day to finish by <date>" from their place, or that the date has passed; Clear removes it, and it goes when the book is finished. In "Download my data". Acceptance: a date in the past or more than a year ahead is refused; minutes a day = time left ÷ days left (today counts).
 - [ ] L17 "Notes for this series" on the ledger's Your series: one Markdown file of the reader's own notes and highlights across every work of the series, in series order (as the per-book notes file, C68–C89). Acceptance: own notes only; a series with no notes says so; unit tests for the file; QA step on a local shared-series copy.
 - [ ] QA94 QA pass across both houses after CL45 and L17.
 

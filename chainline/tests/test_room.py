@@ -493,6 +493,30 @@ def pages_check(base, slug, b_pages):
         vis.wait_for_selector(".text p:nth-child(2)", timeout=20000)
         check("at the pace limit the reading page says how long to wait, then opens the page by itself",
               "opens in" in said and "second" in said, said)
+        # CL45 in the browser: a reader partway through a book sets "Finish by", sees minutes a day, and clears it
+        gp = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True).new_page()
+        gp.goto(base + "/", wait_until="networkidle")
+        gp.evaluate("""async () => fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({email: 'minutes@example.com', password: 'minutespass1', device: 'min-browser'})})""")
+        gp.goto(base + "/room", wait_until="networkidle")
+        gp.wait_for_selector(f"form[data-goal='{slug}']")
+        day3 = gp.evaluate("(() => { const d = new Date(Date.now() + 2 * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })()")
+        gp.fill(f"form[data-goal='{slug}'] input", day3)
+        gp.click(f"form[data-goal='{slug}'] button[type=submit]")
+        gp.wait_for_selector(f"form[data-goal='{slug}'] button[data-goalclear]")
+        g_line = gp.inner_text(f"form[data-goal='{slug}'] .goalline")
+        g_focus = gp.evaluate("document.activeElement && document.activeElement.type")
+        if SHOTS:
+            gp.locator(f"tr:has(form[data-goal='{slug}'])").screenshot(path=str(Path(SHOTS) / "your-room-finish-by.png"))
+        gp.add_script_tag(content=axe)
+        res_g = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        g_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        gp.click(f"form[data-goal='{slug}'] button[data-goalclear]")
+        gp.wait_for_function(f"!document.querySelector(\"form[data-goal='{slug}'] button[data-goalclear]\")")
+        g_after = gp.inner_text(f"form[data-goal='{slug}'] .goalline")
+        check("Your room sets 'Finish by' on a book being read: minutes a day to that day, then Clear (axe clean, no sideways scroll at 375px)",
+              "a day to finish by" in g_line and "(3 days, today counts)" in g_line and g_focus == "date" and not res_g and g_over <= 0 and g_after.strip() == "",
+              f"{g_line!r} focus {g_focus} axe {res_g} overflow {g_over} after {g_after!r}")
         browser.close()
 
 
@@ -1248,6 +1272,34 @@ def main():
         check("Your room says about how long is left in a book partway read (from the place to the end, at the contents' pace); nothing for a book not begun",
               isinstance(left_b, int) and len(mins) == 3 and max(mins[1], mins[2]) <= left_b <= mins[1] + mins[2] and all(v is None for v in other_b),
               f"left {left_b}; chapters {mins}; others {other_b}")
+        # CL45: "Finish by <date>" on a book
+        import datetime as _dt
+        today = _dt.date.today()
+        st_g_anon, _ = call(anon, "/api/room/goal", {"book": slug, "date": today.isoformat()})
+        st_g_book, _ = call(mr, "/api/room/goal", {"book": "no-such-book", "date": today.isoformat()})
+        st_g_bad, _ = call(mr, "/api/room/goal", {"book": slug, "date": "soon"})
+        st_g_past, _ = call(mr, "/api/room/goal", {"book": slug, "date": (today - _dt.timedelta(days=1)).isoformat()})
+        st_g_far, _ = call(mr, "/api/room/goal", {"book": slug, "date": (today + _dt.timedelta(days=400)).isoformat()})
+        st_g_ok, g_ok = call(mr, "/api/room/goal", {"book": slug, "date": (today + _dt.timedelta(days=2)).isoformat()})
+        g_room = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug].get("goal")
+        req = urllib.request.Request(base + "/api/room/export")
+        with mr.open(req, timeout=30) as resp:
+            g_exp = json.loads(resp.read().decode("utf-8")).get("finish_by")
+        gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8"))
+        mr_id = next(k for k, v in gl.items() if slug in v)
+        gl[mr_id][other_slug_g := next(k for k in mr_books if k != slug)] = (today - _dt.timedelta(days=3)).isoformat()  # a day that has since passed
+        (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
+        g_passed = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[other_slug_g].get("goal")
+        st_g_clr, g_clr = call(mr, "/api/room/goal", {"book": slug, "date": ""})
+        g_room2 = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug].get("goal")
+        call(mr, "/api/room/goal", {"book": other_slug_g, "date": ""})
+        check("a reader sets 'Finish by' on a book: today to a year ahead; minutes a day = time left over the days left (today counts); a passed day says so; cleared by an empty date; in their data",
+              st_g_anon == 401 and st_g_book == 404 and st_g_bad == 400 and st_g_past == 400 and st_g_far == 400 and st_g_ok == 200
+              and g_ok["goal"] == {"date": (today + _dt.timedelta(days=2)).isoformat(), "days": 3, "passed": False, "left_min": left_b, "per_day": -(-left_b // 3)}
+              and g_room == g_ok["goal"] and g_exp == {slug: (today + _dt.timedelta(days=2)).isoformat()}
+              and g_passed and g_passed["passed"] is True and g_passed["per_day"] is None and g_passed["days"] == 0
+              and st_g_clr == 200 and g_clr["goal"] is None and g_room2 is None,
+              f"{st_g_anon} {st_g_book} {st_g_bad} {st_g_past} {st_g_far} {st_g_ok} {g_ok} {g_room} {g_exp} {g_passed} {st_g_clr} {g_room2}")
 
         # CL28: Your reading: the reader's own pages a day for 14 days, and about how many minutes
         words3 = sum(len(" ".join("".join(r[0] for r in p) for p in x["paras"]).split()) for x in (pa, pb, pc))
@@ -1266,6 +1318,10 @@ def main():
         books2 = {x["slug"]: x for x in call(r2, "/api/room")[1]["books"]}
         first = books2[slug]["finished"]
         check("Your room gives no time left for a finished book (CL43)", first and books2[slug].get("left_min") is None, str(books2[slug].get("left_min")))
+        st_gf, _ = call(r2, "/api/room/goal", {"book": slug, "date": time.strftime("%Y-%m-%d")})
+        g_fin = {x["slug"]: x for x in call(r2, "/api/room")[1]["books"]}[slug].get("goal")
+        g_kept = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8")).get(rid2, {}).get(slug)
+        check("a 'Finish by' day goes once the book is finished (CL45)", st_gf == 200 and g_fin is None and g_kept is None, f"{st_gf} {g_fin} {g_kept}")
         call(r2, f"/api/page?book={slug}&n=0")  # reading again keeps the first day
         again_at = {x["slug"]: x["finished"] for x in call(r2, "/api/room")[1]["books"]}[slug]
         # a place saved before the room kept the day: dated from room.log's first visit to the last page
