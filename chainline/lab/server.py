@@ -867,8 +867,25 @@ class Handler(BaseHTTPRequestHandler):
         wait = max(0, int(last + REMOVE_EVERY_DAYS * 86400 - time.time()))
         days, per_day, _, words = reading_days(s["reader"])
         pages = sum(per_day.values())
-        reading = {"days": [{"day": d, "pages": per_day[d]} for d in days], "pages": pages,
+        # CL51: the days a reader met their "Finish by" share, per book with a day running
+        met = {d: {"met": [], "missed": []} for d in days}
+        for b in ROOM.shelf:
+            if b["slug"] in my_goals:
+                for d, v in goal_days(s["reader"], b["slug"], my_goals[b["slug"]], days).items():
+                    met[d]["met" if v["met"] else "missed"].append(b["title"])
+        reading = {"days": [{"day": d, "pages": per_day[d],
+                             "goal": met[d] if met[d]["met"] or met[d]["missed"] else None} for d in days], "pages": pages,
                    "minutes": minutes(words) if pages else 0}
+        streak, today_s = 0, days[-1]
+        for d in reversed(days):  # met days in a row, back from today (today still in progress doesn't break it)
+            g = met[d]
+            if g["met"] and not g["missed"]:
+                streak += 1
+            elif d != today_s or not (g["met"] or g["missed"]):
+                break
+        reading["goal_met_days"] = sum(1 for d in days if met[d]["met"] and not met[d]["missed"])
+        reading["goal_run_days"] = sum(1 for d in days if met[d]["met"] or met[d]["missed"])
+        reading["goal_streak"] = streak
         with LOCK:  # CL39: the author's note to this reader, now seen
             notes = load("reader_notes.json", {})
             mine_note = notes.get(s["reader"])
@@ -1609,6 +1626,50 @@ def on_track(day, slug, page, pages_today, today=None):
     read = minutes(sum(w[k] for k in pages_today if 0 <= k < len(w))) if pages_today else 0
     share = -(-(g["left_min"] + read) // g["days"])
     return {"date": day, "on_track": read >= share, "more_min": max(0, share - read), "share_min": share, "read_min": read}
+
+
+def goal_days(rid, slug, day, days, today=None):
+    """CL51: for each of `days` (the "Your reading" strip) from the day the "Finish by" day was last set up to
+    today and the day itself: did that day's reading of the book reach that day's share? The share is CL47's,
+    seen from the end of that day: (time left from the place the reader ended the day at + time read that day)
+    over the days left, that day counting. Today's entry is the reading page's own verdict. {day: {...}}."""
+    today = today or time.strftime("%Y-%m-%d")
+    goal = datetime.date.fromisoformat(day)
+    set_day, pages, last = None, {}, {}
+    p = DATA / "room.log"
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if rid not in line or slug not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("reader") != rid or e.get("book") != slug:
+                continue
+            d = str(e.get("t", ""))[:10]
+            if e.get("event") == "goal_set":
+                set_day = d
+            elif e.get("event") == "goal_cleared":
+                set_day = None
+            elif e.get("event") == "page" and isinstance(e.get("page"), int):
+                pages.setdefault(d, set()).add(e["page"])
+                last[d] = e["page"]
+    w, top = page_words(slug), ROOM.metas[slug]["pages"] - 1
+    start = set_day or today
+    out, ended = {}, sorted(last.items())
+    for d in sorted(days):
+        # where the reader ended day d: their last page that day, else where they ended the day before
+        prior = [n for k, n in ended if k <= d]
+        place = prior[-1] if prior else 0
+        if d < start or d > today or datetime.date.fromisoformat(d) > goal:
+            continue
+        left = book_minutes_left(slug, min(max(0, place), top))
+        seen = pages.get(d, set())
+        read = minutes(sum(w[k] for k in seen if 0 <= k < len(w))) if seen else 0
+        share = -(-(left + read) // ((goal - datetime.date.fromisoformat(d)).days + 1))
+        out[d] = {"met": read >= share, "read_min": read, "share_min": share}
+    return out
 
 
 def chapter_minutes_left(slug, n):

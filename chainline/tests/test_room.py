@@ -1398,6 +1398,38 @@ def main():
               and tr["on_track"] == (tr["read_min"] >= tr["share_min"]) and tr["more_min"] == max(0, tr["share_min"] - tr["read_min"])
               and tr_passed is None and tr_none is None, f"{tr} left {left_now} | passed {tr_passed} | none {tr_none}")
 
+        # CL51: Your reading marks the days a reader met their "Finish by" share
+        call(desk, "/api/desk/add", {"name": "Streak Reader", "email": "streak@example.com", "password": "streakpass1"})
+        sr_ = client()
+        call(sr_, "/api/login", {"email": "streak@example.com", "password": "streakpass1", "device": "streak-phone"})
+        sr_id = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Streak Reader")["id"]
+        ago = lambda k, hm="10:00:00": (today - _dt.timedelta(days=k)).isoformat() + " " + hm
+        with open(room / "data" / "room.log", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": ago(5), "event": "page", "reader": sr_id, "book": slug, "page": 0}) + "\n")  # before the day was set
+            f.write(json.dumps({"t": ago(3, "09:00:00"), "event": "goal_set", "reader": sr_id, "book": slug}) + "\n")
+            for n in range(b["pages"] - 1):  # most of the book on the day it was set: that day's share is met
+                f.write(json.dumps({"t": ago(3), "event": "page", "reader": sr_id, "book": slug, "page": n}) + "\n")
+            # nothing two days ago or yesterday: those shares are missed
+        gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8"))
+        gl.setdefault(sr_id, {})[slug] = day3
+        (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
+        tr_sr = open_page(sr_, slug, b["pages"] - 2).get("track") or {}
+        rd_sr = call(sr_, "/api/room")[1]["reading"]
+        g_by = {x["day"]: x["goal"] for x in rd_sr["days"]}
+        ttl = title_of[slug]
+        call(sr_, "/api/room/goal", {"book": slug, "date": ""})
+        rd_sr_none = call(sr_, "/api/room")[1]["reading"]
+        exp_met = 1 + (1 if tr_sr.get("on_track") else 0)
+        check("Your reading marks the days the 'Finish by' share was met, from the day it was set; today's mark is the reading page's own verdict; nothing without a day",
+              g_by[(today - _dt.timedelta(days=5)).isoformat()] is None and g_by[(today - _dt.timedelta(days=4)).isoformat()] is None
+              and g_by[(today - _dt.timedelta(days=3)).isoformat()] == {"met": [ttl], "missed": []}
+              and g_by[(today - _dt.timedelta(days=2)).isoformat()] == {"met": [], "missed": [ttl]}
+              and g_by[(today - _dt.timedelta(days=1)).isoformat()] == {"met": [], "missed": [ttl]}
+              and tr_sr and g_by[today.isoformat()] == ({"met": [ttl], "missed": []} if tr_sr["on_track"] else {"met": [], "missed": [ttl]})
+              and rd_sr["goal_run_days"] == 4 and rd_sr["goal_met_days"] == exp_met and rd_sr["goal_streak"] == (1 if tr_sr["on_track"] else 0)
+              and rd_sr_none["goal_run_days"] == 0 and all(x["goal"] is None for x in rd_sr_none["days"]),
+              f"{g_by} | page {tr_sr} | {rd_sr.get('goal_run_days')} {rd_sr.get('goal_met_days')} {rd_sr.get('goal_streak')} | none {rd_sr_none.get('goal_run_days')}")
+
         # CL24: the Finished shelf: books read to the last page, with the day
         rid2 = two["id"]
         st_last, _ = call(r2, f"/api/page?book={slug}&n={b['pages'] - 1}")

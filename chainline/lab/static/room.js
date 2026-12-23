@@ -389,6 +389,7 @@ if (page === "room") {
     const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
     const finished = data.books.filter(b => b.finished).sort((a, b) => b.finished - a.finished);
     const topDay = Math.max(1, ...data.reading.days.map(x => x.pages));
+    const goalRun = data.reading.goal_run_days || 0;  // CL51: days with a "Finish by" day running
     const marksN = (data.bookmarks || []).reduce((a, b) => a + b.marks.length, 0);
     const dayName = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
     // CL45: "Finish by <date>" on a book being read (or one with a date set), kept by the room
@@ -424,8 +425,10 @@ if (page === "room") {
       <section class="desk-like" id="reading"><h2>Your reading · the last 14 days</h2>${data.reading.pages
         ? `<p>${esc(data.reading.pages)} page${data.reading.pages === 1 ? "" : "s"}, about ${esc(data.reading.minutes)} minute${data.reading.minutes === 1 ? "" : "s"} of reading.</p>
         <div class="strip" aria-hidden="true">${data.reading.days.map(x => `<span title="${esc(dayName(x.day))}: ${esc(x.pages)}"><i style="height:${x.pages ? Math.max(6, 100 * x.pages / topDay) : 0}%"></i></span>`).join("")}</div>
+        ${goalRun ? `<div class="strip-met" aria-hidden="true">${data.reading.days.map(x => `<span>${!x.goal ? "" : !x.goal.missed.length ? "<b title=\"Share met\">●</b>" : "<b class=\"no\">○</b>"}</span>`).join("")}</div>` : ""}
         <p class="strip-ends" aria-hidden="true"><span>${esc(dayName(data.reading.days[0].day))}</span><span>Today</span></p>
-        <ol class="days sr">${data.reading.days.map(x => `<li>${esc(dayName(x.day))}: ${esc(x.pages)} page${x.pages === 1 ? "" : "s"}</li>`).join("")}</ol>`
+        ${goalRun ? `<p class="facts" id="goalmet">● Your “Finish by” share met on ${esc(data.reading.goal_met_days)} of ${esc(data.reading.goal_run_days)} day${data.reading.goal_run_days === 1 ? "" : "s"}${data.reading.goal_streak > 1 ? ` · ${esc(data.reading.goal_streak)} days in a row` : ""}.</p>` : ""}
+        <ol class="days sr">${data.reading.days.map(x => `<li>${esc(dayName(x.day))}: ${esc(x.pages)} page${x.pages === 1 ? "" : "s"}${!x.goal ? "" : x.goal.missed.length ? `; “Finish by” share not met for ${esc(x.goal.missed.join(", "))}` : "; “Finish by” share met"}</li>`).join("")}</ol>`
         : "<p>No pages read in the last 14 days.</p>"}</section>
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
       <p>Your place in each book follows you to any of these. Removing one frees its place for a new device${data.remove_wait_days ? `; you can remove another in ${esc(data.remove_wait_days)} day${data.remove_wait_days === 1 ? "" : "s"}` : "; you can remove one a week"}.</p>
