@@ -206,6 +206,10 @@ def pages_check(base, slug, b_pages):
         yr = pg.inner_text("#reading")
         bars = pg.evaluate("document.querySelectorAll('#reading .days li').length + 100 * document.querySelectorAll('#reading .strip span').length")
         check("Your room shows the reader's last 14 days as a strip (and a list for screen readers), with pages and minutes", bars == 1414 and " pages, about " in yr, yr[:80].replace("\n", " / "))
+        hm_src = next(l for l in (HERE / "lab" / "static" / "room.js").read_text(encoding="utf-8").splitlines() if l.startswith("const hm ="))
+        hms = pg.evaluate("(() => { " + hm_src + " return [hm(5), hm(65), hm(120)]; })()")
+        no_left = pg.query_selector("#yours .left") is None  # this reader has finished both books
+        check("Your room writes the time left in a book as minutes or hours (CL43); none for finished books", hms == ["5 min", "1 h 5 min", "2 h"] and no_left, str(hms))
         fin = pg.inner_text("#finished") if pg.query_selector("#finished") else ""
         again = pg.get_attribute("#finished a.btn", "href") if fin else ""
         check("Your room shows the Finished shelf, each book with its day and 'Read again'",
@@ -1209,6 +1213,13 @@ def main():
               and st_a == st_b == st_c == 200 and pa["left_min"] == mins[0] and pb["left_min"] == max(1, -(-page_words // 230))
               and pb["left_min"] < pa["left_min"] and pc["left_min"] == mins[1],
               f"chapters {mins}; page 1 {pa.get('left_min')}, last of ch1 {pb.get('left_min')}, ch2 {pc.get('left_min')}")
+        # CL43: Your room says about how long is left in a book the reader is partway through
+        mr_books = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}
+        left_b = mr_books[slug].get("left_min")
+        other_b = [x.get("left_min") for k, x in mr_books.items() if k != slug]
+        check("Your room says about how long is left in a book partway read (from the place to the end, at the contents' pace); nothing for a book not begun",
+              isinstance(left_b, int) and len(mins) == 3 and max(mins[1], mins[2]) <= left_b <= mins[1] + mins[2] and all(v is None for v in other_b),
+              f"left {left_b}; chapters {mins}; others {other_b}")
 
         # CL28: Your reading: the reader's own pages a day for 14 days, and about how many minutes
         words3 = sum(len(" ".join("".join(r[0] for r in p) for p in x["paras"]).split()) for x in (pa, pb, pc))
@@ -1226,6 +1237,7 @@ def main():
         st_last, _ = call(r2, f"/api/page?book={slug}&n={b['pages'] - 1}")
         books2 = {x["slug"]: x for x in call(r2, "/api/room")[1]["books"]}
         first = books2[slug]["finished"]
+        check("Your room gives no time left for a finished book (CL43)", first and books2[slug].get("left_min") is None, str(books2[slug].get("left_min")))
         call(r2, f"/api/page?book={slug}&n=0")  # reading again keeps the first day
         again_at = {x["slug"]: x["finished"] for x in call(r2, "/api/room")[1]["books"]}[slug]
         # a place saved before the room kept the day: dated from room.log's first visit to the last page

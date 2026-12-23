@@ -830,7 +830,9 @@ class Handler(BaseHTTPRequestHandler):
                           "pct": round(100 * (p["page"] + 1) / b["pages"]) if p else 0, "at": p["at"] if p else None,
                           "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"},
                           "asked": asked.get(b["slug"]), "new_chapters": new_chapters(mine.get(b["slug"]), b["slug"]),
-                          "finished": done.get(b["slug"])})
+                          "finished": done.get(b["slug"]),
+                          # CL43: partway through (opened, not finished): about how long is left in the book
+                          "left_min": book_minutes_left(b["slug"], p["page"]) if p and not done.get(b["slug"]) else None})
         marks_all = load("bookmarks.json", {}).get(s["reader"], {})
         bookmarks = []
         for b in ROOM.shelf:  # CL33: every bookmark, by book, with the chapter it sits in
@@ -1494,6 +1496,12 @@ def page_words(slug):
 def minutes(words):
     """Minutes to read this many words at an ordinary pace (as the Library's engine: 230 a minute), at least 1."""
     return max(1, -(-words // READ_WPM))
+
+
+def book_minutes_left(slug, n):
+    """CL43: about how long from the top of page n to the end of the book (the same pace as the contents)."""
+    w = page_words(slug)
+    return minutes(sum(w[n:]))
 
 
 def chapter_minutes_left(slug, n):
