@@ -50,6 +50,8 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<R
   const finished = finishedBooks(l.hours);
   const finishAt: Record<string, number | undefined> = Object.fromEntries(finished.map((f) => [f.workKey, f.finishedAt]));
   const now = Date.now();
+  const lateSlugs = open.map((o) => o.slug).filter((k) => wontFinish[k]); // L22
+  const hourSlugs = new Set(l.hours.map((h) => l.slugs[h.workKey]).filter(Boolean));
   const backNow = l.history.find((r) => !r.open && link(r.workKey) && justReturned({ returnedAt: r.endedAt!, onTime: !!r.onTime }, now));
   // C94: preview downloads add the Finished line to finished books (library mode does it on the server).
   const finishMap: Record<string, FinishInfo> = Object.fromEntries(finished.flatMap((f) => (l.slugs[f.workKey] ? [[l.slugs[f.workKey], { at: f.finishedAt, firstRead: f.firstRead }]] : [])));
@@ -66,6 +68,9 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<R
     // C146: "· N just borrowed" when any of them was taken out within the hour.
     // C117: when the soonest is due back within the day (the front hall slip's rule), the note says so in ember.
     ...(open.length ? [{ label: "On loan", value: `${open.length} book${open.length === 1 ? "" : "s"}`, note: (dueBackSoon(open, now).length ? `due back within the day · ${open[0].due}` : `next due ${open[0].due}`) + justBorrowedNote(open, now), href: "/card", spoken: " — renew or return at the front desk", urgent: dueBackSoon(open, now).length > 0 }] : []),
+    // L22: open loans that won't finish before they're due at the usual pace (L21's verdict), leading down to Hours per book
+    // (or to the front desk's On loan now when one of them has no reading in Hours per book yet).
+    ...(lateSlugs.length ? [{ label: "Won't finish in time", value: `${lateSlugs.length} loan${lateSlugs.length === 1 ? "" : "s"}`, note: lateSlugs.every((k) => hourSlugs.has(k)) ? "see Hours per book" : "see On loan now", href: lateSlugs.every((k) => hourSlugs.has(k)) ? "#hours" : "/card", spoken: lateSlugs.length === 1 ? ": a loan that won't finish before it's due at your usual pace" : ": loans that won't finish before they're due at your usual pace", urgent: true }] : []),
     // C134: nothing out, but a book handed back within the hour — the tile says so and leads back to it.
     ...(!open.length && backNow ? [{ label: "On loan", value: "Nothing out", note: `just returned · ${title(backNow.workKey)}`, href: link(backNow.workKey)!, spoken: " — borrow it again from its page" }] : []),
   ];

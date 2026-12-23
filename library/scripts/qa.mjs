@@ -1288,6 +1288,10 @@ await axeCheck("375px reading room gate just returned");
   const row = p21.locator("#hours ~ table tr", { hasText: "Placeholder Work Two" });
   const mark = row.locator("[data-wont-finish]");
   const rows = await row.count();
+  // L22: the top tile counts it and leads down to Hours per book
+  const tile = p21.locator("dl > div", { has: p21.locator("dt", { hasText: "Won't finish in time" }) });
+  const tileText = (await tile.count()) ? (await tile.innerText()).replace(/\s+/g, " ").trim() : "";
+  const tileHref = (await tile.locator("a").count()) ? await tile.locator("a").getAttribute("href") : null;
   const marked = await mark.count();
   const text = marked ? (await mark.innerText()).replace(/\s+/g, " ").trim() : "";
   await p21.evaluate(axeSource);
@@ -1296,9 +1300,10 @@ await axeCheck("375px reading room gate just returned");
   let landed = !late;
   if (late && marked) { await mark.getByRole("link").click(); await p21.waitForURL(/\/works\/placeholder-work-two#loan-desk$/); landed = (await p21.locator("#loan-desk").count()) > 0; }
   const ok = rows > 0 && slip && (late ? marked === 1 && text.includes(slip.replace(/ Renew it for more time\.$/, "")) && /Renew it at the loan desk/.test(text) : marked === 0)
+    && (late ? /1 loan see Hours per book/.test(tileText) && tileHref === "#hours" : !tileText)
     && landed && !bad.length && over <= 0;
-  if (!ok) { failures++; console.log(`✗ Won't finish in time in Hours per book: rows ${rows} slip "${slip}" marked ${marked} "${text}" landed ${landed} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
-  else console.log(`✓ Hours per book ${late ? `marks a loan that won't finish before it's due ("${text.slice(0, 60)}…"), linked to its loan desk` : "leaves a loan that will finish unmarked"}, with the slip's verdict, axe clean at 375px`);
+  if (!ok) { failures++; console.log(`✗ Won't finish in time in Hours per book: tile "${tileText}" ${tileHref} rows ${rows} slip "${slip}" marked ${marked} "${text}" landed ${landed} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+  else console.log(`✓ Hours per book ${late ? `(and the top tile, "${tileText}") marks a loan that won't finish before it's due ("${text.slice(0, 60)}…"), linked to its loan desk` : "leaves a loan that will finish unmarked"}, with the slip's verdict, axe clean at 375px`);
   await ctx21.close();
 }
 

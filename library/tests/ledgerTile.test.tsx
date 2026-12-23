@@ -170,6 +170,27 @@ describe("Won't finish in time in Hours per book (L21)", () => {
   });
 });
 
+describe("Won't finish in time tile (L22)", () => {
+  it("counts the open loans that won't finish in time, leading down to Hours per book; none when every loan fits", async () => {
+    hours = [{ workKey: "w", activeMs: 60_000, wordsRead: 100, sessions: 1, lastRead: 2 }];
+    history = [];
+    openSlugs = ["placeholder-work-one"];
+    expect(await render()).not.toContain(">Won&#x27;t finish in time</dt>");
+    wontBy = { "placeholder-work-one": { line: "x", renewalsLeft: 1, fits: false } };
+    let html = (await render()).replace(/<!-- -->/g, "");
+    expect(html).toMatch(/<dt[^>]*>Won&#x27;t finish in time<\/dt><dd[^>]*>1 loan<\/dd>/);
+    expect(html).toMatch(/<a href="#hours" class="text-ember[^"]*">see Hours per book<span class="sr-only">: a loan that won&#x27;t finish before it&#x27;s due at your usual pace<\/span><\/a>/);
+    // a late loan with no reading yet isn't in Hours per book: the tile leads to the front desk instead
+    openSlugs = ["placeholder-work-one", "placeholder-work-two"];
+    wontBy = { ...wontBy, "placeholder-work-two": { line: "y", renewalsLeft: 0, fits: false } };
+    html = (await render()).replace(/<!-- -->/g, "");
+    expect(html).toMatch(/>2 loans<\/dd>/);
+    expect(html).toMatch(/<a href="\/card" class="text-ember[^"]*">see On loan now/);
+    wontBy = {};
+    openSlugs = [];
+  });
+});
+
 describe("Borrowing history — read for <time> (C176)", () => {
   it("adds the book's Hours per book total to its rows; nothing for a book not read in", async () => {
     const t = Date.parse("2026-11-05T10:00:00Z");
