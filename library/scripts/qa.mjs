@@ -1170,6 +1170,31 @@ await axeCheck("375px reading room gate just returned");
   await ctx13.close();
 }
 
+// L14: with one work of a series read to the end, the ledger's "Your series" sums the series and links the next work
+{
+  const ctx14 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p14 = await ctx14.newPage();
+  await p14.goto(`${BASE}/halls?canon=all`);
+  const hrefs = await p14.locator("[data-series-group] ul > li a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  if (!hrefs.includes("/works/placeholder-work-one")) console.log("– Your series on the ledger: Placeholder Work One is in no series on these shelves (covered by unit tests)");
+  else {
+    await ctx14.addCookies([{ name: "soj_preview_sessions", value: encodeURIComponent(JSON.stringify([{ id: "qa-l14", slug: "placeholder-work-one", position: 6, wordsRead: 99999, activeMs: 600000, endedAt: Date.now() - 1000 }])), url: BASE }]);
+    await p14.goto(`${BASE}/ledger`);
+    const row = p14.locator("[data-your-series] [data-series-row]").first();
+    await row.waitFor({ timeout: 5000 }).catch(() => {});
+    const text = (await row.count()) ? (await row.innerText()).replace(/\s+/g, " ").trim() : "";
+    const next = (await row.count()) ? await row.getByRole("link").first().getAttribute("href") : null;
+    await p14.evaluate(axeSource);
+    const bad = (await p14.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    const over = await p14.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const ok = /1 of \d+ works finished · \d+% of its words read · about .+ left at your pace/.test(text) && /Next in the series: .+ · about /.test(text)
+      && next && next !== "/works/placeholder-work-one" && hrefs.includes(next) && !bad.length && over <= 0;
+    if (!ok) { failures++; console.log(`✗ Your series on the ledger: "${text}" next ${next} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+    else console.log(`✓ The ledger's Your series sums a series begun and links the next work ("${text}"), axe clean at 375px`);
+  }
+  await ctx14.close();
+}
+
 // L3 (L1): "Send to Chainline" opens, passes axe, and downloads the edition + book.json zip.
 {
   const ctx6 = await browser.newContext({ acceptDownloads: true, viewport: { width: 375, height: 900 } });

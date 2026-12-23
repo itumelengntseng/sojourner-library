@@ -14,6 +14,8 @@ import { inline, myBookLeft } from "@/lib/bookLeftStore";
 import { chapterLabel } from "@/lib/continueReading";
 import { dueBackSoon, justBorrowed, justBorrowedNote, justReturned, stampDate } from "@/lib/loanDesk";
 import { AUTHOR } from "@/lib/site";
+import { myYourSeries } from "@/lib/yourSeriesStore";
+import { YourSeries } from "@/components/YourSeries";
 
 export const metadata: Metadata = { title: "Your ledger" };
 
@@ -37,7 +39,7 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<R
   const title = (k: string) => l.titles[k] ?? "A work no longer on the shelves";
   // C63: books out on loan now carry "Continue at <chapter>" in Hours per book.
   const open = await myOpenLoans();
-  const [continueAt, bookLeft] = await Promise.all([myContinueBySlug(), myBookLeft(open)]);
+  const [continueAt, bookLeft, series] = await Promise.all([myContinueBySlug(), myBookLeft(open), myYourSeries()]);
   // C92: "Borrow again" on the Read to the end shelf for books still on the shelves and not on loan now.
   const onLoan = new Set(open.map((o) => o.slug));
   // C120: books due back within the day carry a "Due soon" mark in Hours per book (the card's C96 look).
@@ -87,6 +89,9 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<R
       {l.totalMs > 0 && l.months.length > 0 && <ReadingByMonth months={l.months} />}
 
       <FinishedShelf items={finished} title={title} href={link} slug={(k) => l.slugs[k] ?? null} notes={l.mode === "preview" ? "preview" : "library"} borrowAgain={borrowAgain} finishInfo={finishMap} />
+
+      {/* L14: each series the reader has begun — works finished, share of its words read, time left, the next work. */}
+      <YourSeries rows={series} />
 
       <section aria-labelledby="hours" className="mt-12">
         <h2 id="hours" className="text-xl text-paper">Hours per book</h2>

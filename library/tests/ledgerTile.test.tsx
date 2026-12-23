@@ -19,6 +19,7 @@ vi.mock("@/lib/continueStore", () => ({ myContinueBySlug: async () => ({}) }));
 let openSlugs: string[] = [];
 vi.mock("@/lib/loanStore", () => ({ myOpenLoans: async () => openSlugs.map((slug) => ({ slug })) }));
 vi.mock("@/lib/bookLeftStore", () => ({ myBookLeft: async () => ({}), inline: (s: string) => s }));
+vi.mock("@/lib/yourSeriesStore", () => ({ myYourSeries: async () => [] })); // L14
 
 import Ledger from "@/app/ledger/page";
 
