@@ -379,6 +379,28 @@ def pages_check(base, slug, b_pages):
               waiting_txt == "Placeholder note for the quiet reader." and "Waiting" in wait_line
               and pg.input_value("#rntext") == "Placeholder note left in the browser." and pg.query_selector("#rnclear") is not None and not res_rn,
               f"{waiting_txt!r} {wait_line[:60]!r} {res_rn}")
+        # CL42 in the browser: leave one note for everyone gone quiet; the reader's waiting note is replaced only after the confirm
+        q_form = pg.query_selector("#pulse form[data-qbook]")
+        q_btn = pg.inner_text("#pulse form[data-qbook] button[type=submit]") if q_form else ""
+        q_conf, q_done, q_after = "", "", ""
+        if q_form:
+            pg.fill("#pulse form[data-qbook] textarea", "Placeholder note to all, from the browser.")
+            pg.click("#pulse form[data-qbook] button[type=submit]")
+            pg.wait_for_selector("#pulse .qconfirm:not([hidden]) button[data-qx=replace]")
+            q_conf = " ".join(pg.inner_text("#pulse .qconfirm").split())
+            if SHOTS:
+                pg.locator("#pulse form[data-qbook]").screenshot(path=str(Path(SHOTS) / "desk-note-to-quiet-readers.png"))
+            pg.add_script_tag(content=axe)
+            res_q = pg.evaluate("""async () => (await axe.run(document.querySelector('#pulse'), {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+            pg.click("#pulse .qconfirm button[data-qx=replace]")
+            pg.wait_for_function("document.querySelector('#pulse .qmsg').textContent.includes('Your note waits')")
+            q_done = pg.inner_text("#pulse .qmsg")
+            pg.wait_for_function("document.querySelector('#rntext') && document.querySelector('#rntext').value.includes('to all, from the browser')")
+            q_after = pg.input_value("#rntext")
+        check("the desk leaves one note for every reader gone quiet, asking before it replaces a note already waiting (axe clean)",
+              q_btn.startswith("Leave this note for all ") and "already have a note from you waiting" in q_conf and "Gone Quiet Reader" in q_conf
+              and "Your note waits in the rooms of" in q_done and q_after == "Placeholder note to all, from the browser." and not res_q,
+              f"{q_btn!r} {q_conf[:120]!r} {q_done!r} {q_after!r} {res_q if q_form else 'no form'}")
         pg.focus("#rd")
         check("the desk's pulse lists readers gone quiet, and See opens one in the One reader view",
               "Gone Quiet Reader · stopped at page 2" in qline and "20 days ago" in qline and foc == "rd"
@@ -1122,6 +1144,42 @@ def main():
               and mine_a and mine_a[0]["text"] == "Placeholder answer." and mine_a[0]["note"] == "Placeholder note to answer." and mine_a[0]["name"] == "Test Reader"
               and one_ans and one_ans[0]["text"] == "Placeholder answer." and exp_ans and exp_ans[-1]["text"] == "Placeholder answer.",
               f"{st_a_anon} {st_a_none} {st_a_empty} {st_a_long} {st_a_ok} {st_a_twice} {room_ans} {st_da_anon} {mine_a} {one_ans} {exp_ans}")
+        # CL42: one note for every reader gone quiet on a book
+        call(desk, "/api/desk/add", {"name": "Second Quiet Reader", "email": "quiet2@example.com", "password": "quietpass2"})
+        gq2 = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Second Quiet Reader")["id"]
+        with open(room / "data" / "room.log", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 18 * 86400)), "event": "page", "reader": gq2, "book": slug, "page": 0}) + "\n")
+        qids = [x["reader"] for x in next(x for x in call(desk, "/api/desk/pulse")[1]["books"] if x["slug"] == slug)["quiet"]]
+        st_q_anon, _ = call(anon, "/api/desk/quiet-note", {"book": slug, "text": "hi"})
+        st_q_book, _ = call(desk, "/api/desk/quiet-note", {"book": "no-such-book", "text": "hi"})
+        st_q_empty, _ = call(desk, "/api/desk/quiet-note", {"book": slug, "text": "  "})
+        st_q_long, _ = call(desk, "/api/desk/quiet-note", {"book": slug, "text": "x" * 281})
+        call(desk, "/api/desk/reader-note", {"id": gq, "text": "Placeholder note already waiting."})
+        call(desk, "/api/desk/reader-note", {"id": tid, "text": ""})
+        def qlog():
+            return [json.loads(l) for l in (room / "data" / "room.log").read_text(encoding="utf-8").splitlines() if '"reader_note_set_quiet"' in l]
+        n_log0 = len(qlog())
+        st_q_ask, q_ask = call(desk, "/api/desk/quiet-note", {"book": slug, "text": "Placeholder note to all quiet."})
+        after_ask = (call(desk, f"/api/desk/reader?id={gq}")[1].get("note") or {}).get("text")
+        st_q_keep, q_keep = call(desk, "/api/desk/quiet-note", {"book": slug, "text": " Placeholder   note to all quiet. ", "existing": "keep"})
+        after_keep = (call(desk, f"/api/desk/reader?id={gq}")[1].get("note") or {}).get("text")
+        notes_now = json.loads((room / "data" / "reader_notes.json").read_text(encoding="utf-8"))
+        others_ok = all(notes_now.get(r, {}).get("text") == "Placeholder note to all quiet." for r in qids if r != gq)
+        st_q_rep, q_rep = call(desk, "/api/desk/quiet-note", {"book": slug, "text": "Placeholder note replacing.", "existing": "replace"})
+        after_rep = (call(desk, f"/api/desk/reader?id={gq}")[1].get("note") or {}).get("text")
+        not_quiet = call(desk, f"/api/desk/reader?id={tid}")[1].get("note")
+        logs = qlog()[n_log0:]
+        check("the desk leaves one note for every reader gone quiet on a book: desk-only; a waiting note is replaced only after a confirm; readers outside the list get nothing; logged once with the count",
+              st_q_anon == 401 and st_q_book == 404 and st_q_empty == 400 and st_q_long == 400 and gq in qids and gq2 in qids and tid not in qids
+              and st_q_ask == 409 and q_ask["waiting"] == 1 and q_ask["readers"] == len(qids) and q_ask["names"] == ["Gone Quiet Reader"]
+              and after_ask == "Placeholder note already waiting."
+              and st_q_keep == 200 and q_keep["count"] == len(qids) - 1 and q_keep["kept"] == 1 and after_keep == "Placeholder note already waiting." and others_ok
+              and st_q_rep == 200 and q_rep["count"] == len(qids) and q_rep["kept"] == 0 and after_rep == "Placeholder note replacing." and not_quiet is None
+              and len(logs) == 2 and logs[0]["count"] == len(qids) - 1 and logs[0]["kept"] == 1 and logs[1]["count"] == len(qids) and logs[1]["replaced"] == len(qids)
+              and logs[0]["book"] == slug,
+              f"{st_q_anon} {st_q_book} {st_q_empty} {st_q_long} {qids} {st_q_ask} {q_ask} {after_ask} {st_q_keep} {q_keep} {after_keep} {others_ok} {st_q_rep} {q_rep} {after_rep} {not_quiet} {logs}")
+        for r in qids:
+            call(desk, "/api/desk/reader-note", {"id": r, "text": ""})
         call(desk, "/api/desk/reader-note", {"id": gq, "text": "Placeholder note for the quiet reader."})
 
         # CL21: a note from the author on the shelf and in every reader's room

@@ -101,10 +101,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L13 (22 Dec) The reading-time box answers "how long to finish the series?" and "can I finish the series by <date>?" for the work's series (words left across every work in it, from the reader's bookmarks). Acceptance: parser and engine unit tests; one end-to-end answer.
 - [x] QA91 (22 Dec) QA pass across both houses after CL41, L12 and L13.
 
-### Ideas for run 26 (not started; each adds something a reader or Itu can use)
-- CL42 From a book's "Gone quiet" list on the desk, leave one note for every reader in it at once ("Leave this note for all N"), each shown in their own room as in CL39; logged once with the count. Acceptance: desk-only; readers outside the list get nothing; each reader's existing note is replaced only after a confirm.
-- L14 The ledger gains "Your series": for each series the reader has begun, works finished of N, the share of its words read, and the time left at their pace, linked to the next unfinished work. Acceptance: unit tests for the sums; QA step on a local shared-series copy.
-- L15 The reading-time box answers "what should I read next in the series?" with the first work in series order the reader hasn't finished (and how long it is at their pace), or says they've read the whole series. Acceptance: engine unit tests; one end-to-end answer.
+### Proposals, run 26 (23 Dec; each adds something a reader or Itu can use)
+- [x] CL42 (23 Dec) From a book's "Gone quiet" list on the desk, leave one note for every reader in it at once ("Leave this note for all N"), each shown in their own room as in CL39; logged once with the count. Acceptance: desk-only; readers outside the list get nothing; each reader's existing note is replaced only after a confirm.
+- [ ] L14 The ledger gains "Your series": for each series the reader has begun, works finished of N, the share of its words read, and the time left at their pace, linked to the next unfinished work. Acceptance: unit tests for the sums; QA step on a local shared-series copy.
+- [ ] L15 The reading-time box answers "what should I read next in the series?" with the first work in series order the reader hasn't finished (and how long it is at their pace), or says they've read the whole series. Acceptance: engine unit tests; one end-to-end answer.
+- [ ] QA92 QA pass across both houses after CL42, L14 and L15.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

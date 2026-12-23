@@ -596,7 +596,11 @@ if (page === "desk") {
     // CL38: readers gone quiet on this book (no page in 14+ days, not finished), each one click from the One reader view
     const quiet = bk => (bk.quiet || []).length ? `<p class="kicker" style="margin:10px 0 4px">Gone quiet · ${esc(bk.quiet.length)} (no page in 14 days or more, not finished)</p>
       <ul class="plain quiet">${bk.quiet.map(q => `<li><span><b>${esc(q.name)}</b> · stopped at page ${esc(q.page)}${q.chapter ? `, ${esc(q.chapter)}` : ""} · last read ${esc(wk(q.last))}, ${esc(q.days)} days ago</span>
-        <button type="button" class="btn small" data-oner="${esc(q.reader)}">See ${esc(q.name)}<span class="sr"> in One reader</span></button></li>`).join("")}</ul>` : "";
+        <button type="button" class="btn small" data-oner="${esc(q.reader)}">See ${esc(q.name)}<span class="sr"> in One reader</span></button></li>`).join("")}</ul>
+      <form class="qnote" data-qbook="${esc(bk.slug)}" data-qn="${esc(bk.quiet.length)}"><label for="qn-${esc(bk.slug)}">A note for everyone gone quiet on ${esc(bk.title)} (up to 280 characters)</label>
+        <textarea id="qn-${esc(bk.slug)}" rows="2" maxlength="280"></textarea>
+        <p class="row" style="margin-top:8px"><button class="btn small go" type="submit">Leave this note for all ${esc(bk.quiet.length)}</button></p>
+        <div class="qconfirm" hidden></div><p class="qmsg" tabindex="-1" aria-live="polite"></p></form>` : "";
     // CL36: how long a book takes readers, from first page to last
     const days = d => d < 1 ? "under a day" : `${d} day${d === 1 ? "" : "s"}`;
     const took = bk => `${esc(bk.finished30)} finished in the last 30 days · ${bk.finishers
@@ -613,6 +617,27 @@ if (page === "desk") {
           <span class="bt" aria-hidden="true"><span style="width:${c.stopped ? Math.max(3, 100 * c.stopped / top) : 0}%"></span></span>
           <span class="bn">${esc(c.stopped)} stopped · ${esc(c.reached)} reached</span></li>`).join("")}</ol>` : ""}</div>`;
     }).join("") || "<p>No books on the shelf.</p>";
+    // CL42: one note for every reader gone quiet on a book; a note already waiting is replaced only after a confirm
+    document.querySelectorAll("form[data-qbook]").forEach(f => {
+      const msg = f.querySelector(".qmsg"), conf = f.querySelector(".qconfirm");
+      const send = async existing => {
+        const r = await api("/api/desk/quiet-note", {book: f.dataset.qbook, text: f.querySelector("textarea").value, existing});
+        if (r.status === 409) {
+          conf.hidden = false; msg.textContent = "";
+          conf.innerHTML = `<p class="warn" style="margin:8px 0">${esc(r.data.message)} (${esc(r.data.names.join(", "))})</p>
+            <p class="row"><button class="btn small" type="button" data-qx="replace">Replace theirs too</button>${r.data.waiting < r.data.readers ? '<button class="btn small" type="button" data-qx="keep">Keep theirs, note the others</button>' : '<button class="btn small" type="button" data-qx="cancel">Leave theirs as they are</button>'}</p>`;
+          conf.querySelectorAll("button[data-qx=cancel]").forEach(x => x.onclick = () => { conf.hidden = true; conf.innerHTML = ""; msg.textContent = "Nothing changed."; msg.focus(); });
+          conf.querySelectorAll("button[data-qx=replace], button[data-qx=keep]").forEach(x => x.onclick = () => send(x.dataset.qx));
+          conf.querySelector("button").focus();
+          return;
+        }
+        conf.hidden = true; conf.innerHTML = "";
+        msg.textContent = r.status === 200 ? r.data.message : (r.data.error || "The note didn't save.");
+        if (r.status === 200) { f.querySelector("textarea").value = ""; drawReader && drawReader(); }
+        msg.focus();
+      };
+      f.onsubmit = e => { e.preventDefault(); send(""); };
+    });
     document.querySelectorAll("button[data-oner]").forEach(b => b.onclick = () => {
       const rd = $("#rd"); rd.value = b.dataset.oner; rd.dispatchEvent(new Event("change")); rd.focus();
     });

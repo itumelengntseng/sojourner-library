@@ -661,6 +661,8 @@ class Handler(BaseHTTPRequestHandler):
             log("reader_note_set" if text else "reader_note_cleared", reader=rid, length=len(text))
             name = readers()[rid]["name"]
             return self.send(200, {"ok": True, "message": f"Your note waits at the top of {name}'s room until they next open a page after seeing it." if text else f"The note to {name} is cleared."})
+        if path == "/api/desk/quiet-note":  # CL42: one note for every reader gone quiet on a book
+            return self.quiet_note(b)
         if path == "/api/desk/notice":
             text = re.sub(r"\s+", " ", str(b.get("text") or "")).strip()
             if len(text) > NOTICE_MAX:
@@ -1007,6 +1009,47 @@ class Handler(BaseHTTPRequestHandler):
             "days": [{"day": d, "pages": per_day[d]} for d in days], "refused": refused,
             "books": books, "quotes_this_month": len(quotes), "quotes_left": max(0, QUOTES_A_MONTH - len(quotes)),
             "devices": [{"label": info.get(d, {}).get("label", "A device"), "last": info.get(d, {}).get("last")} for d in r["devices"]]})
+
+    def quiet_note(self, b):
+        """CL42: leave one note for every reader in a book's "Gone quiet" list (as CL39 does for one).
+        A reader who already has a note waiting keeps it unless the desk confirms: "replace" replaces theirs,
+        "keep" leaves theirs and notes only the others; with neither, the desk is asked first (409)."""
+        slug = str(b.get("book") or "")
+        if slug not in ROOM.metas:
+            return self.send(404, {"error": "No such book."})
+        text = re.sub(r"\s+", " ", str(b.get("text") or "")).strip()
+        if not text:
+            return self.send(400, {"error": "Write the note first."})
+        if len(text) > NOTICE_MAX:
+            return self.send(400, {"error": f"Keep the note to {NOTICE_MAX} characters."})
+        mode = str(b.get("existing") or "")
+        bk = next((x for x in pulse()["books"] if x["slug"] == slug), {})
+        people = readers()
+        quiet = [q["reader"] for q in bk.get("quiet", []) if q["reader"] in people]
+        if not quiet:
+            return self.send(400, {"error": "Nobody has gone quiet on this book."})
+        with LOCK:
+            notes = load("reader_notes.json", {})
+            waiting = [rid for rid in quiet if rid in notes]
+            if waiting and mode not in ("replace", "keep"):
+                return self.send(409, {"error": "confirm", "readers": len(quiet), "waiting": len(waiting),
+                                       "names": [people[r]["name"] for r in waiting],
+                                       "message": f"{len(waiting)} of the {len(quiet)} already have a note from you waiting."})
+            to = [rid for rid in quiet if mode == "replace" or rid not in notes]
+            if not to:
+                return self.send(200, {"ok": True, "count": 0, "kept": len(quiet),
+                                       "message": "Everyone gone quiet on this book already has a note from you waiting; nothing changed."})
+            now = int(time.time())
+            for rid in to:
+                notes[rid] = {"text": text, "at": now}
+            save("reader_notes.json", notes)
+        kept = len(quiet) - len(to)
+        log("reader_note_set_quiet", book=slug, count=len(to), replaced=len(waiting) if mode == "replace" else 0, kept=kept, length=len(text))
+        title = ROOM.metas[slug]["title"]
+        msg = f"Your note waits in the rooms of {len(to)} reader{'' if len(to) == 1 else 's'} gone quiet on {title}."
+        if kept:
+            msg += f" {kept} kept the note already waiting for them."
+        return self.send(200, {"ok": True, "count": len(to), "kept": kept, "message": msg})
 
     def answer_note(self, b):
         """CL41: a reader answers the author's note to them, once, in a few words."""
