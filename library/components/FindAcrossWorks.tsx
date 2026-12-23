@@ -5,20 +5,30 @@
 import Link from "next/link";
 import { useState } from "react";
 import { findAcrossWorksAction } from "@/app/writers-room/actions";
-import { FIND_MAX_CHARS, roomFindSummary, type RoomFindLine } from "@/lib/engine/find";
+import { FIND_MAX_CHARS, roomFindCsv, roomFindFilename, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
 
 export function FindAcrossWorks() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
-  const [lines, setLines] = useState<RoomFindLine[]>([]);
+  const [found, setFound] = useState<{ query: string; result: RoomFindResult } | null>(null);
+  const lines = found?.result.lines ?? [];
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true); setLines([]); setSaid("Looking…");
+    setBusy(true); setFound(null); setSaid("Looking…");
     const r = await findAcrossWorksAction(text).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
     setBusy(false);
     if (!r.ok) { setSaid(r.error); return; }
-    setSaid(roomFindSummary(text, r.result)); setLines(r.result.lines);
+    setSaid(roomFindSummary(text, r.result)); setFound({ query: text, result: r.result });
+  };
+  // L29: the lines on screen as a spreadsheet file, made here from what the search returned (nothing is asked twice)
+  const download = () => {
+    if (!found) return;
+    const name = roomFindFilename(found.query, new Date());
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([roomFindCsv(found.query, found.result)], { type: "text/csv;charset=utf-8" }));
+    a.download = name; document.body.append(a); a.click(); a.remove();
+    setSaid(`Downloaded ${name}: ${found.result.lines.length} line${found.result.lines.length === 1 ? "" : "s"}.`);
   };
   return (
     <form role="search" aria-label="Find across your works" onSubmit={submit} className="font-sans text-sm">
@@ -29,6 +39,9 @@ export function FindAcrossWorks() {
         <button type="submit" disabled={busy} className="rounded bg-lamplight px-3 py-1.5 font-semibold text-ink hover:bg-ember">Find</button>
       </span>
       <p aria-live="polite" data-room-find-said className="mt-2 text-sandstone">{said}</p>
+      {lines.length > 0 && (
+        <button type="button" onClick={download} data-room-find-csv className="mt-1 rounded border border-lamplight/50 px-2 py-1 text-xs uppercase tracking-wider text-lamplight hover:bg-timber/40">Download these lines</button>
+      )}
       {lines.length > 0 && (
         <ol data-room-find-lines className="mt-2 divide-y divide-timber-dark/60">
           {lines.map((l, i) => (

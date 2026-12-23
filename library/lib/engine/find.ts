@@ -138,3 +138,26 @@ export function roomFindSummary(query: string, r: RoomFindResult): string {
   const n = r.lines.length;
   return `${q} is found ${r.found} time${r.found === 1 ? "" : "s"} in ${r.works} work${r.works === 1 ? "" : "s"}${n < r.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.`;
 }
+
+// ── L29: the Writer's Room's find lines as a spreadsheet file ─────────────────────────────────────────────
+
+/** A spreadsheet would run a cell that starts like a formula: keep it as text. Quotes, commas and line breaks are quoted. */
+export function csvCell(v: string | number): string {
+  let s = String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Work, chapter, paragraph and sentence for the lines on screen, then the full count (with a BOM, so spreadsheets read UTF-8). */
+export function roomFindCsv(query: string, r: RoomFindResult): string {
+  const rows = [["work", "chapter", "paragraph", "sentence"], ...r.lines.map((l) => [l.title, l.chapter, l.paragraph + 1, l.sentence])];
+  const q = query.split(/\s+/).filter(Boolean).join(" "), n = r.lines.length;
+  const count = `“${q}” found ${r.found} time${r.found === 1 ? "" : "s"} in ${r.works} work${r.works === 1 ? "" : "s"}; ${n} sentence${n === 1 ? "" : "s"} listed`;
+  return "\ufeff" + [...rows.map((row) => row.map(csvCell).join(",")), "", csvCell(count)].join("\r\n") + "\r\n";
+}
+
+/** writers-room-find-<words>-<day>.csv */
+export function roomFindFilename(query: string, at: Date): string {
+  const stem = findTokens(query).join("-").replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "") || "words";
+  return `writers-room-find-${stem}-${at.toISOString().slice(0, 10)}.csv`;
+}

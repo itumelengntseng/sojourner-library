@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => null }));
 
-import { findQuery, findSentences, findSpans, roomFindSummary, sentenceAround } from "@/lib/engine/find";
+import { csvCell, findQuery, findSentences, findSpans, roomFindCsv, roomFindFilename, roomFindSummary, sentenceAround } from "@/lib/engine/find";
 import { findAcrossWorks } from "@/lib/roomFind";
 
 const works = [
@@ -56,5 +56,26 @@ describe("finding a phrase across the works, with its sentence (L28)", () => {
     const lib = readFileSync("lib/roomFind.ts", "utf8");
     expect(lib).toContain("const { supabase, reason } = await ownerClient();");
     expect(lib).toContain('if (reason !== "preview" && !supabase) return { ok: false, error: "This is kept for the Keeper of the Library." };');
+  });
+  it("downloads the lines on screen as a spreadsheet file, then the full count; formula-safe cells (L29)", () => {
+    const r = findSentences(works, findQuery("road")!);
+    const csv = roomFindCsv(" road ", r);
+    expect(csv.startsWith("\ufeffwork,chapter,paragraph,sentence\r\n")).toBe(true);
+    const rows = csv.slice(1).trimEnd().split("\r\n");
+    expect(rows).toEqual([
+      "work,chapter,paragraph,sentence",
+      "Work B,One,1,The road.",
+      "Work B,One,1,\"A road, and a road again!\"",
+      "Work A,One,1,No roads.",
+      "Work A,Two,1,He said: \u201cThe Road\u2019s end.\u201d",
+      "",
+      "“road” found 5 times in 2 works; 4 sentences listed",
+    ]);
+    expect(csvCell("=SUM(A1)")).toBe("'=SUM(A1)");
+    expect(csvCell("-1, then")).toBe("\"'-1, then\"");
+    expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    expect(roomFindFilename("The Road\u2019s  end", new Date("2026-12-23T10:00:00Z"))).toBe("writers-room-find-the-road-s-end-2026-12-23.csv");
+    expect(roomFindFilename("?!", new Date("2026-12-23T10:00:00Z"))).toBe("writers-room-find-words-2026-12-23.csv");
+    expect(readFileSync("components/FindAcrossWorks.tsx", "utf8")).toContain("roomFindCsv(found.query, found.result)");
   });
 });

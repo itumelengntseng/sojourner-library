@@ -186,7 +186,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 38 (23 Dec; each adds something a reader or Itu can use)
 - [x] CL67 (23 Dec) The desk's "Find across the books" can look in one book only (a choice of "Every book" or a title), for checking a word inside one book. Acceptance: desk-only; the download (CL65) follows the choice; the count says which book.
-- [ ] L29 The Writer's Room's "Find across your works" downloads its lines as a spreadsheet file (work, chapter, paragraph, sentence, then the full count), as Chainline's desk does (CL65). Acceptance: owner-only; the same lines as on screen; formula-safe cells; unit tests; QA step.
+- [x] L29 (23 Dec) The Writer's Room's "Find across your works" downloads its lines as a spreadsheet file (work, chapter, paragraph, sentence, then the full count), as Chainline's desk does (CL65). Acceptance: owner-only; the same lines as on screen; formula-safe cells; unit tests; QA step.
 - [ ] L30 When "Find in this work" (L27) opens a paragraph, the found words in it are marked for a moment, so the reader sees where on the page they are. Acceptance: the same word rules; nothing saved (not a highlight); respects reduced motion; unit tests; QA step.
 - [ ] QA106 QA pass across both houses after CL67, L29 and L30.
 

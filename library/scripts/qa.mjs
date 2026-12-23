@@ -1273,7 +1273,7 @@ await axeCheck("375px reading room gate just returned");
 
 // L21: the ledger's Hours per book marks an open loan that won't finish before it's due (the slip's own verdict), linked to its loan desk
 {
-  const ctx21 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const ctx21 = await browser.newContext({ viewport: { width: 375, height: 900 }, acceptDownloads: true });
   const p21 = await ctx21.newPage();
   // some slow reading in the book (62 wpm), so it has a row in Hours per book and an hour's loan won't fit
   await ctx21.addCookies([{ name: "soj_preview_sessions", value: encodeURIComponent(JSON.stringify([{ id: "qa-l21", slug: "placeholder-work-two", position: 1, wordsRead: 310, activeMs: 300000, endedAt: Date.now() - 1000 }])), url: BASE }]);
@@ -1353,6 +1353,12 @@ await axeCheck("375px reading room gate just returned");
   await p21.evaluate(axeSource);
   const bad28 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
   const over28 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // L29: the lines on screen download as a spreadsheet file
+  const [dl29] = await Promise.all([p21.waitForEvent("download"), p21.locator("[data-room-find-csv]").click()]);
+  const csv29 = readFileSync(await dl29.path(), "utf8").replace(/^\ufeff/, "").trimEnd().split("\r\n");
+  const lines29 = await p21.locator("[data-room-find-lines] li").count();
+  if (!/^writers-room-find-manuscript-arrives-\d{4}-\d{2}-\d{2}\.csv$/.test(dl29.suggestedFilename()) || csv29[0] !== "work,chapter,paragraph,sentence" || csv29.length !== lines29 + 3 || !csv29[1].startsWith("Placeholder Work One,Chapter 1,1,") || !/ found \d+ times in 3 works; \d+ sentences listed$/.test(csv29[csv29.length - 1])) { failures++; console.log(`✗ Find across your works download: ${dl29.suggestedFilename()} ${csv29.length} rows for ${lines29} lines; ${csv29[1]} … ${csv29[csv29.length - 1]}`); }
+  else console.log(`✓ Find across your works downloads its ${lines29} lines as ${dl29.suggestedFilename()}, then the full count`);
   await p21.locator("[data-room-find-lines] a").first().click();
   await p21.waitForURL(/\/works\/placeholder-work-one\/proof\?ch=1&para=0/);
   await p21.waitForFunction(() => document.activeElement?.getAttribute("data-para") === "0");
