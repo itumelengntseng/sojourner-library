@@ -1271,6 +1271,37 @@ await axeCheck("375px reading room gate just returned");
   await ctx19.close();
 }
 
+// L21: the ledger's Hours per book marks an open loan that won't finish before it's due (the slip's own verdict), linked to its loan desk
+{
+  const ctx21 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p21 = await ctx21.newPage();
+  // some slow reading in the book (62 wpm), so it has a row in Hours per book and an hour's loan won't fit
+  await ctx21.addCookies([{ name: "soj_preview_sessions", value: encodeURIComponent(JSON.stringify([{ id: "qa-l21", slug: "placeholder-work-two", position: 1, wordsRead: 310, activeMs: 300000, endedAt: Date.now() - 1000 }])), url: BASE }]);
+  await p21.goto(`${BASE}/works/placeholder-work-two`);
+  await p21.getByLabel(/^An hour/).check().catch(() => {});
+  await p21.getByRole("button", { name: "Borrow this work" }).click();
+  await p21.getByRole("link", { name: /^Start reading/ }).waitFor();
+  const slipEl = p21.locator("article[aria-label^='Date-due slip'] [data-finish-before-due]");
+  const slip = (await slipEl.count()) ? (await slipEl.innerText()).trim() : "";
+  const late = /is left — more than|more than your usual/.test(slip);
+  await p21.goto(`${BASE}/ledger`);
+  const row = p21.locator("#hours ~ table tr", { hasText: "Placeholder Work Two" });
+  const mark = row.locator("[data-wont-finish]");
+  const rows = await row.count();
+  const marked = await mark.count();
+  const text = marked ? (await mark.innerText()).replace(/\s+/g, " ").trim() : "";
+  await p21.evaluate(axeSource);
+  const bad = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  let landed = !late;
+  if (late && marked) { await mark.getByRole("link").click(); await p21.waitForURL(/\/works\/placeholder-work-two#loan-desk$/); landed = (await p21.locator("#loan-desk").count()) > 0; }
+  const ok = rows > 0 && slip && (late ? marked === 1 && text.includes(slip.replace(/ Renew it for more time\.$/, "")) && /Renew it at the loan desk/.test(text) : marked === 0)
+    && landed && !bad.length && over <= 0;
+  if (!ok) { failures++; console.log(`✗ Won't finish in time in Hours per book: rows ${rows} slip "${slip}" marked ${marked} "${text}" landed ${landed} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+  else console.log(`✓ Hours per book ${late ? `marks a loan that won't finish before it's due ("${text.slice(0, 60)}…"), linked to its loan desk` : "leaves a loan that will finish unmarked"}, with the slip's verdict, axe clean at 375px`);
+  await ctx21.close();
+}
+
 // L15: on a work in a series, the reading-time box offers and answers "What should I read next in the series?"
 {
   const ctx15 = await browser.newContext({ viewport: { width: 375, height: 900 } });

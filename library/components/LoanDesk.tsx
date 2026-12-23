@@ -29,7 +29,7 @@ export function LoanDesk({ desk, slug, title, now, continueAt = null, totalWords
     : null;
 
   return (
-    <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+    <div id="loan-desk" className="flex scroll-mt-20 flex-col gap-5 sm:flex-row sm:items-start">
       {slip && <DueDateSlip slip={slip} title={title} finish={finish?.line ?? null} />}
       <div className="flex flex-1 flex-col gap-3">
         {open && slip ? (

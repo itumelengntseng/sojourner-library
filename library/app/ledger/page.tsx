@@ -10,7 +10,8 @@ import { getWork } from "@/lib/catalogue";
 import { NotesTally } from "@/components/NotesTally";
 import { myOpenLoans } from "@/lib/loanStore";
 import { myContinueBySlug } from "@/lib/continueStore";
-import { inline, myBookLeft } from "@/lib/bookLeftStore";
+import { inline, myBookLeft, myWontFinish } from "@/lib/bookLeftStore";
+import { WontFinishMark } from "@/components/WontFinishMark";
 import { chapterLabel } from "@/lib/continueReading";
 import { dueBackSoon, justBorrowed, justBorrowedNote, justReturned, stampDate } from "@/lib/loanDesk";
 import { AUTHOR } from "@/lib/site";
@@ -39,7 +40,7 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<R
   const title = (k: string) => l.titles[k] ?? "A work no longer on the shelves";
   // C63: books out on loan now carry "Continue at <chapter>" in Hours per book.
   const open = await myOpenLoans();
-  const [continueAt, bookLeft, series] = await Promise.all([myContinueBySlug(), myBookLeft(open), myYourSeries()]);
+  const [continueAt, bookLeft, series, wontFinish] = await Promise.all([myContinueBySlug(), myBookLeft(open), myYourSeries(), myWontFinish(open)]); // L21
   // C92: "Borrow again" on the Read to the end shelf for books still on the shelves and not on loan now.
   const onLoan = new Set(open.map((o) => o.slug));
   // C120: books due back within the day carry a "Due soon" mark in Hours per book (the card's C96 look).
@@ -138,6 +139,10 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<R
                         </p>
                       );
                     })()}
+                    {/* L21: an open loan that won't finish before it's due at the reader's usual pace (the slip's verdict). */}
+                    {l.slugs[h.workKey] && wontFinish[l.slugs[h.workKey]] && (
+                      <WontFinishMark slug={l.slugs[h.workKey]} title={title(h.workKey)} line={wontFinish[l.slugs[h.workKey]].line} renewalsLeft={wontFinish[l.slugs[h.workKey]].renewalsLeft} />
+                    )}
                     {l.slugs[h.workKey] && (
                       <div className="mt-0.5">
                         {l.mode === "preview" ? <PreviewNotesExport slug={l.slugs[h.workKey]} title={title(h.workKey)} finished={finishMap} /> : (

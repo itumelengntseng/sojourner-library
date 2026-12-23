@@ -18,7 +18,8 @@ vi.mock("@/lib/ledgerStore", () => ({
 vi.mock("@/lib/continueStore", () => ({ myContinueBySlug: async () => ({}) }));
 let openSlugs: string[] = [];
 vi.mock("@/lib/loanStore", () => ({ myOpenLoans: async () => openSlugs.map((slug) => ({ slug })) }));
-vi.mock("@/lib/bookLeftStore", () => ({ myBookLeft: async () => ({}), inline: (s: string) => s }));
+let wontBy: Record<string, { line: string; renewalsLeft: number; fits: boolean }> = {}; // L21
+vi.mock("@/lib/bookLeftStore", () => ({ myBookLeft: async () => ({}), myWontFinish: async () => wontBy, inline: (s: string) => s }));
 vi.mock("@/lib/yourSeriesStore", () => ({ myYourSeries: async () => [] })); // L14
 
 import Ledger from "@/app/ledger/page";
@@ -150,6 +151,22 @@ describe("Due soon mark in Hours per book (C120)", () => {
     spy.mockResolvedValue([{ slug: "placeholder-work-one", due: "Mon, 16 Nov, 14:00", dueAt: Date.now() + 9 * 86_400_000 }] as never);
     expect(await render()).not.toContain("Due soon<span");
     spy.mockRestore();
+  });
+});
+
+describe("Won't finish in time in Hours per book (L21)", () => {
+  it("marks an open loan that won't finish before it's due, linked to the work's loan desk; nothing otherwise", async () => {
+    hours = [{ workKey: "w", activeMs: 60_000, wordsRead: 100, sessions: 1, lastRead: 2 }];
+    history = [];
+    expect(await render()).not.toContain("data-wont-finish");
+    wontBy = { "placeholder-work-one": { line: "About 2 h of reading is left — more than the 40 min before it's due. Renew it for more time.", renewalsLeft: 1, fits: false } };
+    const html = (await render()).replace(/<!-- -->/g, "");
+    const hrs = html.slice(html.indexOf('id="hours"'), html.indexOf('id="history"'));
+    expect(hrs).toContain("data-wont-finish");
+    expect(hrs).toContain("About 2 h of reading is left — more than the 40 min before it&#x27;s due.");
+    expect(hrs).toContain('href="/works/placeholder-work-one#loan-desk"');
+    expect(hrs).toContain('Renew it at the loan desk<span class="sr-only"> for Placeholder Work One</span>');
+    wontBy = {};
   });
 });
 
