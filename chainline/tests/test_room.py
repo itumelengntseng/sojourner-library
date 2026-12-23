@@ -1290,6 +1290,15 @@ def main():
         gl[mr_id][other_slug_g := next(k for k in mr_books if k != slug)] = (today - _dt.timedelta(days=3)).isoformat()  # a day that has since passed
         (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
         g_passed = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[other_slug_g].get("goal")
+        # CL46: the desk's One reader shows each begun book's time left and "Finish by" day
+        st_d_anon, _ = call(anon, f"/api/desk/reader?id={mr_id}")
+        d_books = {x["title"]: x for x in call(desk, f"/api/desk/reader?id={mr_id}")[1]["books"]}
+        title_of = {x["slug"]: x["title"] for x in mr_books.values()}
+        d_this, d_other = d_books[title_of[slug]], d_books[title_of[other_slug_g]]
+        check("the desk's One reader shows a begun book's time left and its 'Finish by' day with the minutes a day; nothing for a book not begun",
+              st_d_anon == 401 and d_this["left_min"] == left_b and d_this["goal"] == g_ok["goal"] and d_this["finished"] is False
+              and d_other["left_min"] is None and d_other["goal"] is None,
+              f"{st_d_anon} {d_this} {d_other}")
         st_g_clr, g_clr = call(mr, "/api/room/goal", {"book": slug, "date": ""})
         g_room2 = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug].get("goal")
         call(mr, "/api/room/goal", {"book": other_slug_g, "date": ""})

@@ -1001,10 +1001,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, {"error": "No such reader."})
         days, per_day, refused, _ = reading_days(rid)
         mine = progress_of(rid)
+        done, goals = finished_at(rid, mine), load("goals.json", {}).get(rid, {})
         books = []
         for b in ROOM.shelf:
             pr = mine.get(b["slug"])
+            at = min(pr["page"], b["pages"] - 1) if pr else None
+            going = pr is not None and not done.get(b["slug"])  # CL46: begun, not finished
             books.append({"title": b["title"], "holding": holding(r, b["slug"])["label"],
+                          "finished": bool(done.get(b["slug"])),
+                          "left_min": book_minutes_left(b["slug"], at) if going else None,
+                          "goal": goal_view(goals[b["slug"]], b["slug"], at) if going and b["slug"] in goals else None,
                           "page": min(pr["page"], b["pages"] - 1) + 1 if pr else None, "furthest": min(pr.get("furthest", 0), b["pages"] - 1) + 1 if pr else None,
                           "pages": b["pages"]})
         month = time.strftime("%Y-%m")

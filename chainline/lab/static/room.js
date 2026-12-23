@@ -4,6 +4,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // CL43: minutes as "1 h 5 min" (the Library's form)
 const hm = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+// CL46: a "Finish by" day as "Dec 25" (read as a calendar day, not a moment)
+const goalDay = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const api = async (url, body) => {
   const r = await fetch(url, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
@@ -561,7 +563,7 @@ if (page === "desk") {
           <label for="rntext">Your note to ${esc(d.name)} (up to 280 characters)</label><textarea id="rntext" maxlength="280" rows="2">${esc(d.note ? d.note.text : "")}</textarea>
           <p class="row" style="margin-top:8px"><button class="btn go" type="submit">Leave the note</button>${d.note ? '<button class="btn" type="button" id="rnclear">Clear it</button>' : ""}</p><p id="rnmsg" tabindex="-1" aria-live="polite"></p></form>
         ${d.answers.length ? `<h3 class="mini">Their answers to your notes</h3><ul class="plain">${d.answers.map(a => `<li>“${esc(a.text)}” · ${esc(new Date(a.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}<br><span class="facts">to your note “${esc(a.note)}”</span></li>`).join("")}</ul>` : ""}
-        <h3 class="mini">Books</h3><ul class="plain">${d.books.map(b => `<li><b>${esc(b.title)}</b> · ${esc(b.holding)} · ${b.page ? `at page ${esc(b.page)} of ${esc(b.pages)}, furthest ${esc(b.furthest)}` : "not opened"}</li>`).join("")}</ul>
+        <h3 class="mini">Books</h3><ul class="plain">${d.books.map(b => `<li><b>${esc(b.title)}</b> · ${esc(b.holding)} · ${b.page ? `at page ${esc(b.page)} of ${esc(b.pages)}, furthest ${esc(b.furthest)}` : "not opened"}${b.finished ? " · finished" : ""}${b.left_min != null ? ` · about ${esc(hm(b.left_min))} left` : ""}${b.goal ? `<br><span class="goal">Finish by ${esc(goalDay(b.goal.date))}: ${b.goal.passed ? "the day has passed" : `about ${esc(hm(b.goal.per_day))} a day for ${esc(b.goal.days)} day${b.goal.days === 1 ? "" : "s"}`}</span>` : ""}</li>`).join("")}</ul>
         <h3 class="mini">Asking for · ${esc(d.requests.length)} open</h3><ul class="plain">${d.requests.map(x => `<li><b>${esc(x.book)}</b> · asked ${esc(new Date(x.at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}${x.note ? ` · “${esc(x.note)}”` : ""}</li>`).join("") || "<li>No requests waiting.</li>"}</ul>
         <h3 class="mini">Bookmarks · ${esc(d.bookmarks)}</h3>${d.bookmarks_by_book.length ? `<ul class="plain">${d.bookmarks_by_book.map(x => `<li><b>${esc(x.title)}</b> · ${esc(x.count)}</li>`).join("")}</ul>` : "<p>None yet.</p>"}
         <h3 class="mini">Quote cards this month</h3><p>${esc(d.quotes_this_month)} made · ${esc(d.quotes_left)} left</p>
