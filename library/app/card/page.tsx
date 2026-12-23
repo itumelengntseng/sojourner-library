@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { MembershipCard } from "@/components/MembershipCard";
 import { OnLoanNow } from "@/components/OnLoanNow";
 import { myOpenLoans, myRecentlyReturned } from "@/lib/loanStore";
-import { myBookLeft, myFinishBeforeDue } from "@/lib/bookLeftStore";
+import { myBookLeft, myFinishBeforeDue, myRenewLines } from "@/lib/bookLeftStore";
 import { RecentlyReturned } from "@/components/RecentlyReturned";
 import { ContinueReading } from "@/components/ContinueReading";
 import { myContinueBySlug, myContinueReading } from "@/lib/continueStore";
@@ -33,10 +33,10 @@ function Desk({ eyebrow, title, children }: { eyebrow: string; title: string; ch
 /** "On loan now", each with the time left in the book at the reader's pace (C74). */
 async function LoanShelf() {
   const [loans, continueAt, readMs, notesBy] = await Promise.all([myOpenLoans(), myContinueBySlug(), myHoursBySlug(), myAnnotationsByWork()]);
-  const [bookLeft, finishBy] = await Promise.all([myBookLeft(loans), myFinishBeforeDue(loans)]); // L20
+  const [bookLeft, finishBy, renewBy] = await Promise.all([myBookLeft(loans), myFinishBeforeDue(loans), myRenewLines(loans)]); // L20, L24
   // C96: loans due back within the day — the same rule as the front hall's slip.
   const dueSoon = dueBackSoon(loans, Date.now()).map((l) => l.slug);
-  return <OnLoanNow loans={loans} continueAt={continueAt} bookLeft={bookLeft} finishBy={finishBy} dueSoon={dueSoon} now={Date.now()} readMs={readMs} notesBy={notesBy} />;
+  return <OnLoanNow loans={loans} continueAt={continueAt} bookLeft={bookLeft} finishBy={finishBy} renewBy={renewBy} dueSoon={dueSoon} now={Date.now()} readMs={readMs} notesBy={notesBy} />;
 }
 
 // C37 + C95: the Continue reading card, with the time left in the book.

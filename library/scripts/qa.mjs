@@ -1290,6 +1290,15 @@ await axeCheck("375px reading room gate just returned");
   const renewOk = late ? /^Renewing makes it due back .+: about .+ (of reading (finishes it before it's due\.|is left — more than the .+ before it's due\.))$/.test(renewLine) : !renewLine;
   if (!renewOk) { failures++; console.log(`✗ Beside Renew, what renewing would change: "${renewLine}" (slip "${slip}")`); }
   else console.log(`✓ Beside Renew, the loan desk says what renewing would change ("${renewLine}")`);
+  // L24: the card's On loan now says the same under that loan
+  await p21.goto(`${BASE}/card`);
+  const onCard24 = p21.locator("section[aria-labelledby='on-loan'] li", { hasText: "Placeholder Work Two" }).locator("[data-renew-finish]");
+  const card24 = (await onCard24.count()) ? (await onCard24.innerText()).trim() : "";
+  await p21.evaluate(axeSource);
+  const bad24 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const same24 = late ? card24.split(": ")[0] === renewLine.split(": ")[0] && /^Renewing makes it due back .+: about /.test(card24) : !card24;
+  if (!same24 || bad24.length) { failures++; console.log(`✗ The card's On loan now doesn't say what renewing would change like the loan desk: "${card24}" vs "${renewLine}" axe ${bad24.map((v) => v.id).join(",")}`); }
+  else console.log(`✓ The card's On loan now says what renewing would change, as the loan desk does (axe clean)`);
   await p21.goto(`${BASE}/ledger`);
   const row = p21.locator("#hours ~ table tr", { hasText: "Placeholder Work Two" });
   const mark = row.locator("[data-wont-finish]");

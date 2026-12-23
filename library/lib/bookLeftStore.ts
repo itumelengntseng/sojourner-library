@@ -1,6 +1,7 @@
 import "server-only";
 // C74/C77/C78: "About N min left in this book" for each of the reader's open loans, keyed by slug.
-import { bookLeftLine, finishBeforeDue, type DueFinish, type OnLoan } from "./loanDesk";
+import { bookLeftLine, finishBeforeDue, renewFinish, type DueFinish, type OnLoan } from "./loanDesk";
+import { MAX_RENEWALS } from "./engine/checkout";
 import { myLoanWords, myOpenLoans } from "./loanStore";
 import { myPace } from "./sessionStore";
 
@@ -52,4 +53,25 @@ export async function myWontFinish(given?: OnLoan[], now: number = Date.now()): 
 /** Mid-sentence form: "about 25 min left in this book" / "at the end of this book". */
 export function inline(line: string): string {
   return line.charAt(0).toLowerCase() + line.slice(1);
+}
+
+/** L24 (pure): for each loan that won't finish in time as it stands, what renewing would change (L23's line), keyed by slug. */
+export function renewLines(loans: OnLoan[], words: Record<string, number>, wpm: number, usualMinutesPerDay: number, now: number): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const l of loans) {
+    if (!l.period || l.renewalsLeft === undefined) continue;
+    const r = renewFinish(
+      { id: l.slug, workId: l.workKey, readerId: "", period: l.period, borrowedAt: l.borrowedAt ?? now, dueAt: l.dueAt, returnedAt: null, renewals: MAX_RENEWALS - l.renewalsLeft, bookmark: { chapterIndex: 0, wordOffset: l.bookmark } },
+      { remainingWords: Math.max(0, (words[l.slug] ?? 0) - Math.max(0, l.bookmark)), wpm, now, usualMinutesPerDay },
+    );
+    if (r) out[l.slug] = r.line;
+  }
+  return out;
+}
+
+/** L24: the reader's own open loans' "what renewing would change" lines. */
+export async function myRenewLines(given?: OnLoan[], now: number = Date.now()): Promise<Record<string, string>> {
+  const [loans, pace] = await Promise.all([given ?? myOpenLoans(), myPace()]);
+  const words = await myLoanWords(loans);
+  return renewLines(loans, words, pace.wpm, pace.minutesPerDay, now);
 }

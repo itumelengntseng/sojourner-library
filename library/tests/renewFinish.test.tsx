@@ -47,3 +47,32 @@ describe("what renewing would change (L23)", () => {
     expect(noneLeft).not.toContain("data-renew-finish");
   });
 });
+
+// L24: the card's On loan now carries the same line under a loan that won't finish in time.
+import { renewLines } from "@/lib/bookLeftStore";
+import { OnLoanNow } from "@/components/OnLoanNow";
+import { onLoanNow, type OnLoan } from "@/lib/loanDesk";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => null }));
+
+describe("what renewing would change, on the card (L24)", () => {
+  const works = { w: { slug: "w", title: "W" } };
+  it("equals the loan desk's line for the same loan; nothing when it fits or no renewal is left", () => {
+    const [on] = onLoanNow([loan()], "r", works, NOW);
+    const a = { remainingWords: 230 * 80, wpm: 230, now: NOW, usualMinutesPerDay: 30 };
+    expect(on.period).toBe("hour");
+    expect(renewLines([on], { w: 230 * 80 }, 230, 30, NOW)).toEqual({ w: renewFinish(loan(), a)!.line });
+    expect(renewLines([on], { w: 230 * 20 }, 230, 30, NOW)).toEqual({});
+    const [spent] = onLoanNow([loan({ renewals: 3 })], "r", works, NOW);
+    expect(renewLines([spent], { w: 230 * 80 }, 230, 30, NOW)).toEqual({});
+    expect(renewLines([{ ...on, period: undefined } as OnLoan], { w: 230 * 80 }, 230, 30, NOW)).toEqual({});
+  });
+  it("shows under the loan on the card", () => {
+    const [on] = onLoanNow([loan()], "r", works, NOW);
+    const html = renderToStaticMarkup(<OnLoanNow loans={[on]} renewBy={{ w: "Renewing makes it due back X: about 1 h of reading finishes it before it's due." }} />);
+    expect(html.match(/data-renew-finish/g)?.length).toBe(1);
+    expect(renderToStaticMarkup(<OnLoanNow loans={[on]} />)).not.toContain("data-renew-finish");
+  });
+});

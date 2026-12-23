@@ -157,8 +157,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 33 (23 Dec; each adds something a reader or Itu can use)
 - [x] CL57 (23 Dec) The desk's One reader shows the reader's "Your reading" marks (CL51: the days their "Finish by" share was met or missed), so Itu sees how a reader's pace has gone, not just today. Acceptance: desk-only; the same marks as the reader's own strip.
 - [x] CL58 (23 Dec) "Download my data" adds the reader's Finish-by marks for the last 14 days (CL51) beside `finish_by` and `finished_by_your_day`, so the record holds what the room shows them. Acceptance: same figures as Your reading.
-- [ ] L24 The card's On loan now carries L23's "what renewing would change" line under a loan that won't finish in time, beside its Renew link, so a reader decides from the card. Acceptance: same function as the loan desk; nothing when the loan fits or no renewal is left; unit tests; QA step.
-- [ ] QA101 QA pass across both houses after CL57, CL58 and L24.
+- [x] L24 (23 Dec) The card's On loan now carries L23's "what renewing would change" line under a loan that won't finish in time, beside its Renew link, so a reader decides from the card. Acceptance: same function as the loan desk; nothing when the loan fits or no renewal is left; unit tests; QA step.
+- [x] QA101 (23 Dec) QA pass across both houses after CL57, CL58 and L24.
+
+### Ideas for run 34 (not started; each adds something a reader or Itu can use)
+- CL59 The desk's Pulse "Finishing soon" list (CL49) adds each reader's run of days meeting their share (CL51's streak), so Itu sees who is keeping pace, not just today. Acceptance: desk-only; the same run as the reader's own strip.
+- CL60 Your room's "Finish by" line, once today's share is met, says what tomorrow's share will be at the place reached ("Tomorrow: about 6 min"). Acceptance: CL47's formula seen from tomorrow; nothing without a day or on the day itself.
+- L25 The work page's "Ask the librarian" answers "Can I finish it before it's due?" for a work on loan, with the slip's verdict (L19) and, when it won't fit, what renewing would change (L23). Acceptance: same functions as the slip and the desk; a chip on an open loan only; unit tests; QA step.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

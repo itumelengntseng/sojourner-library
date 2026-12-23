@@ -13,7 +13,7 @@ import type { AnnotationCount } from "@/lib/notesCount";
 /** C189: `notesBy` (workKey → own counts, library) adds "· 2 notes · 1 highlight" to a loan's due line; `null` counts this browser's (preview). */
 /** L20: `finishBy` (slug → L19's "About N min a day finishes it before it's due …") follows the time left in the book. */
 /** C137: with `now`, a loan borrowed within the hour reads "Just borrowed" beside its title (spoken with the stamp). */
-export function OnLoanNow({ loans, continueAt = {}, bookLeft = {}, finishBy = {}, dueSoon = [], now, readMs = {}, notesBy }: { loans: OnLoan[]; continueAt?: Record<string, ContinueCard>; bookLeft?: Record<string, string>; finishBy?: Record<string, string>; dueSoon?: string[]; now?: number; readMs?: Record<string, number>; notesBy?: Record<string, AnnotationCount> | null }) {
+export function OnLoanNow({ loans, continueAt = {}, bookLeft = {}, finishBy = {}, renewBy = {}, dueSoon = [], now, readMs = {}, notesBy }: { loans: OnLoan[]; continueAt?: Record<string, ContinueCard>; bookLeft?: Record<string, string>; finishBy?: Record<string, string>; renewBy?: Record<string, string>; dueSoon?: string[]; now?: number; readMs?: Record<string, number>; notesBy?: Record<string, AnnotationCount> | null }) {
   if (loans.length === 0) {
     return (
       <p className="font-sans text-sm text-sandstone">
@@ -55,6 +55,8 @@ export function OnLoanNow({ loans, continueAt = {}, bookLeft = {}, finishBy = {}
               </p>
               {bookLeft[l.slug] && <p className="mt-0.5 font-sans text-xs text-sandstone">{bookLeft[l.slug]}</p>}
               {finishBy[l.slug] && <p className="mt-0.5 font-sans text-xs text-sandstone" data-finish-before-due>{finishBy[l.slug]}</p>}
+              {/* L24: under a loan that won't finish in time, what renewing would change (the loan desk's own line, L23). */}
+              {renewBy[l.slug] && <p className="mt-0.5 font-sans text-xs text-sandstone" data-renew-finish>{renewBy[l.slug]}</p>}
               {continueAt[l.slug] && (
                 <p className="mt-1 font-sans text-xs text-paper/80">
                   Continue at{" "}

@@ -249,7 +249,9 @@ export interface OnLoan { workKey: string; slug: string; title: string; due: str
   /** C104: renewals still allowed on this loan (MAX_RENEWALS − used); missing = unknown, treated as renewable. */
   renewalsLeft?: number;
   /** C137: when it was borrowed (ms) and its stamp — for "Just borrowed". */
-  borrowedAt?: number; borrowed?: string }
+  borrowedAt?: number; borrowed?: string;
+  /** L24: the loan's period, so the card can say what renewing would change. */
+  period?: LoanPeriod }
 
 /** The reader's open loans, soonest due first. `works` maps a loan's workId to the work's slug and title. */
 export function onLoanNow(loans: Loan[], readerId: string, works: Record<string, { slug: string; title: string }>, now: number): OnLoan[] {
@@ -258,7 +260,7 @@ export function onLoanNow(loans: Loan[], readerId: string, works: Record<string,
     .sort((a, b) => a.dueAt - b.dueAt)
     .map((l) => {
       const s = slipFor(l, now);
-      return { workKey: l.workId, slug: works[l.workId].slug, title: works[l.workId].title, due: s.due, timeLeft: s.timeLeft ?? "", dueSoon: s.status === "due_soon", resume: l.bookmark.wordOffset > 0, dueAt: l.dueAt, bookmark: l.bookmark.wordOffset, renewalsLeft: s.renewalsLeft, borrowedAt: l.borrowedAt, borrowed: stampDate(l.borrowedAt) };
+      return { workKey: l.workId, slug: works[l.workId].slug, title: works[l.workId].title, due: s.due, timeLeft: s.timeLeft ?? "", dueSoon: s.status === "due_soon", resume: l.bookmark.wordOffset > 0, dueAt: l.dueAt, bookmark: l.bookmark.wordOffset, renewalsLeft: s.renewalsLeft, borrowedAt: l.borrowedAt, borrowed: stampDate(l.borrowedAt), period: l.period };
     });
 }
 
