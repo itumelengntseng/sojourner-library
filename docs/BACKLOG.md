@@ -121,7 +121,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 29 (23 Dec; each adds something a reader or Itu can use)
 - [x] CL46 (23 Dec) The desk's One reader view shows, for each book the reader is in, their place, about how long is left (CL43) and their "Finish by" day with the minutes a day it needs (CL45), so Itu sees who is aiming at a date. Acceptance: desk-only; nothing for books not begun.
 - [x] CL47 (23 Dec) With a "Finish by" day set, the reading page's chapter-end line says whether the reader is on track ("On track for Dec 25" when today's reading reached the day's share, else "About N min more today to stay on track"). Acceptance: from the reader's own pages today (CL28) and the CL45 share; nothing without a day.
-- [ ] L18 The work page's series box (L12) adds the reader's own progress in the series ("You've read 1 of 2 · 64% of its words"), linked to the ledger's Your series. Acceptance: nothing for a series not begun; unit test; QA step on a local shared-series copy.
+- [x] L18 (23 Dec) The work page's series box (L12) adds the reader's own progress in the series ("You've read 1 of 2 · 64% of its words"), linked to the ledger's Your series. Acceptance: nothing for a series not begun; unit test; QA step on a local shared-series copy.
 - [ ] QA95 QA pass across both houses after CL46, CL47 and L18.
 
 ### Parked (placeholder-only polish; don't start)

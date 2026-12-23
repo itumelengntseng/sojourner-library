@@ -64,3 +64,8 @@ export function nextUnbegun(rows: YourSeriesRow[]): { series: string; next: Next
   const r = rows.find((x) => x.finished > 0 && x.next && !x.next.started);
   return r && r.next ? { series: r.series, next: r.next } : null;
 }
+
+/** L18: the reader's progress in a series, for the work page's series box: "You've read 1 of 2 · 64% of its words". */
+export function seriesProgressLine(row: Pick<YourSeriesRow, "works" | "finished" | "percent">): string {
+  return `You've read ${row.finished} of ${row.works} · ${row.percent}% of its words`;
+}

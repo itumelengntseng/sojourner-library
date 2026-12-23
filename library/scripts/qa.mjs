@@ -1207,6 +1207,34 @@ await axeCheck("375px reading room gate just returned");
   await ctx14.close();
 }
 
+// L18: the work page's series box shows the reader's own progress in the series, linked to the ledger's Your series
+{
+  const ctx18 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p18 = await ctx18.newPage();
+  await p18.goto(`${BASE}/halls?canon=all`);
+  const hrefs = await p18.locator("[data-series-group] ul > li a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  const other = hrefs.find((h) => h !== "/works/placeholder-work-one");
+  if (!hrefs.includes("/works/placeholder-work-one") || !other) console.log("– Series progress on the work page: Placeholder Work One is in no series on these shelves (covered by unit tests)");
+  else {
+    await p18.goto(`${BASE}${other}`);
+    const before = await p18.locator("[data-series-progress]").count();
+    await ctx18.addCookies([{ name: "soj_preview_sessions", value: encodeURIComponent(JSON.stringify([{ id: "qa-l18", slug: "placeholder-work-one", position: 6, wordsRead: 99999, activeMs: 600000, endedAt: Date.now() - 1000 }])), url: BASE }]);
+    await p18.goto(`${BASE}${other}`);
+    const line = p18.locator("[data-series-progress] a");
+    const text = (await line.count()) ? (await line.innerText()).replace(/\s+/g, " ").trim() : "";
+    const href = (await line.count()) ? await line.getAttribute("href") : null;
+    await p18.evaluate(axeSource);
+    const bad = (await p18.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    const over = await p18.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    let landed = false;
+    if (href) { await line.click(); await p18.waitForURL(/\/ledger/); landed = (await p18.locator("#your-series").count()) > 0; }
+    const ok = before === 0 && /^You've read 1 of \d+ · \d+% of its words/.test(text) && href === "/ledger#your-series" && landed && !bad.length && over <= 0;
+    if (!ok) { failures++; console.log(`✗ Series progress on the work page: before ${before} "${text}" ${href} landed ${landed} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+    else console.log(`✓ The work page's series box shows the reader's progress, linked to Your series ("${text.split(" — ")[0]}"), none before it's begun, axe clean at 375px`);
+  }
+  await ctx18.close();
+}
+
 // L15: on a work in a series, the reading-time box offers and answers "What should I read next in the series?"
 {
   const ctx15 = await browser.newContext({ viewport: { width: 375, height: 900 } });

@@ -10,7 +10,7 @@ import { seriesNeighbours } from "@/lib/seriesNeighbours";
 import { formatDuration } from "@/lib/engine/readingTime";
 import { librarianFacts, seriesFacts } from "@/lib/librarian";
 import { seriesRun } from "@/lib/seriesNeighbours";
-import { nextInSeries } from "@/lib/yourSeries";
+import { nextInSeries, seriesProgressLine, yourSeries } from "@/lib/yourSeries";
 import { latestLoan } from "@/lib/loanDesk";
 import { loadDesk } from "@/lib/loanStore";
 import { outsideCanonNote } from "@/lib/canon";
@@ -45,6 +45,7 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
   })) : [];
   // L15: the first work in series order the reader hasn't finished, for "what should I read next in the series?".
   const nextUp = near ? nextInSeries(runProgress, pace.wpm) : null;
+  const mySeries = near ? yourSeries(runProgress, pace.wpm)[0] ?? null : null; // L18: null until the series is begun
   const series = near ? { ...seriesFacts(near.series, runProgress),
     next: nextUp ? { title: nextUp.title, minutes: nextUp.minutesLeft, started: nextUp.started, current: nextUp.slug === work.slug } : null } : undefined;
   const stats = workStats(work, pace.wpm);
@@ -106,6 +107,12 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
           {near && (
             <nav aria-label={`In the series ${near.series}`} data-series-near className="mt-4 max-w-prose rounded-sm border border-timber-dark bg-stone-floor/50 px-3 py-2 font-sans text-xs text-sandstone">
               <p>Book {near.place} of {near.of} in <span className="text-lamplight">{near.series}</span></p>
+              {mySeries && (
+                <p className="mt-1" data-series-progress>
+                  {/* L18: the reader's own progress in the series, to the ledger's Your series. */}
+                  <Link href="/ledger#your-series" className="underline underline-offset-2 hover:text-lamplight">{seriesProgressLine(mySeries)}<span className="sr-only"> — see your series in the ledger</span></Link>
+                </p>
+              )}
               <ul className="mt-1 space-y-1">
                 {([["Before this in the series", near.before], ["Next in the series", near.next]] as const).map(([label, n]) => n && (
                   <li key={label}>{label}: <Link href={`/works/${n.slug}`} className="text-paper underline underline-offset-2 hover:text-lamplight">{n.title}</Link>
