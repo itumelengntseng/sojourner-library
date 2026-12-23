@@ -875,24 +875,9 @@ class Handler(BaseHTTPRequestHandler):
         days, per_day, _, words = reading_days(s["reader"])
         pages = sum(per_day.values())
         # CL51: the days a reader met their "Finish by" share, per book with a day running
-        met = {d: {"met": [], "missed": []} for d in days}
-        for b in ROOM.shelf:
-            if b["slug"] in my_goals:
-                for d, v in goal_days(s["reader"], b["slug"], my_goals[b["slug"]], days).items():
-                    met[d]["met" if v["met"] else "missed"].append(b["title"])
-        reading = {"days": [{"day": d, "pages": per_day[d],
-                             "goal": met[d] if met[d]["met"] or met[d]["missed"] else None} for d in days], "pages": pages,
-                   "minutes": minutes(words) if pages else 0}
-        streak, today_s = 0, days[-1]
-        for d in reversed(days):  # met days in a row, back from today (today still in progress doesn't break it)
-            g = met[d]
-            if g["met"] and not g["missed"]:
-                streak += 1
-            elif d != today_s or not (g["met"] or g["missed"]):
-                break
-        reading["goal_met_days"] = sum(1 for d in days if met[d]["met"] and not met[d]["missed"])
-        reading["goal_run_days"] = sum(1 for d in days if met[d]["met"] or met[d]["missed"])
-        reading["goal_streak"] = streak
+        met, summary = goal_marks(s["reader"], my_goals, days)
+        reading = {"days": [{"day": d, "pages": per_day[d], "goal": met[d]} for d in days], "pages": pages,
+                   "minutes": minutes(words) if pages else 0, **summary}
         with LOCK:  # CL39: the author's note to this reader, now seen
             notes = load("reader_notes.json", {})
             mine_note = notes.get(s["reader"])
@@ -937,6 +922,7 @@ class Handler(BaseHTTPRequestHandler):
             "bookmark_notes": load("bookmark_notes.json", {}).get(rid, {}),
             "finish_by": load("goals.json", {}).get(rid, {}),
             "finished_by_your_day": load("goal_results.json", {}).get(rid, {}),
+            "finish_by_marks_last_14_days": export_marks(rid),
             "note_from_the_author": {k: v for k, v in load("reader_notes.json", {}).get(rid, {}).items() if k in ("text", "at")} or None,
             "answers_to_the_author": load("note_answers.json", {}).get(rid, []),
             "book_requests": [{k: v for k, v in x.items() if k != "reader"} for x in load("requests.json", {}).values() if x["reader"] == rid],
@@ -1031,6 +1017,7 @@ class Handler(BaseHTTPRequestHandler):
         mine = progress_of(rid)
         done, goals = finished_at(rid, mine), load("goals.json", {}).get(rid, {})
         results = load("goal_results.json", {}).get(rid, {})  # CL53: how each "Finish by" day went
+        marks57, summary57 = goal_marks(rid, goals, days)  # CL57: their "Finish by" marks, as their own strip shows them
         books = []
         for b in ROOM.shelf:
             pr = mine.get(b["slug"])
@@ -1060,7 +1047,7 @@ class Handler(BaseHTTPRequestHandler):
             "accessible": bool(r.get("accessible")),
             "note": load("reader_notes.json", {}).get(rid),
             "answers": load("note_answers.json", {}).get(rid, [])[-3:][::-1],
-            "days": [{"day": d, "pages": per_day[d]} for d in days], "refused": refused,
+            "days": [{"day": d, "pages": per_day[d], "goal": marks57[d]} for d in days], "refused": refused, **summary57,
             "books": books, "quotes_this_month": len(quotes), "quotes_left": max(0, QUOTES_A_MONTH - len(quotes)),
             "devices": [{"label": info.get(d, {}).get("label", "A device"), "last": info.get(d, {}).get("last")} for d in r["devices"]]})
 
@@ -1659,6 +1646,34 @@ def suggest_day(slug, page, pace, today=None):
     n = min(max(1, -(-left // pace)), GOAL_MAX_DAYS + 1)
     day = (t0 + datetime.timedelta(days=n - 1)).isoformat()
     return {"date": day, "per_day": goal_view(day, slug, page, t0.isoformat())["per_day"]}
+
+
+def export_marks(rid):
+    """CL58: Your reading's "Finish by" marks (CL51) for "Download my data": the days a day ran, and the run."""
+    days = reading_days(rid)[0]
+    marks, summary = goal_marks(rid, load("goals.json", {}).get(rid, {}), days)
+    return {"days": {d: v for d, v in marks.items() if v}, **summary}
+
+
+def goal_marks(rid, goals, days):
+    """CL51/CL57: for each day of the strip, the books whose "Finish by" share was met or missed that day
+    ({"met": [titles], "missed": [titles]}, or None when no day ran), and the run of days:
+    goal_met_days, goal_run_days, goal_streak (met days in a row back from today; today in progress doesn't break it)."""
+    met = {d: {"met": [], "missed": []} for d in days}
+    for b in ROOM.shelf:
+        if b["slug"] in goals:
+            for d, v in goal_days(rid, b["slug"], goals[b["slug"]], days).items():
+                met[d]["met" if v["met"] else "missed"].append(b["title"])
+    streak, today_s = 0, days[-1]
+    for d in reversed(days):
+        g = met[d]
+        if g["met"] and not g["missed"]:
+            streak += 1
+        elif d != today_s or not (g["met"] or g["missed"]):
+            break
+    summary = {"goal_met_days": sum(1 for d in days if met[d]["met"] and not met[d]["missed"]),
+               "goal_run_days": sum(1 for d in days if met[d]["met"] or met[d]["missed"]), "goal_streak": streak}
+    return {d: (v if v["met"] or v["missed"] else None) for d, v in met.items()}, summary
 
 
 def goal_days(rid, slug, day, days, today=None):

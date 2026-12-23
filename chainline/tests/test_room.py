@@ -1479,6 +1479,16 @@ def main():
         rd_sr = call(sr_, "/api/room")[1]["reading"]
         g_by = {x["day"]: x["goal"] for x in rd_sr["days"]}
         ttl = title_of[slug]
+        # CL57: the desk's One reader shows the same marks; CL58: so does "Download my data"
+        sr_det = call(desk, f"/api/desk/reader?id={sr_id}")[1]
+        req = urllib.request.Request(base + "/api/room/export")
+        with sr_.open(req, timeout=30) as resp:
+            sr_exp = json.loads(resp.read().decode("utf-8")).get("finish_by_marks_last_14_days")
+        summ = {k: rd_sr[k] for k in ("goal_met_days", "goal_run_days", "goal_streak")}
+        check("the desk's One reader and 'Download my data' carry the reader's own 'Finish by' marks and run of days",
+              {x["day"]: x["goal"] for x in sr_det["days"]} == g_by and {k: sr_det.get(k) for k in summ} == summ
+              and sr_exp == {"days": {d: v for d, v in g_by.items() if v}, **summ},
+              f"desk {[x['goal'] for x in sr_det['days']][-4:]} {[sr_det.get(k) for k in summ]} export {sr_exp}")
         call(sr_, "/api/room/goal", {"book": slug, "date": ""})
         rd_sr_none = call(sr_, "/api/room")[1]["reading"]
         exp_met = 1 + (1 if tr_sr.get("on_track") else 0)
