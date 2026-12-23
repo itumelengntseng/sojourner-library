@@ -51,6 +51,8 @@ PUBLIC_CODE = 0         # mark used for the free first pages
 QUOTE_MAX = 280         # characters in a quote card
 FINDS_AN_HOUR = 40      # "Find in this book" searches per reader per hour
 FIND_SHOWN = 50         # pages listed for one search
+DESK_FIND_SHOWN = 200   # CL64: lines the desk lists for one search across the books
+DESK_FIND_SENTENCE = 280  # CL64: characters of a sentence shown around the words
 QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
 BOOKMARKS_PER_BOOK = 20
 BOOKMARK_NOTE_MAX = 80  # CL35: a reader's own note on a bookmark, plain text
@@ -713,6 +715,11 @@ class Handler(BaseHTTPRequestHandler):
                 save("readers.json", rs)
             log("accessible_on" if b.get("on") else "accessible_off", reader=b["id"])
             return self.send(200, {"ok": True})
+        if path == "/api/desk/find":  # CL64
+            got = desk_find(b.get("text"))
+            if got is None:
+                return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
+            return self.send(200, got)
         if path == "/api/desk/trace":
             return self.send(200, trace(b.get("text", "")))
         return self.send(404, {"error": "not found"})
@@ -823,13 +830,15 @@ class Handler(BaseHTTPRequestHandler):
     def find(self, b):
         """CL62: find words in a book, over the pages this reader may open. Replies with page numbers, chapters and
         how many times, never the book's text. A POST, so the words stay out of any web address or server log; the
-        room logs that a search was made, not what for."""
+        room logs that a search was made, not what for. CL63: with "shelf": true instead of a book, it looks in every
+        book on the shelf (one search against the same hourly limit) and answers book by book."""
         sid, s = self.session()
+        shelf = b.get("shelf") is True
         if not s:
-            return self.send(401, {"error": "signin", "message": "Sign in to find words in this book."})
+            return self.send(401, {"error": "signin", "message": f"Sign in to find words in {'your books' if shelf else 'this book'}."})
         slug = b.get("book")
         meta = ROOM.metas.get(slug) if isinstance(slug, str) else None
-        if not meta:
+        if not meta and not shelf:
             return self.send(404, {"error": "No such book."})
         text = " ".join(b["text"].split()) if isinstance(b.get("text"), str) else ""
         want = find_tokens(text)
@@ -841,14 +850,19 @@ class Handler(BaseHTTPRequestHandler):
             if len(times) >= FINDS_AN_HOUR:
                 return self.send(429, {"error": f"That's {FINDS_AN_HOUR} searches this hour. Try again in {max(1, int((3600 - now + times[0]) // 60))} min."})
             ROOM.finds[rid] = times + [now]
-        whole = holding(readers()[rid], slug)["open"]
-        upto = meta["pages"] if whole else min(meta["pages"], meta.get("free_pages", 0))
-        raw = chapter_pages(slug)
-        at = {c: i for i, c in enumerate(sorted(set(raw)))}
-        hits = [{"page": n, "count": k, "chapter": meta["chapters"][at[raw[n]]] if at[raw[n]] < len(meta["chapters"]) else f"Chapter {at[raw[n]] + 1}"}
-                for n, k in find_pages(slug, want, upto)]
-        log("find", reader=rid, book=slug, pages=len(hits))
-        return self.send(200, {"pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole})
+        r = readers()[rid]
+        if not shelf:
+            hits, whole = find_for(r, slug, want)
+            log("find", reader=rid, book=slug, pages=len(hits))
+            return self.send(200, {"pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole})
+        books = []
+        for bk in ROOM.shelf:
+            hits, whole = find_for(r, bk["slug"], want)
+            if hits:
+                books.append({"book": bk["slug"], "title": bk["title"], "author": bk["author"],
+                              "pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole})
+        log("find", reader=rid, book="(shelf)", pages=sum(x["found"] for x in books))
+        return self.send(200, {"books": books, "searched": len(ROOM.shelf)})
 
     def your_room(self):
         sid, s = self.session()
@@ -1553,26 +1567,116 @@ def find_tokens(text):
     return re.findall(r"[^\W_]+(?:'[^\W_]+)*", t)
 
 
+def find_matcher(slug, want):
+    """CL62/CL64: a test of whether these words stand at position i of a list of a paragraph's words, in order.
+    The last word may be the start of a longer one (3 letters or more). A word that has a twin in this book finds
+    both forms, because readers' copies differ in which they show."""
+    twin = lambda w: ROOM.swaps[slug].canon(w)
+    head, tail = [twin(w) for w in want[:-1]], want[-1]
+    ends = lambda w: twin(w) == twin(tail) or (len(tail) >= 3 and w.startswith(tail))
+    k = len(want)
+    return k, lambda p, i: ends(p[i + k - 1]) and all(twin(p[i + j]) == head[j] for j in range(k - 1))
+
+
 def find_pages(slug, want, upto):
     """CL62: [(page, times)] where these words stand together, in order, inside one paragraph, on the first `upto`
-    pages. The last word may be the start of a longer one (3 letters or more). A word that has a twin in this book
-    finds both forms, because readers' copies differ in which they show."""
+    pages (see find_matcher)."""
     if not want:
         return []
-    twin = lambda w: ROOM.swaps[slug].canon(w)
     key = "find:" + slug
     if key not in ROOM.words:
         ROOM.words[key] = [[find_tokens("".join(run[0] for run in para)) for para in ROOM.page(slug, n)["paras"]]
                            for n in range(ROOM.metas[slug]["pages"])]
-    head, tail = [twin(w) for w in want[:-1]], want[-1]
-    ends = lambda w: twin(w) == twin(tail) or (len(tail) >= 3 and w.startswith(tail))
-    k, out = len(want), []
+    k, at = find_matcher(slug, want)
+    out = []
     for n, paras in enumerate(ROOM.words[key][:upto]):
-        c = sum(1 for p in paras for i in range(len(p) - k + 1)
-                if ends(p[i + k - 1]) and all(twin(p[i + j]) == head[j] for j in range(k - 1)))
+        c = sum(1 for p in paras for i in range(len(p) - k + 1) if at(p, i))
         if c:
             out.append((n, c))
     return out
+
+
+def find_spans(text):
+    """CL64: the words of a paragraph as find_tokens gives them, each with where it stands in the paragraph."""
+    norm, idx = [], []
+    for i, ch in enumerate(text):
+        ch = {marks.NBSP: " ", "\u2019": "'", "\u2018": "'"}.get(ch, ch)
+        for c in unicodedata.normalize("NFKD", ch.lower()):
+            if not unicodedata.combining(c):
+                norm.append(c)
+                idx.append(i)
+    return [(m.group(), idx[m.start()], idx[m.end() - 1] + 1) for m in re.finditer(r"[^\W_]+(?:'[^\W_]+)*", "".join(norm))]
+
+
+SENTENCE_END = re.compile(r"[.!?\u2026]+[\"'\u201d\u2019)\]]*(?=\s|$)")
+
+
+def sentence_around(text, a, z, most=DESK_FIND_SENTENCE):
+    """CL64: the sentence of a paragraph that holds text[a:z], cut to about `most` characters around it,
+    with where the words stand in what is returned."""
+    start = 0
+    for m in SENTENCE_END.finditer(text, 0, a):
+        start = m.end()
+    m = SENTENCE_END.search(text, z)
+    end = m.end() if m else len(text)
+    while start < a and text[start].isspace():
+        start += 1
+    lead, tail = "", ""
+    if end - start > most:
+        room = max(0, most - (z - a)) // 2
+        if a - start > room:
+            cut = text.rfind(" ", start, a - room) + 1 or a - room
+            start, lead = max(cut, start), "\u2026"
+        if end - z > room:
+            cut = text.find(" ", z + room, end)
+            end, tail = (cut if cut != -1 else end), ("\u2026" if cut != -1 else "")
+    body = text[start:end].strip()
+    off = text[start:end].index(body[:1]) if body else 0
+    return lead + body + tail, len(lead) + (a - start - off), len(lead) + (z - start - off)
+
+
+def desk_find(text):
+    """CL64: the desk finds a word or phrase in every book (the desk may read everything), with the sentence around
+    each place, so the author can see how a word is used from one book to the next. Read-only, not logged."""
+    want = find_tokens(" ".join(text.split()) if isinstance(text, str) else "")
+    if not isinstance(text, str) or len(" ".join(text.split())) > 60 or sum(map(len, want)) < 2:
+        return None
+    lines, found = [], 0
+    for bk in ROOM.shelf:
+        slug = bk["slug"]
+        k, at = find_matcher(slug, want)
+        raw = chapter_pages(slug)
+        order = {c: i for i, c in enumerate(sorted(set(raw)))}
+        for n, _ in find_pages(slug, want, bk["pages"]):
+            ch = order[raw[n]]
+            chapter = bk["chapters"][ch] if ch < len(bk["chapters"]) else f"Chapter {ch + 1}"
+            for para in ROOM.page(slug, n)["paras"]:
+                ptext = "".join(run[0] for run in para).replace(marks.NBSP, " ")
+                spans = find_spans(ptext)
+                words, seen = [w for w, _, _ in spans], set()
+                for i in range(len(words) - k + 1):
+                    if not at(words, i):
+                        continue
+                    found += 1
+                    sent, ma, mz = sentence_around(ptext, spans[i][1], spans[i + k - 1][2])
+                    if sent in seen or len(lines) >= DESK_FIND_SHOWN:
+                        continue
+                    seen.add(sent)
+                    lines.append({"book": slug, "title": bk["title"], "page": n, "chapter": chapter,
+                                  "sentence": sent, "at": [ma, mz]})
+    return {"lines": lines, "found": found, "books": len({x["book"] for x in lines})}
+
+
+def find_for(reader, slug, want):
+    """CL62/CL63: one book's hits for a reader, over the pages they may open (the free pages without the book):
+    ([{page, count, chapter}], whether the whole book was searched)."""
+    meta = ROOM.metas[slug]
+    whole = holding(reader, slug)["open"]
+    upto = meta["pages"] if whole else min(meta["pages"], meta.get("free_pages", 0))
+    raw = chapter_pages(slug)
+    at = {c: i for i, c in enumerate(sorted(set(raw)))}
+    name = lambda n: meta["chapters"][at[raw[n]]] if at[raw[n]] < len(meta["chapters"]) else f"Chapter {at[raw[n]] + 1}"
+    return [{"page": n, "count": k, "chapter": name(n)} for n, k in find_pages(slug, want, upto)], whole
 
 
 def reading_days(rid):

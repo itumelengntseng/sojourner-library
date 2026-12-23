@@ -172,10 +172,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L26 (23 Dec) The reading room's librarian also answers "Can I finish it before it's due?" (L25), from the page the reader is on; today it points to the loan desk. Acceptance: same function as the work page; no chip in the Keeper's proof copy; unit tests; QA step.
 - [x] QA103 (23 Dec) QA pass across both houses after CL61, CL62 and L26.
 
-### Ideas for run 36 (not started; each adds something a reader or Itu can use)
-- CL63 Find across the shelf: from the front room, a signed-in reader finds a word in every book they may open, by book, each opening that book's own results. Acceptance: CL62's rules and its hourly limit, shared; closed books are searched in their free pages only.
-- CL64 The desk finds a word or phrase across all the books, with the sentence around it (the desk may read everything), so Itu can check how a word is used from one book to the next. Acceptance: desk-only; read-only; page, chapter and book on each line.
-- L27 Find in this work: the Library's reading room finds words in the work on loan and jumps to the paragraph. Acceptance: only while the loan is open (the Keeper's proof copy always); the same word rules as CL62; unit tests; QA step.
+### Proposals, run 36 (23 Dec; each adds something a reader or Itu can use)
+- [x] CL63 (23 Dec) Find across the shelf: from the front room, a signed-in reader finds a word in every book they may open, by book, each opening that book's own results. Acceptance: CL62's rules and its hourly limit, shared; closed books are searched in their free pages only.
+- [x] CL64 (23 Dec) The desk finds a word or phrase across all the books, with the sentence around it (the desk may read everything), so Itu can check how a word is used from one book to the next. Acceptance: desk-only; read-only; page, chapter and book on each line.
+- [ ] L27 Find in this work: the Library's reading room finds words in the work on loan and jumps to the paragraph. Acceptance: only while the loan is open (the Keeper's proof copy always); the same word rules as CL62; unit tests; QA step.
+- [ ] QA104 QA pass across both houses after CL63, CL64 and L27.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

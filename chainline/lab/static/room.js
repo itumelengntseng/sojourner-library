@@ -72,11 +72,32 @@ if (page === "front") {
   Promise.all([api("/api/shelf"), who()]).then(async ([{data}, me]) => {
     const mine = me && me.reader ? (((await api("/api/room")).data || {}).books || []) : [];
     const where = slug => whereMark(mine.find(x => x.slug === slug));
+    if (me && me.reader) $("#sff").hidden = false;
     $("#shelf").innerHTML = data.length ? data.map(b => { const w = where(b.slug);
       return `<li><a class="work" href="/book?b=${encodeURIComponent(b.slug)}">${field(b)}
       <span class="plate"><b>${esc(b.title)}</b><span class="by">${esc(b.author)}</span><span class="facts">${esc(facts(b))}</span>${w ? `<span class="where">${esc(w)}</span>` : ""}</span></a></li>`; }).join("")
       : `<li>The shelf is empty. Import an edition, then run prepare.py.</li>`;
   });
+}
+
+// CL63: find across the shelf: one search over every book this reader may open (closed books: their free pages),
+// answered book by book; "Open the pages" hands that book's own results to its Contents, so nothing is searched twice
+// and the words never go into a web address
+if (page === "front") {
+  $("#sff").onsubmit = async e => {
+    e.preventDefault();
+    const say = t => { $("#sfmsg").textContent = t; }, text = $("#sft").value.trim();
+    $("#sflist").innerHTML = ""; say("Looking…");
+    const {status, data} = await api("/api/find", {shelf: true, text});
+    if (status !== 200) { say(data.message || data.error || "That search didn't work."); return; }
+    const n = data.books.length;
+    say(n ? `“${text}” is in ${n} book${n === 1 ? "" : "s"}.` : `“${text}” isn't in any book you can open.`);
+    $("#sflist").innerHTML = data.books.map((b, i) => `<li><span><b>${esc(b.title)}</b> · ${esc(b.author)}<br><span class="facts">on ${esc(b.found)} page${b.found === 1 ? "" : "s"}${b.free_only ? " of its free pages" : ""}</span></span>
+      <a class="btn small" data-i="${i}" href="/read?book=${encodeURIComponent(b.book)}">Open the pages<span class="sr"> in ${esc(b.title)}</span></a></li>`).join("");
+    $("#sflist").querySelectorAll("a[data-i]").forEach(a => a.onclick = () => {
+      try { sessionStorage.setItem("chainline.find", JSON.stringify({text, ...data.books[+a.dataset.i]})); } catch (err) {}
+    });
+  };
 }
 
 // ---------- book page: one decision on one screen ----------
@@ -255,7 +276,7 @@ if (page === "reader") {
     if (r.status === 200) { marknotes = r.data.notes || {}; $("#bmtext").value = r.data.note; $("#bmmsg").textContent = r.data.note ? "Note saved." : "Note cleared."; }
     else $("#bmmsg").textContent = r.data.error || "That didn't save.";
   };
-  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; $("#findf").hidden = false; marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
+  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; $("#findf").hidden = false; handedFind(); marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
   $("#bm").onclick = async () => {
     const r = await api("/api/bookmarks", {book, n, on: !marks.includes(n)});
     if (r.status === 200) { marks = r.data.pages; marknotes = r.data.notes || {}; drawMark(); } else toast(r.data.message || r.data.error || "That didn't save.");
@@ -282,11 +303,23 @@ if (page === "reader") {
     $("#findlist").innerHTML = ""; say("Looking…");
     const {status, data} = await api("/api/find", {book, text});
     if (status !== 200) { say(data.message || data.error || "That search didn't work."); return; }
+    drawFind(text, data);
+  };
+  function drawFind(text, data) {
+    const say = t => { $("#findmsg").textContent = t; };
     const where = data.free_only ? " in the free pages" : "", many = data.found > data.pages.length;
     say(data.found ? `“${text}” is on ${data.found} page${data.found === 1 ? "" : "s"}${where}${many ? `; the first ${data.pages.length} are below` : ""}.` : `“${text}” isn't ${data.free_only ? "in the free pages" : "in this book"}.`);
     $("#findlist").innerHTML = data.pages.map(h => `<li><button type="button" class="tocitem" data-p="${esc(h.page)}"><span class="tt">Page ${esc(h.page + 1)}</span><span class="tm">${esc(h.chapter)}${h.count > 1 ? ` · ${esc(h.count)} times` : ""}</span></button></li>`).join("");
     $("#findlist").querySelectorAll("button").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
-  };
+  }
+  // CL63: results handed over from "Find in your books" on the shelf open here, in Contents, without a second search
+  async function handedFind() {
+    let h = null; try { h = JSON.parse(sessionStorage.getItem("chainline.find") || "null"); sessionStorage.removeItem("chainline.find"); } catch (err) {}
+    if (!h || h.book !== book || !Array.isArray(h.pages)) return;
+    await openContents();
+    $("#findt").value = h.text; drawFind(h.text, h);
+    ($("#findlist button") || $("#findt")).focus();
+  }
   function closeContents() { $("#tocbox").hidden = true; $("#toc").focus(); }
   $("#toc").onclick = openContents;
   $("#tocclose").onclick = closeContents;
@@ -753,6 +786,17 @@ if (page === "desk") {
     if (r.status === 200) { const l = $("#ilink"); l.hidden = false; l.value = location.origin + r.data.link; l.select(); e.target.querySelector("#iname").value = ""; $("#iemail").value = ""; load(); }
   };
   $("#add").onsubmit = async e => { e.preventDefault(); const r = await api("/api/desk/add", {name: $("#an").value, email: $("#ae").value, password: $("#ap").value}); $("#amsg").textContent = r.data.message; if (r.status === 200) { e.target.reset(); load(); } };
+  // CL64: find a word or phrase across every book, with the sentence around each place
+  $("#dff").onsubmit = async e => {
+    e.preventDefault();
+    const text = $("#dft").value.trim(); $("#dfres").innerHTML = ""; $("#dfmsg").textContent = "Looking…";
+    const r = await api("/api/desk/find", {text});
+    if (r.status !== 200) { $("#dfmsg").textContent = r.data.error || "That search didn't work."; return; }
+    const d = r.data, n = d.lines.length;
+    $("#dfmsg").textContent = d.found ? `“${text}” is found ${d.found} time${d.found === 1 ? "" : "s"} in ${d.books} book${d.books === 1 ? "" : "s"}${n < d.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.` : `“${text}” isn't in any book.`;
+    $("#dfres").innerHTML = d.lines.map(l => { const [a, z] = l.at, t = l.sentence;
+      return `<tr><td><b>${esc(l.title)}</b><br><span class="by">page ${esc(l.page + 1)} · ${esc(l.chapter)}</span></td><td>${esc(t.slice(0, a))}<mark>${esc(t.slice(a, z))}</mark>${esc(t.slice(z))}</td></tr>`; }).join("");
+  };
   $("#tr").onsubmit = async e => {
     e.preventDefault(); const r = await api("/api/desk/trace", {text: $("#tt").value});
     $("#tmsg").textContent = r.data.message || "";

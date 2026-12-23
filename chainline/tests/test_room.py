@@ -465,6 +465,20 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_function("document.querySelector('#hamsg').textContent.length > 0")
         hm = pg.inner_text("#hamsg")
         check("the desk's 'one book to every reader' form asks first, then says what it did", hm.startswith("Lent to ") and "until " in hm, hm)
+        # CL64 in the browser: the desk finds a phrase across every book, with the sentence around it
+        pg.fill("#dft", "paragraph 12 of chapter 2")
+        pg.click("#dff button[type=submit]")
+        pg.wait_for_selector("#dfres tr")
+        df_msg = pg.inner_text("#dfmsg")
+        df_rows = pg.eval_on_selector_all("#dfres tr", "e => e.map(r => [r.cells[0].innerText, r.cells[1].innerText, r.querySelector('mark').textContent])")
+        pg.add_script_tag(content=axe)
+        res_df = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        if SHOTS:
+            pg.locator("#dff").screenshot(path=str(Path(SHOTS) / "desk-find-across-the-books.png"))
+        check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked (axe clean)",
+              df_msg.startswith("“paragraph 12 of chapter 2” is found 2 times in 2 books") and len(df_rows) == 2
+              and all("Placeholder chapter 2" in r[0] and r[1] == "Placeholder paragraph 12 of chapter 2." and r[2] == "paragraph 12 of chapter 2" for r in df_rows)
+              and not res_df, f"{df_msg!r} {df_rows} axe {res_df}")
         # L8 in the browser: the desk's card editor warns when the subtitle would be hard to read
         pg.select_option("#cb", "placeholder-edition-two")
         pg.fill("#cs", "Placeholder subtitle")
@@ -619,6 +633,29 @@ def pages_check(base, slug, b_pages):
         check("Contents has 'Find in this book': it says how many pages, lists each with its chapter, and a tap opens the page (axe clean, no sideways scroll at 375px)",
               f_msg == "“paragraph 12 of chapter” is on 3 pages." and len(f_items) == 3 and "Placeholder chapter 1" in f_items[0][1] and f_none == "“zebra” isn't in this book." and f_left == 0
               and gp.is_hidden("#tocbox") and not res_fd and fd_over <= 0, f"{f_msg!r} {f_items} {f_none!r} axe {res_fd} overflow {fd_over}")
+        # CL63 in the browser: find across the shelf from the front room; "Open the pages" hands that book's results to its Contents
+        gp.goto(base + "/", wait_until="networkidle")
+        gp.wait_for_selector("#sff:not([hidden])")
+        gp.fill("#sft", "paragraph 12 of chapter")
+        gp.keyboard.press("Enter")
+        gp.wait_for_selector("#sflist a")
+        sf_msg, sf_items = gp.inner_text("#sfmsg"), gp.eval_on_selector_all("#sflist li", "e => e.map(x => x.innerText)")
+        gp.add_script_tag(content=axe)
+        res_sf = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        sf_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "find-in-your-books.png"))
+        gp.locator("#sflist a").first.click()
+        gp.wait_for_selector("#tocbox:not([hidden]) #findlist button", timeout=20000)
+        sf_hand, sf_hand_n = gp.inner_text("#findmsg"), gp.locator("#findlist button").count()
+        sf_focus, sf_left = gp.evaluate("document.activeElement.closest('#findlist') !== null"), gp.evaluate("sessionStorage.getItem('chainline.find')")
+        sf_typed = gp.input_value("#findt")
+        gp.locator("#findlist button").first.click()
+        gp.wait_for_function("document.querySelector('#tocbox').hidden")
+        check("the front room's 'Find in your books' lists each book with how many pages, and 'Open the pages' opens that book's Contents with its results (axe clean, no sideways scroll at 375px)",
+              sf_msg.startswith("“paragraph 12 of chapter” is in ") and len(sf_items) >= 1 and all("Itumeleng Ntseng" in x and "on " in x and "Open the pages" in x for x in sf_items)
+              and sf_hand.startswith("“paragraph 12 of chapter” is on ") and sf_hand_n >= 1 and sf_focus and sf_left is None and sf_typed == "paragraph 12 of chapter"
+              and not res_sf and sf_over <= 0, f"{sf_msg!r} {sf_items} hand {sf_hand!r} {sf_hand_n} focus {sf_focus} left {sf_left} axe {res_sf} overflow {sf_over}")
         # QA102: a reader who has met today's share sees tomorrow's (CL60)
         tp = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True).new_page()
         tp.goto(base + "/", wait_until="networkidle")
@@ -1635,6 +1672,40 @@ def main():
         check("a reader without the book finds words in its free pages only, and nothing says there is more",
               shut["free_only"] is True and shut["found"] == free_n and all(x["page"] < free_n for x in shut["pages"]) and later == {"pages": [], "found": 0, "free_only": True},
               f"{shut['found']} of {free_n} free; later chapter {later}")
+        # CL63: find across the shelf: book by book, each over the pages that reader may open, one search counted
+        shelf_find = lambda text, cl=fr: call(cl, "/api/find", {"shelf": True, "text": text})
+        st_sf, sf = shelf_find("Paragraph 12 of chapter")
+        own_one, free_one = find("paragraph 12 of chapter", bk=other_slug_g)[1], find("paragraph 12 of chapter")[1]
+        sf_by = {x["book"]: x for x in sf.get("books", [])}
+        st_sf_none, sf_none = shelf_find("zebra crossing")
+        st_sf_anon, st_sf_bad = shelf_find("manuscript", anon)[0], shelf_find("x")[0]
+        sf_log = [json.loads(l) for l in (room / "data" / "room.log").read_text(encoding="utf-8").splitlines() if '"find"' in l and fr_id in l and '"(shelf)"' in l]
+        check("find across the shelf answers book by book over the pages the reader may open (a book they don't hold: its free pages), like each book's own search, with no book text",
+              st_sf == 200 and sf["searched"] == len(shelf) and set(sf_by) == {slug, other_slug_g}
+              and sf_by[other_slug_g]["free_only"] is False and sf_by[other_slug_g]["pages"] == own_one["pages"] and sf_by[other_slug_g]["found"] == own_one["found"] > 0
+              and sf_by[slug]["free_only"] is True and sf_by[slug]["pages"] == free_one["pages"] and sf_by[slug]["author"] == "Itumeleng Ntseng"
+              and "paragraph 12 of" not in json.dumps(sf).lower() and st_sf_none == 200 and sf_none["books"] == [],
+              f"{st_sf} {json.dumps(sf)[:300]} own {own_one['found']} free {free_one['found']} none {sf_none}")
+        check("find across the shelf needs a sign-in and 2 to 60 characters; it counts as one search and the log says it was a shelf search, not the words",
+              st_sf_anon == 401 and st_sf_bad == 400 and [x["book"] for x in sf_log] == ["(shelf)", "(shelf)"] and sf_log[0]["pages"] == sum(x["found"] for x in sf["books"])
+              and sf_log[1]["pages"] == 0 and not any("zebra" in json.dumps(x) for x in sf_log), str(sf_log))
+        # CL64: the desk finds a phrase across all the books, with the sentence around each place
+        st_df, df = call(desk, "/api/desk/find", {"text": "Paragraph 12 of  chapter 2"})
+        st_tw, tw = call(desk, "/api/desk/find", {"text": "somebody reading"})
+        tw_words = {l["sentence"][l["at"][0]:l["at"][1]] for l in tw.get("lines", [])}
+        st_df_anon = call(anon, "/api/desk/find", {"text": "manuscript"})[0]
+        st_df_rd = call(fr, "/api/desk/find", {"text": "manuscript"})[0]
+        df_bad = [call(desk, "/api/desk/find", {"text": x})[0] for x in ("a", "", "x" * 61, None)]
+        st_many, many = call(desk, "/api/desk/find", {"text": "manuscript"})
+        log_now = (room / "data" / "room.log").read_text(encoding="utf-8")
+        check("the desk finds a phrase in every book with the book, page, chapter and the sentence around it; a twin finds both forms; desk-only and not logged",
+              st_df == 200 and df["books"] == len(shelf) and df["found"] == len(shelf) and len(df["lines"]) == len(shelf)
+              and all(l["sentence"] == "Placeholder paragraph 12 of chapter 2." and l["sentence"][l["at"][0]:l["at"][1]] == "paragraph 12 of chapter 2"
+                      and l["chapter"] == "Placeholder chapter 2" and isinstance(l["page"], int) for l in df["lines"])
+              and {l["page"] for l in df["lines"] if l["book"] == slug} == {x["page"] for x in one["pages"]}
+              and st_tw == 200 and tw_words == {"somebody reading", "someone reading"} and st_df_anon == 401 and st_df_rd == 401 and df_bad == [400] * 4
+              and st_many == 200 and len(many["lines"]) == 200 and many["found"] > 200 and "Paragraph 12 of  chapter 2" not in log_now and "somebody reading" not in log_now,
+              f"{st_df} {json.dumps(df)[:300]} twins {tw_words} {st_df_anon} {st_df_rd} {df_bad} many {len(many.get('lines', []))}/{many.get('found')}")
         codes = []
         while len(codes) < 45 and 429 not in codes:
             codes.append(find("manuscript")[0])

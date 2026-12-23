@@ -223,3 +223,13 @@ form.goal{margin-top:10px;display:flex;flex-direction:column;gap:4px}
 form.goal .row{gap:6px;align-items:center;flex-wrap:wrap}
 form.goal input[type=date]{font:inherit;padding:4px 8px;border:1px solid #111;background:#fff;color:#111;min-width:0}
 form.goal .btn{margin-left:0}
+/* CL63: find across the shelf, above the books */
+.shelffind{max-width:560px;margin:22px 0 0}
+.shelffind label{display:block;margin:0 0 4px}
+.shelffind .row{gap:8px;flex-wrap:nowrap}
+.shelffind input{flex:1;min-width:0}
+.shelffind .btn{flex:none}
+.shelffind p{margin:8px 0 4px;font-size:14px}
+.shelffind li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.dfind mark{background:none;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.dfind td:first-child{white-space:nowrap}

@@ -34,6 +34,9 @@
 <section><h2>Add a test reader</h2><form id="add" class="card">
 <div class="row"><div style="flex:1 1 180px"><label for="an">Name</label><input id="an" required></div><div style="flex:1 1 200px"><label for="ae">Email</label><input id="ae" type="email" required></div><div style="flex:1 1 160px"><label for="ap">Password</label><input id="ap" type="password" autocomplete="new-password" minlength="8" required></div></div>
 <p id="amsg" aria-live="polite"></p><button class="btn go">Add reader</button></form></section>
+<section><h2>Find across the books</h2><form id="dff" class="card dfind" role="search"><p style="margin-top:0">A word or phrase in every book, with the sentence around each place, so you can see how it is used from one book to the next. Capitals, accents and hyphens don't matter; the last word may be the start of a longer one. Read-only, and not kept.</p>
+<label for="dft">Word or phrase</label><span class="row"><input id="dft" type="search" maxlength="60" autocomplete="off" style="flex:1;min-width:0"><button class="btn go" type="submit">Find</button></span><p id="dfmsg" aria-live="polite"></p>
+<div class="scroll"><table class="stack"><thead><tr><th>Book · page</th><th>Sentence</th></tr></thead><tbody id="dfres"></tbody></table></div></form></section>
 <section><h2>Trace a leak</h2><form id="tr" class="card"><p style="margin-top:0">Paste a passage you found posted somewhere. The desk reads its hidden marks and says whose copy it came from.</p>
 <label for="tt">Leaked passage</label><textarea id="tt" rows="6"></textarea><p id="tmsg" aria-live="polite"></p><button class="btn go">Trace it</button>
 <div class="scroll"><table><tbody id="tres"></tbody></table></div></form></section>
