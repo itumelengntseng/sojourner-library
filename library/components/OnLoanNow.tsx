@@ -11,8 +11,9 @@ import type { AnnotationCount } from "@/lib/notesCount";
 /** `dueSoon` (slugs due back within the day — the front hall slip's rule, C96) get a small "Due soon" mark. */
 /** C171: `readMs` (slug → the reader's own reading time) adds "· read for <time>" to a loan's due line. */
 /** C189: `notesBy` (workKey → own counts, library) adds "· 2 notes · 1 highlight" to a loan's due line; `null` counts this browser's (preview). */
+/** L20: `finishBy` (slug → L19's "About N min a day finishes it before it's due …") follows the time left in the book. */
 /** C137: with `now`, a loan borrowed within the hour reads "Just borrowed" beside its title (spoken with the stamp). */
-export function OnLoanNow({ loans, continueAt = {}, bookLeft = {}, dueSoon = [], now, readMs = {}, notesBy }: { loans: OnLoan[]; continueAt?: Record<string, ContinueCard>; bookLeft?: Record<string, string>; dueSoon?: string[]; now?: number; readMs?: Record<string, number>; notesBy?: Record<string, AnnotationCount> | null }) {
+export function OnLoanNow({ loans, continueAt = {}, bookLeft = {}, finishBy = {}, dueSoon = [], now, readMs = {}, notesBy }: { loans: OnLoan[]; continueAt?: Record<string, ContinueCard>; bookLeft?: Record<string, string>; finishBy?: Record<string, string>; dueSoon?: string[]; now?: number; readMs?: Record<string, number>; notesBy?: Record<string, AnnotationCount> | null }) {
   if (loans.length === 0) {
     return (
       <p className="font-sans text-sm text-sandstone">
@@ -53,6 +54,7 @@ export function OnLoanNow({ loans, continueAt = {}, bookLeft = {}, dueSoon = [],
                   : notesBy === null && <BookNotesCount counts={null} slug={l.slug} positions={getWork(l.slug)?.chapters.map((c) => c.position) ?? []} />}
               </p>
               {bookLeft[l.slug] && <p className="mt-0.5 font-sans text-xs text-sandstone">{bookLeft[l.slug]}</p>}
+              {finishBy[l.slug] && <p className="mt-0.5 font-sans text-xs text-sandstone" data-finish-before-due>{finishBy[l.slug]}</p>}
               {continueAt[l.slug] && (
                 <p className="mt-1 font-sans text-xs text-paper/80">
                   Continue at{" "}

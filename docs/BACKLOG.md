@@ -128,7 +128,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL48 (23 Dec) Your room's "Finish by" line (CL45) also says whether today is on track, with the same figures as the reading page (CL47), so a reader sees it before opening the book. Acceptance: the room's line and the page's line agree; nothing without a day or once it has passed.
 - [x] CL49 (23 Dec) The desk's Pulse lists, per book, readers whose "Finish by" day falls in the next 7 days, with whether they're on track today, so Itu can see who is about to finish. Acceptance: desk-only; finished books and passed days left out.
 - [x] L19 (23 Dec) The Library's due-date slip (checkout) says about how many minutes a day it takes to finish the work before the loan is due, at the reader's own pace, or that it won't fit at their usual pace (offering a renewal). Acceptance: engine unit tests; QA step on a borrowed work.
-- [ ] QA96 QA pass across both houses after CL48, CL49 and L19.
+- [x] QA96 (23 Dec) QA pass across both houses after CL48, CL49 and L19.
+
+### Proposals, run 30b (23 Dec, after QA96; each adds something a reader or Itu can use)
+- [x] L20 (23 Dec) The card's On loan now gives each open loan the slip's "finish before it's due" line (L19), so a reader with several loans sees which needs more time without opening each work. Acceptance: same line as the slip; nothing at the end of a book; unit tests; QA step.
+- [ ] CL50 The desk's One reader shows, for a book with a "Finish by" day, whether the reader is on track today (CL47's figures), beside the minutes a day. Acceptance: desk-only; equals the reader's own page and room; nothing for a passed day.
+- [ ] QA97 QA pass across both houses after L20 and CL50.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

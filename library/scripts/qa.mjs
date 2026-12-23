@@ -97,6 +97,9 @@ async function appears(locator, timeout = 5000) {
 }
 
 async function axeCheck(label) {
+  // QA96: Next streams the <title> in after the page shows; wait up to 5 s for it, so a check made the moment a
+  // page appears doesn't report a missing title (a page that never gets one still fails below).
+  await page.waitForFunction(() => document.title.length > 0, null, { timeout: 5000 }).catch(() => {});
   await page.evaluate(axeSource);
   const result = await page.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }));
   const bad = result.violations.filter((v) => ["serious", "critical"].includes(v.impact));
@@ -1253,6 +1256,14 @@ await axeCheck("375px reading room gate just returned");
   await p19.evaluate(axeSource);
   const bad = (await p19.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
   const over = await p19.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // L20: the card's On loan now carries the same line under the loan
+  await p19.goto(`${BASE}/card`);
+  const onCard = p19.locator("section[aria-labelledby='on-loan'] li", { hasText: "Placeholder Work Two" }).locator("[data-finish-before-due]");
+  const cardLine = (await onCard.count()) ? (await onCard.innerText()).trim() : "";
+  await p19.evaluate(axeSource);
+  const badCard = (await p19.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  if (cardLine !== lines["An hour"] || badCard.length) { failures++; console.log(`✗ The card's On loan now doesn't repeat the slip's line: "${cardLine}" vs "${lines["An hour"]}" axe ${badCard.map((v) => v.id).join(",")}`); }
+  else console.log(`✓ The card's On loan now repeats the slip's line ("${cardLine}")`);
   const ok = /^About .+ a day (finishes it|to finish) before it's due \(\d+ days?, today counts\)/.test(lines["Two weeks"])
     && /^About .+ of reading (finishes it before it's due\.|is left — more than the .+ before it's due\.)/.test(lines["An hour"]) && !bad.length && over <= 0;
   if (!ok) { failures++; console.log(`✗ Finish before it's due on the slip: "${lines["Two weeks"]}" / "${lines["An hour"]}" axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
