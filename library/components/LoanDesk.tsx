@@ -3,7 +3,7 @@ import { ContinueHere } from "./ContinueHere";
 import { DueDateSlip } from "./DueDateSlip";
 import type { ContinueCard } from "@/lib/continueReading";
 import { BorrowForm, LoanActions } from "@/app/works/[slug]/LoanDeskForms";
-import { bookLeftLine, finishBeforeDue, latestLoan, openLoan, PERIODS, slipFor } from "@/lib/loanDesk";
+import { bookLeftLine, finishBeforeDue, latestLoan, openLoan, PERIODS, renewFinish, slipFor } from "@/lib/loanDesk";
 import { DEFAULT_MINUTES_PER_DAY } from "@/lib/sessions";
 import type { DeskView } from "@/lib/loanStore";
 
@@ -27,6 +27,10 @@ export function LoanDesk({ desk, slug, title, now, continueAt = null, totalWords
   const finish = open && slip && totalWords > 0 && wpm > 0
     ? finishBeforeDue({ remainingWords: Math.max(0, totalWords - Math.max(0, open.bookmark.wordOffset)), wpm, now, dueAt: open.dueAt, usualMinutesPerDay: minutesPerDay, renewalsLeft: slip.renewalsLeft })
     : null;
+  // L23: beside Renew, what renewing would change in that verdict (only when it won't fit as it stands)
+  const renewed = open && finish && !finish.fits
+    ? renewFinish(open, { remainingWords: Math.max(0, totalWords - Math.max(0, open.bookmark.wordOffset)), wpm, now, usualMinutesPerDay: minutesPerDay })
+    : null;
 
   return (
     <div id="loan-desk" className="flex scroll-mt-20 flex-col gap-5 sm:flex-row sm:items-start">
@@ -44,6 +48,7 @@ export function LoanDesk({ desk, slug, title, now, continueAt = null, totalWords
             )}
             <ContinueHere card={continueAt?.slug === slug ? continueAt : null} />
             <LoanActions slug={slug} loanId={open.id} canRenew={slip.canRenew} canReturn={slip.canReturn} />
+            {renewed && <p data-renew-finish className="-mt-1 font-sans text-xs text-sandstone">{renewed.line}</p>}
             {/* C110: why Renew is greyed out, and what to do instead. */}
             {slip.renewalsLeft === 0 && (
               <p className="-mt-1 font-sans text-xs text-sandstone">No renewals left — return it by {slip.due} and borrow it again; your bookmark is kept.</p>

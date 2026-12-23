@@ -1284,6 +1284,12 @@ await axeCheck("375px reading room gate just returned");
   const slipEl = p21.locator("article[aria-label^='Date-due slip'] [data-finish-before-due]");
   const slip = (await slipEl.count()) ? (await slipEl.innerText()).trim() : "";
   const late = /is left — more than|more than your usual/.test(slip);
+  // L23: beside Renew, what renewing would change (only when it won't fit as it stands)
+  const rn = p21.locator("[data-renew-finish]");
+  const renewLine = (await rn.count()) ? (await rn.innerText()).trim() : "";
+  const renewOk = late ? /^Renewing makes it due back .+: about .+ (of reading (finishes it before it's due\.|is left — more than the .+ before it's due\.))$/.test(renewLine) : !renewLine;
+  if (!renewOk) { failures++; console.log(`✗ Beside Renew, what renewing would change: "${renewLine}" (slip "${slip}")`); }
+  else console.log(`✓ Beside Renew, the loan desk says what renewing would change ("${renewLine}")`);
   await p21.goto(`${BASE}/ledger`);
   const row = p21.locator("#hours ~ table tr", { hasText: "Placeholder Work Two" });
   const mark = row.locator("[data-wont-finish]");

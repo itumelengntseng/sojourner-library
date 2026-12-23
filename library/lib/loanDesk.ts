@@ -402,3 +402,19 @@ export function finishBeforeDue(a: { remainingWords: number; wpm: number; now: n
     : `About ${formatDuration(minutesPerDay)} a day to finish before it's due (${span}) — more than your usual ${formatDuration(usual)} a day.${renew}`;
   return { minutesNeeded, days, minutesPerDay, fits, line };
 }
+
+/**
+ * L23: what renewing would change in the slip's verdict (L19), said beside Renew before the reader renews:
+ * the new due date and the same finish line for it. Only while a renewal is left and the loan as it stands
+ * won't finish in time at the reader's usual pace; nothing at the end of the book or once due.
+ */
+export function renewFinish(loan: Loan, a: { remainingWords: number; wpm: number; now: number; usualMinutesPerDay: number }): { dueAt: number; fits: boolean; line: string } | null {
+  const left = Math.max(0, MAX_RENEWALS - loan.renewals);
+  if (left < 1 || loan.returnedAt !== null) return null;
+  const now = finishBeforeDue({ ...a, dueAt: loan.dueAt, renewalsLeft: left });
+  if (!now || now.fits) return null;
+  const renewed = renew(loan, a.now);
+  const then = finishBeforeDue({ ...a, dueAt: renewed.dueAt, renewalsLeft: left - 1 });
+  if (!then) return null;
+  return { dueAt: renewed.dueAt, fits: then.fits, line: `Renewing makes it due back ${stampDate(renewed.dueAt)}: ${then.line.replace(/ Renew it for more time\.$/, "").replace(/^About/, "about")}` };
+}
