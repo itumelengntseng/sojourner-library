@@ -229,7 +229,7 @@ if (page === "reader") {
         return em ? `<em>${w}</em>` : w; }).join("");
       return `<p${p.length === 1 && p[0][0] === "· · ·" ? ' class="break"' : ""}>${html}</p>`;
     }).join("");
-    if (n === total - 1) endOfBook();
+    if (n === total - 1) endOfBook(data.finished_by);
     if (!$("#bm").hidden) drawMark();
     $("#where").textContent = `Page ${n + 1} of ${total}`;
     $("#mark").textContent = `Reader mark ${data.code}`;
@@ -278,13 +278,16 @@ if (page === "reader") {
   addEventListener("keydown", e => { if (e.key === "Escape" && !$("#tocbox").hidden) closeContents(); });
 
   // the last page opens the next book in the reader's chosen order
-  async function endOfBook() {
+  // CL52: for a reader who had a "Finish by" day, whether they finished by it
+  const finishedBy = f => !f ? "" : f.days_before > 0 ? `Finished ${f.days_before} day${f.days_before === 1 ? "" : "s"} before ${goalDay(f.date)}.`
+    : f.days_before === 0 ? `Finished on your day, ${goalDay(f.date)}.` : `Finished ${-f.days_before} day${f.days_before === -1 ? "" : "s"} after ${goalDay(f.date)}, the day you set.`;
+  async function endOfBook(fin) {
     const [{data: sg}, {data: shelf}] = await Promise.all([api("/api/saga"), api("/api/shelf")]);
     const o = chosenOrder(sg), list = sg[o] || [], i = list.indexOf(book), next = shelf.find(b => b.slug === list[i + 1]);
     const here = shelf.find(b => b.slug === book) || {title: "this book"};
     const way = o === "lived" ? "in the order it happens" : "in the order it was written";
     const aside = document.createElement("aside"); aside.className = "next";
-    aside.innerHTML = `<p class="kicker">The end of ${esc(here.title)}</p>` + (next
+    aside.innerHTML = `<p class="kicker">The end of ${esc(here.title)}</p>` + (fin ? `<p class="finby"><b>${esc(finishedBy(fin))}</b></p>` : "") + (next
       ? `<p>Next, ${esc(way)}: <b>${esc(next.title)}</b> by ${esc(next.author)}.</p><p><a class="btn go" href="/book?b=${encodeURIComponent(next.slug)}">Open ${esc(next.title)}</a></p>`
       : `<p>This is the last book ${esc(way)}.</p>`) + `<p class="alt"><a href="/saga">Both ways: the saga map</a></p>`;
     $("#text").append(aside);

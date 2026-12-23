@@ -1430,6 +1430,30 @@ def main():
               and rd_sr_none["goal_run_days"] == 0 and all(x["goal"] is None for x in rd_sr_none["days"]),
               f"{g_by} | page {tr_sr} | {rd_sr.get('goal_run_days')} {rd_sr.get('goal_met_days')} {rd_sr.get('goal_streak')} | none {rd_sr_none.get('goal_run_days')}")
 
+        # CL52: the end-of-book card says whether the reader finished by their day
+        call(sr_, "/api/room/goal", {"book": slug, "date": day3})
+        fin = open_page(sr_, slug, b["pages"] - 1)
+        gl_after = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8")).get(sr_id, {}).get(slug)
+        fin_again = open_page(sr_, slug, b["pages"] - 1)
+        req = urllib.request.Request(base + "/api/room/export")
+        with sr_.open(req, timeout=30) as resp:
+            fin_exp = json.loads(resp.read().decode("utf-8")).get("finished_by_your_day")
+        other_bk = next(x for x in shelf if x["slug"] != slug)
+        gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8"))
+        gl.setdefault(sr_id, {})[other_bk["slug"]] = (today - _dt.timedelta(days=1)).isoformat()  # a day that has since passed
+        (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
+        fin_late = open_page(sr_, other_bk["slug"], other_bk["pages"] - 1).get("finished_by")
+        call(desk, "/api/desk/add", {"name": "No Day Reader", "email": "noday@example.com", "password": "nodaypass1"})
+        nd = client()
+        call(nd, "/api/login", {"email": "noday@example.com", "password": "nodaypass1", "device": "noday-phone"})
+        no_goal = open_page(nd, slug, b["pages"] - 1).get("finished_by", "missing")
+        want = {"date": day3, "on": today.isoformat(), "days_before": 2}
+        check("the last page says whether a reader finished by their 'Finish by' day (2 days before; 1 day after a passed day); the day is then cleared, the result kept and in their data; nothing for a reader without a day",
+              fin.get("finished_by") == want and fin.get("track") is None and gl_after is None and fin_again.get("finished_by") == want
+              and fin_exp.get(slug) == want and fin_late == {"date": (today - _dt.timedelta(days=1)).isoformat(), "on": today.isoformat(), "days_before": -1}
+              and no_goal is None,
+              f"{fin.get('finished_by')} kept {gl_after} again {fin_again.get('finished_by')} export {fin_exp} late {fin_late} none {no_goal}")
+
         # CL24: the Finished shelf: books read to the last page, with the day
         rid2 = two["id"]
         st_last, _ = call(r2, f"/api/page?book={slug}&n={b['pages'] - 1}")

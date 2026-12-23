@@ -929,6 +929,7 @@ class Handler(BaseHTTPRequestHandler):
             "bookmarks": load("bookmarks.json", {}).get(rid, {}),
             "bookmark_notes": load("bookmark_notes.json", {}).get(rid, {}),
             "finish_by": load("goals.json", {}).get(rid, {}),
+            "finished_by_your_day": load("goal_results.json", {}).get(rid, {}),
             "note_from_the_author": {k: v for k, v in load("reader_notes.json", {}).get(rid, {}).items() if k in ("text", "at")} or None,
             "answers_to_the_author": load("note_answers.json", {}).get(rid, []),
             "book_requests": [{k: v for k, v in x.items() if k != "reader"} for x in load("requests.json", {}).values() if x["reader"] == rid],
@@ -1392,16 +1393,20 @@ class Handler(BaseHTTPRequestHandler):
         paras = ROOM.scramble(paras, font)
         gloss = [{"word": ROOM.scramble_text(w, font), "meaning": ROOM.scramble_text(m, font)} for w, m in used]
         log("page", reader=rid or "public", book=slug, page=n)
-        track = None
+        track, finished_by = None, None
         if rid:
             save_place(rid, slug, n)
             note_read(rid)
             day = load("goals.json", {}).get(rid, {}).get(slug)
-            if day:  # CL47: on track today for the "Finish by" day?
+            if day and n == meta["pages"] - 1:  # CL52: the last page: did they finish by their day?
+                finished_by = finish_result(rid, slug, day)
+            elif day:  # CL47: on track today for the "Finish by" day?
                 track = on_track(day, slug, n, today_pages(rid, slug))
+            if n == meta["pages"] - 1 and not finished_by:
+                finished_by = load("goal_results.json", {}).get(rid, {}).get(slug)
         return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras, "gloss": gloss,
                                "lines": marks.chain_gaps(code), "code": f"{code:04d}", "accessible": every,
-                               "left_min": chapter_minutes_left(slug, n), "track": track})
+                               "left_min": chapter_minutes_left(slug, n), "track": track, "finished_by": finished_by})
 
 
 def invite_key(token):
@@ -1670,6 +1675,26 @@ def goal_days(rid, slug, day, days, today=None):
         share = -(-(left + read) // ((goal - datetime.date.fromisoformat(d)).days + 1))
         out[d] = {"met": read >= share, "read_min": read, "share_min": share}
     return out
+
+
+def finish_result(rid, slug, day, today=None):
+    """CL52: a reader reached the last page of a book with a "Finish by" day: keep how it went (the day, the day
+    they finished, how many days before it; negative = after), and clear the day. {date, on, days_before}."""
+    on = today or time.strftime("%Y-%m-%d")
+    res = {"date": day, "on": on,
+           "days_before": (datetime.date.fromisoformat(day) - datetime.date.fromisoformat(on)).days}
+    with LOCK:
+        goals = load("goals.json", {})
+        mine = goals.get(rid, {})
+        mine.pop(slug, None)
+        if not mine:
+            goals.pop(rid, None)
+        save("goals.json", goals)
+        results = load("goal_results.json", {})
+        results.setdefault(rid, {})[slug] = res
+        save("goal_results.json", results)
+    log("goal_finished", reader=rid, book=slug, days_before=res["days_before"])
+    return res
 
 
 def chapter_minutes_left(slug, n):
