@@ -16,6 +16,21 @@ export interface ReaderContext {
   notesWhere?: string[];
   /** L13: the work's series, when it is in one of two or more works: words in all of them, and read (finished works whole, others to their bookmark). */
   series?: SeriesFacts;
+  /** L25: the reader's open loan of this work against its due date (the slip's verdict); null when it isn't on loan, undefined where the loan isn't known. */
+  due?: DueAnswer | null;
+}
+
+/** L25: `line` is the slip's own (L19), null at the end of the book; `renew` is the loan desk's "what renewing would change" (L23). */
+export interface DueAnswer { fits: boolean; withinDay: boolean; line: string | null; renew: string | null }
+
+/** L25: offered while the work is on loan and there is something left to read. */
+export const DUE_QUESTION = "Can I finish it before it's due?";
+
+/** L25: "Can I finish it before it's due?", "Will I finish before the loan ends?", "Is there time before I have to return it?" */
+export function isDueQuestion(question: string): boolean {
+  const q = question.toLowerCase().replace(/[’]/g, "'");
+  if (/\b(series|trilogy|chapters?)\b/.test(q)) return false;
+  return /\b(finish|read|time|done|need)\b/.test(q) && (/\bdue\b/.test(q) || /\b(before|until|by)\b.*\b(loan|return|give it back|goes back|go back|take it back)\b/.test(q));
 }
 
 export interface SeriesFacts {
@@ -57,6 +72,7 @@ export type Answer =
   | { kind: "notes"; notes: number; highlights: number; text: string }
   | { kind: "notes_where"; chapters: string[]; text: string }
   | { kind: "series_next"; title: string | null; minutes: number; text: string }
+  | { kind: "due"; possible: boolean | null; text: string }
   | { kind: "unknown"; text: string };
 
 /** C183: "How many notes have I made?", "Have I highlighted anything?", "my notes in this book" */
@@ -136,6 +152,7 @@ function parseSpanDays(q: string): number | null {
 export function ask(question: string, ctx: ReaderContext): Answer {
   if (isNextInSeriesQuestion(question)) return askNextInSeries(ctx);
   if (isSeriesQuestion(question)) return askSeries(question, ctx);
+  if (isDueQuestion(question)) return askDue(ctx);
   const q = question.toLowerCase();
   const remaining = Math.max(0, ctx.totalWords - ctx.wordsRead);
   // C73: at the very end there is nothing left to time — say so plainly rather than "About 0 min".
@@ -207,6 +224,17 @@ export function ask(question: string, ctx: ReaderContext): Answer {
   // C180: the fallback lists what the chips offer, the read-so-far question included once there's time to report.
   const tries = ["How long to finish?", "Can I finish by Friday?", "How much a day to finish in 2 weeks?", "Time left in this chapter?", ...(hasReadSoFar(ctx.readMs) ? [READ_SO_FAR_QUESTION] : []), ...(hasNotes(ctx.annotations) ? [NOTES_QUESTION] : []), ...(hasNotes(ctx.annotations) && hasNotesWhere(ctx.notesWhere) ? [NOTES_WHERE_QUESTION] : [])].map((t) => `"${t}"`);
   return { kind: "unknown", text: `Try: ${tries.slice(0, -1).join(", ")} or ${tries[tries.length - 1]}` };
+}
+
+/** L25: the slip's verdict, and when it won't fit, what renewing would change. */
+function askDue(ctx: ReaderContext): Answer {
+  const d = ctx.due;
+  if (d === undefined) return { kind: "due", possible: null, text: "The loan desk on this book's page says what finishing before it's due asks." };
+  if (d === null) return { kind: "due", possible: null, text: "This book isn't on loan to you." };
+  if (d.line === null) return { kind: "due", possible: true, text: "You're at the end of this book." };
+  if (d.fits) return { kind: "due", possible: true, text: `Yes. ${d.line}` };
+  const no = d.withinDay ? "Not in the time left." : "Not at your usual pace.";
+  return { kind: "due", possible: false, text: `${no} ${d.renew ? `${d.line.replace(/ Renew it for more time\.$/, "")} ${d.renew}` : d.line}` };
 }
 
 /** L15: the first work of the series in series order the reader hasn't finished, and how long it is at their pace. */

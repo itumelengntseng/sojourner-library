@@ -389,7 +389,7 @@ def pages_check(base, slug, b_pages):
             pg.locator("#pulse .soon").first.screenshot(path=str(Path(SHOTS) / "desk-finishing-soon.png"))
         check("the desk's Pulse lists a reader finishing soon: their day, the minutes a day, and whether today is on track",
               "finish by" in soon_line and "(3 days)" in soon_line and "a day" in soon_line
-              and ("on track today" in soon_line or "more today to stay on track" in soon_line), soon_line[:200])
+              and ("on track today" in soon_line or "more today to stay on track" in soon_line) and "share met on " in soon_line, soon_line[:400])
         # CL38 in the browser: a reader gone quiet is listed, and "See" opens them in One reader
         qline = " ".join(pg.inner_text("#pulse .quiet").split()) if pg.query_selector("#pulse .quiet") else ""
         if pg.query_selector("#pulse .quiet button[data-oner]"):
@@ -593,7 +593,23 @@ def pages_check(base, slug, b_pages):
               "a day to finish by" in g_line and "(3 days, today counts)." in g_line
               and ("On track today." in g_line or "more today to stay on track." in g_line) and g_focus == "date" and not res_g and g_over <= 0 and g_after.strip() == "",
               f"{g_line!r} focus {g_focus} axe {res_g} overflow {g_over} after {g_after!r}")
+        # QA102: a reader who has met today's share sees tomorrow's (CL60)
+        tp = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True).new_page()
+        tp.goto(base + "/", wait_until="networkidle")
+        tp.evaluate("""async () => fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({email: 'run@example.com', password: 'runpass123', device: 'run-browser'})})""")
+        tp.goto(base + "/room", wait_until="networkidle")
+        tp.wait_for_selector(f"form[data-goal='{slug}'] .goalline")
+        t_line = tp.inner_text(f"form[data-goal='{slug}'] .goalline").replace("\u00a0", " ")
+        if SHOTS:
+            tp.locator(f"tr:has(form[data-goal='{slug}'])").screenshot(path=str(Path(SHOTS) / "your-room-tomorrow.png"))
+        tp.add_script_tag(content=axe)
+        res_t = tp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        t_over = tp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        check("Your room says tomorrow's share once today's is met (axe clean, no sideways scroll at 375px)",
+              t_line.startswith("On track today. From tomorrow, about ") and " a day to finish by " in t_line and t_line.endswith("(2 days).") and not res_t and t_over <= 0, f"{t_line!r} axe {res_t} overflow {t_over}")
         browser.close()
+
 
 
 def new_chapters_check(room, py, tmp):
@@ -1501,6 +1517,41 @@ def main():
               and rd_sr["goal_run_days"] == 4 and rd_sr["goal_met_days"] == exp_met and rd_sr["goal_streak"] == (1 if tr_sr["on_track"] else 0)
               and rd_sr_none["goal_run_days"] == 0 and all(x["goal"] is None for x in rd_sr_none["days"]),
               f"{g_by} | page {tr_sr} | {rd_sr.get('goal_run_days')} {rd_sr.get('goal_met_days')} {rd_sr.get('goal_streak')} | none {rd_sr_none.get('goal_run_days')}")
+
+        # CL59: Finishing soon carries each reader's run of met days; CL60: once today's share is met, tomorrow's
+        call(desk, "/api/desk/add", {"name": "Run Reader", "email": "run@example.com", "password": "runpass123"})
+        rr = client()
+        call(rr, "/api/login", {"email": "run@example.com", "password": "runpass123", "device": "run-phone"})
+        rr_id = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Run Reader")["id"]
+        half = b["pages"] // 2
+        with open(room / "data" / "room.log", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": ago(2, "09:00:00"), "event": "goal_set", "reader": rr_id, "book": slug}) + "\n")
+            for k in (2, 1):  # half the book on each of the two days before: both shares met
+                for n in range(half):
+                    f.write(json.dumps({"t": ago(k), "event": "page", "reader": rr_id, "book": slug, "page": n}) + "\n")
+        gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8"))
+        gl.setdefault(rr_id, {})[slug] = day3
+        (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
+        rr_book = lambda: {x["slug"]: x for x in call(rr, "/api/room")[1]["books"]}[slug]
+        rr_soon = lambda: next(x for x in {x["slug"]: x for x in call(desk, "/api/desk/pulse")[1]["books"]}[slug]["finishing"] if x["reader"] == rr_id)
+        before_b, before_s = rr_book(), rr_soon()  # nothing read today: not met yet, the run stands at yesterday
+        n_at = half - 1
+        while n_at < b["pages"] - 2:
+            n_at += 1
+            tr_rr = open_page(rr, slug, n_at)["track"]
+            if tr_rr["on_track"]:
+                break
+        after_b, after_s, rd_rr = rr_book(), rr_soon(), call(rr, "/api/room")[1]["reading"]
+        run_of = lambda x: [x.get(k) for k in ("goal_met_days", "goal_run_days", "goal_streak")]
+        check("the desk's Finishing soon gives each reader's run of days meeting their share, the same as their own strip; today in progress doesn't break it",
+              run_of(before_s) == [2, 3, 2] and run_of(after_s) == [3, 3, 3] == run_of(rd_rr), f"{run_of(before_s)} -> {run_of(after_s)} own {run_of(rd_rr)}")
+        call(rr, "/api/room/goal", {"book": slug, "date": today.isoformat()})
+        last_day = rr_book()["track"]
+        call(rr, "/api/room/goal", {"book": slug, "date": day3})
+        check("once today's share is met, Your room gives tomorrow's: the time left over the days left from tomorrow; nothing before it's met or on the day itself",
+              before_b["track"]["on_track"] is False and before_b["track"]["tomorrow_min"] is None
+              and after_b["track"]["on_track"] is True and after_b["track"]["tomorrow_min"] == -(-after_b["left_min"] // 2) >= 1
+              and last_day["tomorrow_min"] is None, f"{before_b['track']} -> {after_b['track']} left {after_b['left_min']} | on the day {last_day}")
 
         # CL52: the end-of-book card says whether the reader finished by their day
         call(sr_, "/api/room/goal", {"book": slug, "date": day3})

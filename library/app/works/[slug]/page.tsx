@@ -49,6 +49,9 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
   const series = near ? { ...seriesFacts(near.series, runProgress),
     next: nextUp ? { title: nextUp.title, minutes: nextUp.minutesLeft, started: nextUp.started, current: nextUp.slug === work.slug } : null } : undefined;
   const stats = workStats(work, pace.wpm);
+  const now = Date.now();
+  // C54: with the book out, each chapter in Contents opens the reading room at that chapter.
+  const openNow = desk.mode !== "signed-out" && desk.mode !== "not-shelved" ? openLoan(desk.loans, desk.workId, desk.readerId, now) : undefined;
   const facts = librarianFacts({
     chapters: stats.chapters,
     bookmarkOffset: latestLoan(desk.loans, desk.workId, desk.readerId)?.bookmark.wordOffset ?? 0,
@@ -56,13 +59,11 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
     usualMinutesPerDay: pace.minutesPerDay,
     readMs: myHours[work.slug] ?? 0, // C177
     series,
+    loan: openNow ?? null, // L25
   });
-  const now = Date.now();
   const bookmarkWords = latestLoan(desk.loans, desk.workId, desk.readerId)?.bookmark.wordOffset ?? 0;
   const here = bookmarkWords > 0 ? locateBookmark(stats.chapters, bookmarkWords).position : null;
   const read = new Set(readPositions);
-  // C54: with the book out, each chapter in Contents opens the reading room at that chapter.
-  const openNow = desk.mode !== "signed-out" && desk.mode !== "not-shelved" ? openLoan(desk.loans, desk.workId, desk.readerId, now) : undefined;
   const out = !!openNow;
   // C129: handed back within the hour — a quiet line pointing back to the desk.
   const backNow = !openNow && desk.mode !== "signed-out" && desk.mode !== "not-shelved" ? justReturnedLoan(desk.loans, desk.workId, desk.readerId, now) : undefined;

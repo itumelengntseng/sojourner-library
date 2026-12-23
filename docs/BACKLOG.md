@@ -160,10 +160,16 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L24 (23 Dec) The card's On loan now carries L23's "what renewing would change" line under a loan that won't finish in time, beside its Renew link, so a reader decides from the card. Acceptance: same function as the loan desk; nothing when the loan fits or no renewal is left; unit tests; QA step.
 - [x] QA101 (23 Dec) QA pass across both houses after CL57, CL58 and L24.
 
-### Ideas for run 34 (not started; each adds something a reader or Itu can use)
-- CL59 The desk's Pulse "Finishing soon" list (CL49) adds each reader's run of days meeting their share (CL51's streak), so Itu sees who is keeping pace, not just today. Acceptance: desk-only; the same run as the reader's own strip.
-- CL60 Your room's "Finish by" line, once today's share is met, says what tomorrow's share will be at the place reached ("Tomorrow: about 6 min"). Acceptance: CL47's formula seen from tomorrow; nothing without a day or on the day itself.
-- L25 The work page's "Ask the librarian" answers "Can I finish it before it's due?" for a work on loan, with the slip's verdict (L19) and, when it won't fit, what renewing would change (L23). Acceptance: same functions as the slip and the desk; a chip on an open loan only; unit tests; QA step.
+### Proposals, run 34 (23 Dec; each adds something a reader or Itu can use)
+- [x] CL59 (23 Dec) The desk's Pulse "Finishing soon" list (CL49) adds each reader's run of days meeting their share (CL51's streak), so Itu sees who is keeping pace, not just today. Acceptance: desk-only; the same run as the reader's own strip.
+- [x] CL60 (23 Dec) Your room's "Finish by" line, once today's share is met, says what tomorrow's share will be at the place reached ("Tomorrow: about 6 min"). Acceptance: CL47's formula seen from tomorrow; nothing without a day or on the day itself.
+- [x] L25 (23 Dec) The work page's "Ask the librarian" answers "Can I finish it before it's due?" for a work on loan, with the slip's verdict (L19) and, when it won't fit, what renewing would change (L23). Acceptance: same functions as the slip and the desk; a chip on an open loan only; unit tests; QA step.
+- [x] QA102 (23 Dec) QA pass across both houses after CL59, CL60 and L25.
+
+### Ideas for run 35 (not started; each adds something a reader or Itu can use, or fixes a defect)
+- CL61 (defect) Moving a "Finish by" day wipes the reader's marks and run (CL51): days count only from the last time a day was set. Keep the date in the room's `goal_set` log line and judge each past day against the day in force then. Acceptance: moving the day keeps earlier marks; clearing it, then setting one, starts afresh; log lines from before the change behave as now.
+- CL62 Find in this book: a signed-in reader searches the pages they may open and gets page numbers with the chapter, each a jump. Acceptance: only pages open to that reader; no text in the reply beyond the reader's own words; limited per hour like pages, and logged; nothing for visitors beyond the free pages.
+- L26 The reading room's librarian also answers "Can I finish it before it's due?" (L25), from the page the reader is on; today it points to the loan desk. Acceptance: same function as the work page; no chip in the Keeper's proof copy; unit tests; QA step.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

@@ -1626,7 +1626,10 @@ def on_track(day, slug, page, pages_today, today=None):
     w = page_words(slug)
     read = minutes(sum(w[k] for k in pages_today if 0 <= k < len(w))) if pages_today else 0
     share = -(-(g["left_min"] + read) // g["days"])
-    return {"date": day, "on_track": read >= share, "more_min": max(0, share - read), "share_min": share, "read_min": read}
+    # CL60: once today's share is met, tomorrow's: the time left now over the days left from tomorrow
+    met = read >= share
+    return {"date": day, "on_track": met, "more_min": max(0, share - read), "share_min": share, "read_min": read,
+            "tomorrow_min": -(-g["left_min"] // (g["days"] - 1)) if met and g["days"] > 1 else None}
 
 
 def recent_pace(rid):
@@ -1869,7 +1872,7 @@ def finishing_soon(timed, people, today):
     for t, rid, slug, page in timed:
         if t.startswith(today) and isinstance(page, int):
             seen.setdefault((rid, slug), set()).add(page)
-    out = {}
+    out, runs = {}, {}
     for rid, mine in load("goals.json", {}).items():
         if rid not in people:
             continue
@@ -1884,9 +1887,12 @@ def finishing_soon(timed, people, today):
             if g["passed"] or g["days"] > FINISH_SOON_DAYS:
                 continue
             tr = on_track(day, slug, at, seen.get((rid, slug), set()), today)
+            if rid not in runs:  # CL59: the run of met days, as the reader's own strip counts it (CL51)
+                live = {k: v for k, v in mine.items() if k in ROOM.metas and not done.get(k)}
+                runs[rid] = goal_marks(rid, live, reading_days(rid)[0])[1]
             out.setdefault(slug, []).append({"reader": rid, "name": people[rid]["name"], "date": day, "days": g["days"],
                                              "per_day": g["per_day"], "left_min": g["left_min"], "page": at + 1 if pl else None,
-                                             "on_track": tr["on_track"], "more_min": tr["more_min"]})
+                                             "on_track": tr["on_track"], "more_min": tr["more_min"], **runs[rid]})
     for v in out.values():
         v.sort(key=lambda x: (x["date"], x["name"]))
     return out

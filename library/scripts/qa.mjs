@@ -1290,6 +1290,20 @@ await axeCheck("375px reading room gate just returned");
   const renewOk = late ? /^Renewing makes it due back .+: about .+ (of reading (finishes it before it's due\.|is left — more than the .+ before it's due\.))$/.test(renewLine) : !renewLine;
   if (!renewOk) { failures++; console.log(`✗ Beside Renew, what renewing would change: "${renewLine}" (slip "${slip}")`); }
   else console.log(`✓ Beside Renew, the loan desk says what renewing would change ("${renewLine}")`);
+  // L25: the librarian answers "Can I finish it before it's due?" with the slip's verdict and the desk's renewal line
+  await p21.getByRole("button", { name: "Can I finish it before it's due?" }).click();
+  const fig25 = p21.locator("figure", { hasText: "You asked: Can I finish it before it's due?" }).first();
+  await fig25.waitFor();
+  const said25 = ((await fig25.locator("p").textContent()) ?? "").trim();
+  await p21.evaluate(axeSource);
+  const bad25 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over25 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // the minutes left can tick over between the page and the click, so compare the reading left and the renewed due date
+  const ok25 = late
+    ? said25.startsWith(`Not in the time left. ${slip.split(" is left")[0]} is left`) && said25.includes(renewLine.split(": ")[0]) && !said25.includes("Renew it for more time")
+    : said25.startsWith("Yes. About ");
+  if (!ok25 || bad25.length || over25 > 0) { failures++; console.log(`✗ Librarian, before it's due: "${said25}" slip "${slip}" axe ${bad25.map((v) => v.id).join(",")} overflow ${over25}`); }
+  else console.log(`✓ The librarian answers "Can I finish it before it's due?" ("${said25}"), axe clean at 375px`);
   // L24: the card's On loan now says the same under that loan
   await p21.goto(`${BASE}/card`);
   const onCard24 = p21.locator("section[aria-labelledby='on-loan'] li", { hasText: "Placeholder Work Two" }).locator("[data-renew-finish]");

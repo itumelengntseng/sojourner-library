@@ -403,6 +403,8 @@ if (page === "room") {
     // CL48: and whether today is on track, with the reading page's own figures (CL47)
     const trackLine = t => !t ? "" : t.on_track ? " On track today." : ` About ${esc(nobr(hm(t.more_min)))} more today to stay on track.`;
     const goalLine = (g, t) => !g ? "" : g.passed ? `${esc(dayName(g.date))} has passed: choose a new day, or clear it.`
+      // CL60: today's share met: what's left is spread from tomorrow, so the line gives that figure alone
+      : t && t.tomorrow_min ? `On track today. From tomorrow, about ${esc(nobr(hm(t.tomorrow_min)))} a day to finish by ${esc(dayName(g.date))} (${esc(g.days - 1)} day${g.days === 2 ? "" : "s"}).`
       : `About ${esc(hm(g.per_day))} a day to finish by ${esc(dayName(g.date))} (${esc(g.days)} day${g.days === 1 ? "" : "s"}, today counts).${trackLine(t)}`;
     const goalForm = b => b.finished || (b.page === null && !b.goal) ? "" : `<form class="goal" data-goal="${esc(b.slug)}">
       <label for="g-${esc(b.slug)}">Finish by<span class="sr"> (${esc(b.title)})</span></label>
@@ -650,7 +652,7 @@ if (page === "desk") {
         <div class="qconfirm" hidden></div><p class="qmsg" tabindex="-1" aria-live="polite"></p></form>` : "";
     // CL49: readers whose "Finish by" day falls in the next 7 days, and whether today is on track
     const soon = bk => (bk.finishing || []).length ? `<p class="kicker" style="margin:10px 0 4px">Finishing soon · ${esc(bk.finishing.length)} (a "Finish by" day in the next 7 days)</p>
-      <ul class="plain soon">${bk.finishing.map(f => `<li><span><b>${esc(f.name)}</b> · finish by ${esc(nobr(goalDay(f.date)))}${f.days === 1 ? " (today)" : ` (${esc(f.days)} days)`} · about ${esc(nobr(hm(f.per_day)))} a day · ${f.on_track ? "on track today" : `${esc(nobr(hm(f.more_min)))} more today to stay on track`}</span>
+      <ul class="plain soon">${bk.finishing.map(f => `<li><span><b>${esc(f.name)}</b> · finish by ${esc(nobr(goalDay(f.date)))}${f.days === 1 ? " (today)" : ` (${esc(f.days)} days)`} · about ${esc(nobr(hm(f.per_day)))} a day · ${f.on_track ? "on track today" : `${esc(nobr(hm(f.more_min)))} more today to stay on track`}${f.goal_run_days ? ` · <span class="run">share met on ${esc(f.goal_met_days)} of ${esc(f.goal_run_days)} day${f.goal_run_days === 1 ? "" : "s"}${f.goal_streak > 1 ? `, ${esc(f.goal_streak)} in a row` : ""}</span>` : ""}</span>
         <button type="button" class="btn small" data-oner="${esc(f.reader)}">See ${esc(f.name)}<span class="sr"> in One reader</span></button></li>`).join("")}</ul>` : "";
     // CL36: how long a book takes readers, from first page to last
     const days = d => d < 1 ? "under a day" : `${d} day${d === 1 ? "" : "s"}`;
