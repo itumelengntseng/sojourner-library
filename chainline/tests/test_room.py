@@ -571,6 +571,24 @@ def pages_check(base, slug, b_pages):
         gp.click(f"form[data-goal='{slug}'] button[data-goalclear]")
         gp.wait_for_function(f"!document.querySelector(\"form[data-goal='{slug}'] button[data-goalclear]\")")
         g_after = gp.inner_text(f"form[data-goal='{slug}'] .goalline")
+        # QA100: a passed day offers a new day at the reader's recent pace; one tap sets it (CL56)
+        sg_btn = gp.locator("button[data-goalsuggest]")
+        sg_n = sg_btn.count()
+        sg_day, sg_book, sg_line = "", "", ""
+        if sg_n:
+            sg_day = sg_btn.first.get_attribute("data-goalsuggest")
+            sg_book = gp.evaluate("document.querySelector('button[data-goalsuggest]').closest('form').dataset.goal")
+            if SHOTS:
+                gp.locator(f"tr:has(form[data-goal='{sg_book}'])").screenshot(path=str(Path(SHOTS) / "your-room-finish-by-suggested-day.png"))
+            gp.add_script_tag(content=axe)
+            res_sg = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+            sg_btn.first.click()
+            gp.wait_for_function(f"!document.querySelector(\"form[data-goal='{sg_book}'] button[data-goalsuggest]\")")
+            sg_line = gp.inner_text(f"form[data-goal='{sg_book}'] .goalline")
+            sg_val = gp.input_value(f"form[data-goal='{sg_book}'] input")
+        check("a passed 'Finish by' day offers a new day at the reader's recent pace; one tap sets it (axe clean)",
+              sg_n == 1 and sg_day and sg_val == sg_day and "a day to finish by" in sg_line and not res_sg,
+              f"{sg_n} {sg_day} {sg_line!r}")
         check("Your room sets 'Finish by' on a book being read: minutes a day to that day and whether today is on track (CL48), then Clear (axe clean, no sideways scroll at 375px)",
               "a day to finish by" in g_line and "(3 days, today counts)." in g_line
               and ("On track today." in g_line or "more today to stay on track." in g_line) and g_focus == "date" and not res_g and g_over <= 0 and g_after.strip() == "",
@@ -1347,7 +1365,18 @@ def main():
         mr_id = next(k for k, v in gl.items() if slug in v)
         gl[mr_id][other_slug_g := next(k for k in mr_books if k != slug)] = (today - _dt.timedelta(days=3)).isoformat()  # a day that has since passed
         (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
-        g_passed = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[other_slug_g].get("goal")
+        room_p = call(mr, "/api/room")[1]
+        g_passed = {x["slug"]: x for x in room_p["books"]}[other_slug_g].get("goal")
+        # CL56: a passed day: a new day at the reader's recent pace (minutes a reading day, the last 14 days)
+        sug = {x["slug"]: x for x in room_p["books"]}[other_slug_g].get("suggest")
+        sug_this = {x["slug"]: x for x in room_p["books"]}[slug].get("suggest", "missing")
+        rdays = [x for x in room_p["reading"]["days"] if x["pages"]]
+        pace_p = -(-room_p["reading"]["minutes"] // len(rdays)) if rdays else 0
+        n_p = max(1, -(-g_passed["left_min"] // pace_p)) if pace_p else 0
+        check("Your room suggests a new day for a passed 'Finish by' day at the reader's recent pace, with CL45's minutes a day for it; nothing for a day still ahead",
+              pace_p >= 1 and sug == {"date": (today + _dt.timedelta(days=n_p - 1)).isoformat(), "per_day": -(-g_passed["left_min"] // n_p)}
+              and sug["per_day"] <= pace_p and sug_this is None,
+              f"pace {pace_p} left {g_passed['left_min']} -> {sug} | this {sug_this}")
         # CL46: the desk's One reader shows each begun book's time left and "Finish by" day
         st_d_anon, _ = call(anon, f"/api/desk/reader?id={mr_id}")
         d_books = {x["title"]: x for x in call(desk, f"/api/desk/reader?id={mr_id}")[1]["books"]}
@@ -1621,6 +1650,7 @@ def main():
         # QA95: a reader partway through with a "Finish by" day, seen at the desk (written directly: their session has ended by now)
         gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8")) if (room / "data" / "goals.json").exists() else {}
         gl.setdefault(mr_id, {})[slug] = day3
+        gl[mr_id][other_slug_g] = (today - _dt.timedelta(days=1)).isoformat()  # QA100: a passed day, for CL56's suggestion in the browser
         (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
         try:
             pages_check(base, slug, b["pages"])

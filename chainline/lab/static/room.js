@@ -408,7 +408,9 @@ if (page === "room") {
       <label for="g-${esc(b.slug)}">Finish by<span class="sr"> (${esc(b.title)})</span></label>
       <span class="row"><input type="date" id="g-${esc(b.slug)}" value="${esc(b.goal ? b.goal.date : "")}" min="${iso(new Date())}" max="${iso(new Date(Date.now() + 365 * 86400000))}">
       <button class="btn small" type="submit">Set<span class="sr"> the day to finish ${esc(b.title)}</span></button>${b.goal ? `<button class="btn small" type="button" data-goalclear>Clear<span class="sr"> the day to finish ${esc(b.title)}</span></button>` : ""}</span>
-      <span class="facts goalline" aria-live="polite">${goalLine(b.goal, b.track)}</span></form>`;
+      <span class="facts goalline" aria-live="polite">${goalLine(b.goal, b.track)}</span>${b.suggest ? `
+      <span class="row"><button class="btn small" type="button" data-goalsuggest="${esc(b.suggest.date)}">Finish by ${esc(dayName(b.suggest.date))}<span class="sr"> (${esc(b.title)})</span></button>
+      <span class="facts">about ${esc(hm(b.suggest.per_day))} a day, your pace over the last 14 days</span></span>` : ""}</form>`;
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
       <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.asked ? `Asked the author on ${esc(when(b.asked))}<br>`
         : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}${b.left_min ? `<br><span class="facts left">About ${esc(hm(b.left_min))} left in the book</span>` : ""}${goalForm(b)}${b.new_chapters ? `<br><b class="new">${esc(newWords(b.new_chapters))}</b>` : ""}
@@ -478,6 +480,8 @@ if (page === "room") {
       f.onsubmit = e => { e.preventDefault(); send(f.querySelector("input").value); };
       const c = f.querySelector("button[data-goalclear]");
       if (c) c.onclick = () => send("");
+      const sg = f.querySelector("button[data-goalsuggest]");  // CL56: one tap to the suggested day
+      if (sg) sg.onclick = () => send(sg.dataset.goalsuggest);
     });
     document.querySelectorAll("button[data-ask]").forEach(b => b.onclick = async () => {
       const r = await api("/api/ask", {book: b.dataset.ask});

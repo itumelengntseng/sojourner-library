@@ -150,7 +150,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 32 (23 Dec; each adds something a reader or Itu can use)
 - [x] CL55 (23 Dec) The desk's Pulse says, per book, how many "Finish by" days readers met and missed in the last 30 days (from CL52's kept results), so Itu sees whether readers keep the pace they set. Acceptance: desk-only; counts from `goal_results.json` by the day finished; a passed day not finished counts as missed only once the day has passed.
-- [ ] CL56 Your room, on a book whose "Finish by" day has passed, suggests a new day at the reader's own recent pace (their minutes a day over the last 14 days from Your reading), one tap to set it. Acceptance: nothing without recent reading; the suggested day gives the same minutes a day as CL45's figure.
+- [x] CL56 (23 Dec) Your room, on a book whose "Finish by" day has passed, suggests a new day at the reader's own recent pace (their minutes a day over the last 14 days from Your reading), one tap to set it. Acceptance: nothing without recent reading; the suggested day gives the same minutes a day as CL45's figure.
 - [ ] L23 The loan desk says, beside Renew, what renewing would change in the slip's verdict ("Renewing gives 14 more days: about 9 min a day, within your usual 30"), before the reader renews. Acceptance: same function as the slip (L19) with the renewed due date; nothing when no renewal is left; unit tests; QA step.
 - [ ] QA100 QA pass across both houses after CL55, CL56 and L23.
 

@@ -833,6 +833,7 @@ class Handler(BaseHTTPRequestHandler):
                     goals.pop(s["reader"], None)
                 save("goals.json", goals)
         my_results = load("goal_results.json", {}).get(s["reader"], {})
+        pace = recent_pace(s["reader"])  # CL56: minutes a reading day, the last 14 days
         books = []
         for b in ROOM.shelf:
             p = mine.get(b["slug"])
@@ -851,7 +852,10 @@ class Handler(BaseHTTPRequestHandler):
                           "goal": goal_view(my_goals[b["slug"]], b["slug"], p["page"] if p else 0) if b["slug"] in my_goals else None,
                           # CL48: on track today for that day, with the reading page's own figures (CL47)
                           "track": on_track(my_goals[b["slug"]], b["slug"], p["page"] if p else 0, today_pages(s["reader"], b["slug"]))
-                          if b["slug"] in my_goals else None})
+                          if b["slug"] in my_goals else None,
+                          # CL56: a passed day: a new day at the reader's recent pace
+                          "suggest": suggest_day(b["slug"], p["page"] if p else 0, pace)
+                          if b["slug"] in my_goals and my_goals[b["slug"]] < time.strftime("%Y-%m-%d") and not done.get(b["slug"]) else None})
         marks_all = load("bookmarks.json", {}).get(s["reader"], {})
         bookmarks = []
         for b in ROOM.shelf:  # CL33: every bookmark, by book, with the chapter it sits in
@@ -1636,6 +1640,25 @@ def on_track(day, slug, page, pages_today, today=None):
     read = minutes(sum(w[k] for k in pages_today if 0 <= k < len(w))) if pages_today else 0
     share = -(-(g["left_min"] + read) // g["days"])
     return {"date": day, "on_track": read >= share, "more_min": max(0, share - read), "share_min": share, "read_min": read}
+
+
+def recent_pace(rid):
+    """CL56: a reader's minutes a reading day over the last 14 days (Your reading's own figures), or 0."""
+    _, per_day, _, words = reading_days(rid)
+    read_on = sum(1 for v in per_day.values() if v)
+    return -(-minutes(words) // read_on) if read_on else 0
+
+
+def suggest_day(slug, page, pace, today=None):
+    """CL56: the first day that finishes the book from `page` at `pace` minutes a day (today counts), within a year.
+    {date, per_day}, where per_day is CL45's own figure for that day; None without a pace."""
+    if pace < 1:
+        return None
+    t0 = datetime.date.fromisoformat(today or time.strftime("%Y-%m-%d"))
+    left = book_minutes_left(slug, min(max(0, page), ROOM.metas[slug]["pages"] - 1))
+    n = min(max(1, -(-left // pace)), GOAL_MAX_DAYS + 1)
+    day = (t0 + datetime.timedelta(days=n - 1)).isoformat()
+    return {"date": day, "per_day": goal_view(day, slug, page, t0.isoformat())["per_day"]}
 
 
 def goal_days(rid, slug, day, days, today=None):
