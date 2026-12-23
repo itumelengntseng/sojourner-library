@@ -10,6 +10,7 @@ import { seriesNeighbours } from "@/lib/seriesNeighbours";
 import { formatDuration } from "@/lib/engine/readingTime";
 import { librarianFacts, seriesFacts } from "@/lib/librarian";
 import { seriesRun } from "@/lib/seriesNeighbours";
+import { nextInSeries } from "@/lib/yourSeries";
 import { latestLoan } from "@/lib/loanDesk";
 import { loadDesk } from "@/lib/loanStore";
 import { outsideCanonNote } from "@/lib/canon";
@@ -38,10 +39,14 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
   const near = seriesNeighbours(shelfWorks, work.slug); // L12
   // L13: the whole series for the reading-time box — finished works whole, others to their latest bookmark.
   const run = near ? seriesRun(shelfWorks, work.slug) : [];
-  const series = near ? seriesFacts(near.series, await Promise.all(run.map(async (w) => {
+  const runProgress = near ? await Promise.all(run.map(async (w) => {
     const [d, fin] = w.slug === work.slug ? [desk, finished] : await Promise.all([loadDesk(w.slug), myFinish(w.slug)]);
-    return { words: workStats(w, pace.wpm).words, bookmarkOffset: latestLoan(d.loans, d.workId, d.readerId)?.bookmark.wordOffset ?? 0, finished: fin !== undefined };
-  }))) : undefined;
+    return { slug: w.slug, title: w.title, series: w.series, words: workStats(w, pace.wpm).words, bookmarkOffset: latestLoan(d.loans, d.workId, d.readerId)?.bookmark.wordOffset ?? 0, finished: fin !== undefined };
+  })) : [];
+  // L15: the first work in series order the reader hasn't finished, for "what should I read next in the series?".
+  const nextUp = near ? nextInSeries(runProgress, pace.wpm) : null;
+  const series = near ? { ...seriesFacts(near.series, runProgress),
+    next: nextUp ? { title: nextUp.title, minutes: nextUp.minutesLeft, started: nextUp.started, current: nextUp.slug === work.slug } : null } : undefined;
   const stats = workStats(work, pace.wpm);
   const facts = librarianFacts({
     chapters: stats.chapters,

@@ -18,7 +18,27 @@ export interface ReaderContext {
   series?: SeriesFacts;
 }
 
-export interface SeriesFacts { name: string; works: number; totalWords: number; wordsRead: number }
+export interface SeriesFacts {
+  name: string; works: number; totalWords: number; wordsRead: number;
+  /** L15: the first work of the series the reader hasn't finished (null when every one is finished; absent where unknown). */
+  next?: SeriesNext | null;
+}
+
+/** L15: `current` when the next work is the one the reader is looking at; `minutes` left in it at their pace. */
+export interface SeriesNext { title: string; minutes: number; started: boolean; current: boolean }
+
+const WHEN_AFTER_NEXT = /\bnext\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|month|year|time)\b/;
+
+/** L15: "What should I read next in the series?", "What's next?", "Which book should I read next?" */
+export function isNextInSeriesQuestion(question: string): boolean {
+  const q = question.toLowerCase().replace(/[’]/g, "'");
+  if (/\bwhat'?s next\b|\bwhat is next\b|\bwhat comes next\b/.test(q)) return true;
+  if (WHEN_AFTER_NEXT.test(q) || !/\bnext\b/.test(q) || /\b(chapters?|page|paragraph)\b/.test(q)) return false;
+  return /\b(read|start|pick|go on to|move on to)\b/.test(q) && /\b(what|which)\b/.test(q);
+}
+
+/** L15: offered once the work is in a series. */
+export const NEXT_IN_SERIES_QUESTION = "What should I read next in the series?";
 
 /** L13: "How long to finish the series?", "Can I finish the series by Friday?", "the whole trilogy" */
 export function isSeriesQuestion(question: string): boolean {
@@ -36,6 +56,7 @@ export type Answer =
   | { kind: "read_so_far"; minutes: number; text: string }
   | { kind: "notes"; notes: number; highlights: number; text: string }
   | { kind: "notes_where"; chapters: string[]; text: string }
+  | { kind: "series_next"; title: string | null; minutes: number; text: string }
   | { kind: "unknown"; text: string };
 
 /** C183: "How many notes have I made?", "Have I highlighted anything?", "my notes in this book" */
@@ -113,6 +134,7 @@ function parseSpanDays(q: string): number | null {
 }
 
 export function ask(question: string, ctx: ReaderContext): Answer {
+  if (isNextInSeriesQuestion(question)) return askNextInSeries(ctx);
   if (isSeriesQuestion(question)) return askSeries(question, ctx);
   const q = question.toLowerCase();
   const remaining = Math.max(0, ctx.totalWords - ctx.wordsRead);
@@ -185,6 +207,21 @@ export function ask(question: string, ctx: ReaderContext): Answer {
   // C180: the fallback lists what the chips offer, the read-so-far question included once there's time to report.
   const tries = ["How long to finish?", "Can I finish by Friday?", "How much a day to finish in 2 weeks?", "Time left in this chapter?", ...(hasReadSoFar(ctx.readMs) ? [READ_SO_FAR_QUESTION] : []), ...(hasNotes(ctx.annotations) ? [NOTES_QUESTION] : []), ...(hasNotes(ctx.annotations) && hasNotesWhere(ctx.notesWhere) ? [NOTES_WHERE_QUESTION] : [])].map((t) => `"${t}"`);
   return { kind: "unknown", text: `Try: ${tries.slice(0, -1).join(", ")} or ${tries[tries.length - 1]}` };
+}
+
+/** L15: the first work of the series in series order the reader hasn't finished, and how long it is at their pace. */
+function askNextInSeries(ctx: ReaderContext): Answer {
+  const s = ctx.series;
+  if (!s) return { kind: "unknown", text: "This work isn't part of a series on these shelves." };
+  if (s.next === undefined) return { kind: "unknown", text: `Try: "${SERIES_QUESTION}"` };
+  const whole = `the ${s.works} works of ${s.name}`;
+  if (s.next === null) return { kind: "series_next", title: null, minutes: 0, text: `You've read the whole series: all ${whole}.` };
+  const n = s.next, d = formatDuration(n.minutes);
+  const first = `the first of ${whole} you haven't finished`;
+  const text = n.current
+    ? `This one: ${n.title} is ${first}. About ${d} ${n.started ? "left " : ""}at your pace.`
+    : `${n.title}, ${first}. About ${d} ${n.started ? "left in it (you've begun it) " : ""}at your pace.`;
+  return { kind: "series_next", title: n.title, minutes: n.minutes, text };
 }
 
 /** L13: the same time questions, over the words left in every work of the series. */

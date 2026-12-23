@@ -1195,6 +1195,32 @@ await axeCheck("375px reading room gate just returned");
   await ctx14.close();
 }
 
+// L15: on a work in a series, the reading-time box offers and answers "What should I read next in the series?"
+{
+  const ctx15 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p15 = await ctx15.newPage();
+  await p15.goto(`${BASE}/halls?canon=all`);
+  const href = await p15.locator("[data-series-group] ul > li a").first().getAttribute("href").catch(() => null);
+  if (!href) console.log("– Next in the series: no work on these shelves has a series (covered by unit tests)");
+  else {
+    await p15.goto(`${BASE}${href}`);
+    const chip = p15.getByRole("button", { name: "What should I read next in the series?" });
+    const offered = await chip.count();
+    let answer = "";
+    if (offered) {
+      await chip.first().click();
+      const slip = p15.locator("figure", { hasText: "You asked: What should I read next in the series?" }).first();
+      await slip.waitFor();
+      answer = ((await slip.locator("p").textContent()) ?? "").trim();
+    }
+    const over = await p15.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const ok = offered && /^(This one: .+ is the first of the \d+ works of .+ you haven't finished\. About .+ at your pace\.|.+, the first of the \d+ works of .+ you haven't finished\. About .+ at your pace\.|You've read the whole series: all the \d+ works of .+\.)$/.test(answer) && over <= 0;
+    if (!ok) { failures++; console.log(`✗ Next in the series: chip ${offered} "${answer}" overflow ${over}`); }
+    else console.log(`✓ The reading-time box says what to read next in the series ("${answer}")`);
+  }
+  await ctx15.close();
+}
+
 // L3 (L1): "Send to Chainline" opens, passes axe, and downloads the edition + book.json zip.
 {
   const ctx6 = await browser.newContext({ acceptDownloads: true, viewport: { width: 375, height: 900 } });
