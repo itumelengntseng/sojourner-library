@@ -402,6 +402,8 @@ def pages_check(base, slug, b_pages):
             pg.wait_for_function("document.querySelector('#rntext') && document.querySelector('#rntext').value.includes('to all, from the browser')")
             q_after = pg.input_value("#rntext")
         nb_line = pg.inner_text("#pulse .notes-back") if pg.query_selector("#pulse .notes-back") else ""
+        if SHOTS and pg.query_selector("#pulse .notes-back"):
+            pg.locator("#pulse .pulse").first.screenshot(path=str(Path(SHOTS) / "desk-pulse-with-notes-back.png"))
         check("the desk's pulse says how many came back after its notes to readers gone quiet (CL44)", "1 of 3 readers came back and read on" in nb_line, nb_line)
         check("the desk leaves one note for every reader gone quiet, asking before it replaces a note already waiting (axe clean)",
               q_btn.startswith("Leave this note for all ") and "1 of the 2 already has a note from you waiting" in q_conf and "Gone Quiet Reader" in q_conf

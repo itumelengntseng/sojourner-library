@@ -111,7 +111,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL43 (23 Dec) Your room says, for each book a reader is partway through, about how long is left in the book at the room's reading pace (from their place to the end, using the CL25 chapter minutes). Acceptance: the sum matches the contents' minutes from the place on; nothing for a finished or unstarted book.
 - [x] CL44 (23 Dec) The desk's Pulse says, per book, how many readers came back after a "Gone quiet" note (read a page of that book after the note was left), so Itu sees whether the notes work. Acceptance: counted from room.log; a reader who read before the note, or another book, doesn't count.
 - [x] L16 (23 Dec) The front hall offers "Next in your series": when the reader has finished a work in a series and not begun the next one, a line naming the next work with its reading time at their pace, linked to it. Acceptance: unit tests; QA step on a local shared-series copy.
-- [ ] QA93 QA pass across both houses after CL43, CL44 and L16.
+- [x] QA93 (23 Dec) QA pass across both houses after CL43, CL44 and L16.
+
+### Proposals, run 28 (23 Dec; each adds something a reader or Itu can use)
+- [ ] CL45 A reader can set "Finish by <date>" on a book they are reading, from Your room: the room keeps it (server-side, per reader, per book) and shows "About N min a day to finish by <date>" from their place, or that the date has passed; Clear removes it, and it goes when the book is finished. In "Download my data". Acceptance: a date in the past or more than a year ahead is refused; minutes a day = time left ÷ days left (today counts).
+- [ ] L17 "Notes for this series" on the ledger's Your series: one Markdown file of the reader's own notes and highlights across every work of the series, in series order (as the per-book notes file, C68–C89). Acceptance: own notes only; a series with no notes says so; unit tests for the file; QA step on a local shared-series copy.
+- [ ] QA94 QA pass across both houses after CL45 and L17.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
