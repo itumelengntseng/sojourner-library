@@ -64,6 +64,20 @@ const whereMark = x => {
   else if (shut) at = x.holding.label;
   return [at, fresh].filter(Boolean).join(" · ");
 };
+// CL66: a reader's last five searches, kept only in this browser (never sent to the room), offered as taps under
+// "Find in this book" and "Find in your books", with one button to clear them
+const RECENT_KEY = "chainline.recent-finds";
+const recentFinds = () => { try { const v = JSON.parse(store(RECENT_KEY) || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string").slice(0, 5) : []; } catch (e) { return []; } };
+const keepFind = text => { const t = text.split(/\s+/).filter(Boolean).join(" "); if (!t) return;
+  store(RECENT_KEY, JSON.stringify([t, ...recentFinds().filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 5))); };
+const drawRecent = (box, input, form) => {
+  if (!box) return;
+  const list = recentFinds();
+  box.hidden = !list.length;
+  box.innerHTML = list.length ? `<span>Recent:</span>${list.map((t, i) => `<button type="button" class="btn small" data-i="${i}">${esc(t)}</button>`).join("")}<button type="button" class="clear">Clear<span class="sr"> recent searches</span></button>` : "";
+  box.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { input.value = list[+b.dataset.i]; form.requestSubmit(); });
+  const c = box.querySelector(".clear"); if (c) c.onclick = () => { try { localStorage.removeItem(RECENT_KEY); } catch (e) {} drawRecent(box, input, form); input.focus(); };
+};
 window.chainline = Object.assign(window.chainline || {}, {whereMark, subtitleWarning}); // so the test room can check the rule
 
 // ---------- front room: the shelf is the whole home page ----------
@@ -72,7 +86,7 @@ if (page === "front") {
   Promise.all([api("/api/shelf"), who()]).then(async ([{data}, me]) => {
     const mine = me && me.reader ? (((await api("/api/room")).data || {}).books || []) : [];
     const where = slug => whereMark(mine.find(x => x.slug === slug));
-    if (me && me.reader) $("#sff").hidden = false;
+    if (me && me.reader) { $("#sff").hidden = false; drawRecent($("#sfrecent"), $("#sft"), $("#sff")); }
     $("#shelf").innerHTML = data.length ? data.map(b => { const w = where(b.slug);
       return `<li><a class="work" href="/book?b=${encodeURIComponent(b.slug)}">${field(b)}
       <span class="plate"><b>${esc(b.title)}</b><span class="by">${esc(b.author)}</span><span class="facts">${esc(facts(b))}</span>${w ? `<span class="where">${esc(w)}</span>` : ""}</span></a></li>`; }).join("")
@@ -90,6 +104,7 @@ if (page === "front") {
     $("#sflist").innerHTML = ""; say("Looking…");
     const {status, data} = await api("/api/find", {shelf: true, text});
     if (status !== 200) { say(data.message || data.error || "That search didn't work."); return; }
+    keepFind(text); drawRecent($("#sfrecent"), $("#sft"), $("#sff"));
     const n = data.books.length;
     say(n ? `“${text}” is in ${n} book${n === 1 ? "" : "s"}.` : `“${text}” isn't in any book you can open.`);
     $("#sflist").innerHTML = data.books.map((b, i) => `<li><span><b>${esc(b.title)}</b> · ${esc(b.author)}<br><span class="facts">on ${esc(b.found)} page${b.found === 1 ? "" : "s"}${b.free_only ? " of its free pages" : ""}</span></span>
@@ -276,7 +291,7 @@ if (page === "reader") {
     if (r.status === 200) { marknotes = r.data.notes || {}; $("#bmtext").value = r.data.note; $("#bmmsg").textContent = r.data.note ? "Note saved." : "Note cleared."; }
     else $("#bmmsg").textContent = r.data.error || "That didn't save.";
   };
-  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; $("#findf").hidden = false; handedFind(); marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
+  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; $("#findf").hidden = false; drawRecent($("#findrecent"), $("#findt"), $("#findf")); handedFind(); marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
   $("#bm").onclick = async () => {
     const r = await api("/api/bookmarks", {book, n, on: !marks.includes(n)});
     if (r.status === 200) { marks = r.data.pages; marknotes = r.data.notes || {}; drawMark(); } else toast(r.data.message || r.data.error || "That didn't save.");
@@ -303,6 +318,7 @@ if (page === "reader") {
     $("#findlist").innerHTML = ""; say("Looking…");
     const {status, data} = await api("/api/find", {book, text});
     if (status !== 200) { say(data.message || data.error || "That search didn't work."); return; }
+    keepFind(text); drawRecent($("#findrecent"), $("#findt"), $("#findf"));
     drawFind(text, data);
   };
   function drawFind(text, data) {
@@ -317,7 +333,7 @@ if (page === "reader") {
     let h = null; try { h = JSON.parse(sessionStorage.getItem("chainline.find") || "null"); sessionStorage.removeItem("chainline.find"); } catch (err) {}
     if (!h || h.book !== book || !Array.isArray(h.pages)) return;
     await openContents();
-    $("#findt").value = h.text; drawFind(h.text, h);
+    $("#findt").value = h.text; drawFind(h.text, h); drawRecent($("#findrecent"), $("#findt"), $("#findf"));
     ($("#findlist button") || $("#findt")).focus();
   }
   function closeContents() { $("#tocbox").hidden = true; $("#toc").focus(); }
@@ -789,13 +805,22 @@ if (page === "desk") {
   // CL64: find a word or phrase across every book, with the sentence around each place
   $("#dff").onsubmit = async e => {
     e.preventDefault();
-    const text = $("#dft").value.trim(); $("#dfres").innerHTML = ""; $("#dfmsg").textContent = "Looking…";
+    const text = $("#dft").value.trim(); $("#dfres").innerHTML = ""; $("#dfmsg").textContent = "Looking…"; $("#dfcsv").hidden = true;
     const r = await api("/api/desk/find", {text});
     if (r.status !== 200) { $("#dfmsg").textContent = r.data.error || "That search didn't work."; return; }
     const d = r.data, n = d.lines.length;
     $("#dfmsg").textContent = d.found ? `“${text}” is found ${d.found} time${d.found === 1 ? "" : "s"} in ${d.books} book${d.books === 1 ? "" : "s"}${n < d.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.` : `“${text}” isn't in any book.`;
     $("#dfres").innerHTML = d.lines.map(l => { const [a, z] = l.at, t = l.sentence;
       return `<tr><td><b>${esc(l.title)}</b><br><span class="by">page ${esc(l.page + 1)} · ${esc(l.chapter)}</span></td><td>${esc(t.slice(0, a))}<mark>${esc(t.slice(a, z))}</mark>${esc(t.slice(z))}</td></tr>`; }).join("");
+    $("#dfcsv").hidden = !n; $("#dfcsv").dataset.text = text;
+  };
+  // CL65: the same lines as a spreadsheet file (book, page, chapter, sentence, then the full count)
+  $("#dfcsv").onclick = async () => {
+    const r = await fetch("/api/desk/find.csv", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: $("#dfcsv").dataset.text || ""})});
+    if (r.status !== 200) { $("#dfmsg").textContent = (await r.json().catch(() => ({}))).error || "The lines couldn't be downloaded."; return; }
+    const rows = r.headers.get("X-Rows") || "0", name = (/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "") || [])[1] || "chainline-find.csv";
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.append(a); a.click(); a.remove();
+    $("#dfmsg").textContent = `Downloaded ${name}: ${rows} line${rows === "1" ? "" : "s"}.`;
   };
   $("#tr").onsubmit = async e => {
     e.preventDefault(); const r = await api("/api/desk/trace", {text: $("#tt").value});

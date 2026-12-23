@@ -233,3 +233,7 @@ form.goal .btn{margin-left:0}
 .shelffind li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .dfind mark{background:none;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .dfind td:first-child{white-space:nowrap}
+/* CL66: the reader's last searches, kept only in their browser */
+.recent{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0;font-size:13px}
+.recent .btn{font-weight:400;text-transform:none;letter-spacing:normal;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .clear{background:none;border:0;padding:4px 2px;text-decoration:underline;color:inherit;font:inherit;cursor:pointer}

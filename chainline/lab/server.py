@@ -720,6 +720,13 @@ class Handler(BaseHTTPRequestHandler):
             if got is None:
                 return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
             return self.send(200, got)
+        if path == "/api/desk/find.csv":  # CL65: the same lines as a spreadsheet file
+            got = desk_find(b.get("text"))
+            if got is None:
+                return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
+            body, name = desk_find_csv(b["text"], got)
+            return self.send(200, body, "text/csv; charset=utf-8",
+                             extra={"Content-Disposition": f'attachment; filename="{name}"', "X-Rows": str(len(got["lines"]))})
         if path == "/api/desk/trace":
             return self.send(200, trace(b.get("text", "")))
         return self.send(404, {"error": "not found"})
@@ -1001,10 +1008,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, {"error": "No such reader."})
         rows = log_rows(q.get("event", "").strip(), frm.isoformat(), to.isoformat() + " 99", rid)
 
-        def cell(v):
-            v = str(v)
-            # a spreadsheet would run a cell that starts like a formula: keep it as text
-            return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+        cell = csv_cell
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(LOG_COLUMNS)
@@ -1633,6 +1637,27 @@ def sentence_around(text, a, z, most=DESK_FIND_SENTENCE):
     body = text[start:end].strip()
     off = text[start:end].index(body[:1]) if body else 0
     return lead + body + tail, len(lead) + (a - start - off), len(lead) + (z - start - off)
+
+
+def csv_cell(v):
+    """A spreadsheet would run a cell that starts like a formula: keep it as text."""
+    v = str(v)
+    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+def desk_find_csv(text, got):
+    """CL65: the desk's find lines as a spreadsheet file: book, page, chapter, sentence, then the full count."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["book", "page", "chapter", "sentence"])
+    for l in got["lines"]:
+        w.writerow([csv_cell(v) for v in (l["title"], l["page"] + 1, l["chapter"], l["sentence"])])
+    words = " ".join(text.split())
+    w.writerow([])
+    w.writerow([csv_cell(f"\u201c{words}\u201d found {got['found']} time{'' if got['found'] == 1 else 's'} in {got['books']} book{'' if got['books'] == 1 else 's'}; "
+                         f"{len(got['lines'])} sentence{'' if len(got['lines']) == 1 else 's'} listed")])
+    stem = re.sub(r"[^a-z0-9]+", "-", "-".join(find_tokens(words)))[:40].strip("-") or "words"
+    return "\ufeff" + buf.getvalue(), f"chainline-find-{stem}-{datetime.date.today().isoformat()}.csv"
 
 
 def desk_find(text):

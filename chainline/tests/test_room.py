@@ -6,7 +6,9 @@
 
 It never touches chainline/data: keys and readers are made fresh in a temp folder.
 """
+import csv
 import http.cookiejar
+import io
 import json
 import shutil
 import socket
@@ -475,10 +477,17 @@ def pages_check(base, slug, b_pages):
         res_df = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         if SHOTS:
             pg.locator("#dff").screenshot(path=str(Path(SHOTS) / "desk-find-across-the-books.png"))
-        check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked (axe clean)",
+        with pg.expect_download() as dl_info:
+            pg.click("#dfcsv")
+        df_dl = dl_info.value
+        df_file = Path(df_dl.path()).read_text(encoding="utf-8-sig").splitlines()
+        pg.wait_for_function("document.querySelector('#dfmsg').textContent.startsWith('Downloaded')")
+        df_after = pg.inner_text("#dfmsg")
+        check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked, and downloads the lines (axe clean)",
               df_msg.startswith("“paragraph 12 of chapter 2” is found 2 times in 2 books") and len(df_rows) == 2
               and all("Placeholder chapter 2" in r[0] and r[1] == "Placeholder paragraph 12 of chapter 2." and r[2] == "paragraph 12 of chapter 2" for r in df_rows)
-              and not res_df, f"{df_msg!r} {df_rows} axe {res_df}")
+              and not res_df and df_dl.suggested_filename.startswith("chainline-find-paragraph-12-of-chapter-2-") and len(df_file) == 5
+              and df_after.startswith("Downloaded chainline-find-") and df_after.endswith(": 2 lines."), f"{df_msg!r} {df_rows} axe {res_df} {df_dl.suggested_filename} {df_file} {df_after!r}")
         # L8 in the browser: the desk's card editor warns when the subtitle would be hard to read
         pg.select_option("#cb", "placeholder-edition-two")
         pg.fill("#cs", "Placeholder subtitle")
@@ -650,12 +659,37 @@ def pages_check(base, slug, b_pages):
         sf_hand, sf_hand_n = gp.inner_text("#findmsg"), gp.locator("#findlist button").count()
         sf_focus, sf_left = gp.evaluate("document.activeElement.closest('#findlist') !== null"), gp.evaluate("sessionStorage.getItem('chainline.find')")
         sf_typed = gp.input_value("#findt")
+        rc_reader = gp.eval_on_selector_all("#findrecent button[data-i]", "e => e.map(x => x.textContent)")  # CL66, below
         gp.locator("#findlist button").first.click()
         gp.wait_for_function("document.querySelector('#tocbox').hidden")
         check("the front room's 'Find in your books' lists each book with how many pages, and 'Open the pages' opens that book's Contents with its results (axe clean, no sideways scroll at 375px)",
               sf_msg.startswith("“paragraph 12 of chapter” is in ") and len(sf_items) >= 1 and all("Itumeleng Ntseng" in x and "on " in x and "Open the pages" in x for x in sf_items)
               and sf_hand.startswith("“paragraph 12 of chapter” is on ") and sf_hand_n >= 1 and sf_focus and sf_left is None and sf_typed == "paragraph 12 of chapter"
               and not res_sf and sf_over <= 0, f"{sf_msg!r} {sf_items} hand {sf_hand!r} {sf_hand_n} focus {sf_focus} left {sf_left} axe {res_sf} overflow {sf_over}")
+        # CL66: the reader's last five searches, kept only in the browser, offered as taps; Clear removes them
+        sent = []
+        gp.on("request", lambda r: sent.append((r.url, r.post_data or "")))
+        gp.goto(base + "/", wait_until="networkidle")
+        gp.wait_for_selector("#sfrecent:not([hidden]) button[data-i]")
+        rc_before = gp.eval_on_selector_all("#sfrecent button[data-i]", "e => e.map(x => x.textContent)")
+        load_sent = [x for x in sent if "zebra" in x[0] + x[1]]
+        gp.add_script_tag(content=axe)
+        res_rc = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        rc_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        gp.locator("#sfrecent button", has_text="zebra").click()
+        gp.wait_for_function("document.querySelector('#sfmsg').textContent.includes('isn')")
+        rc_msg, rc_after = gp.inner_text("#sfmsg"), gp.eval_on_selector_all("#sfrecent button[data-i]", "e => e.map(x => x.textContent)")
+        gp.evaluate("localStorage.setItem('chainline.recent-finds', JSON.stringify(['one', 'two', 'three', 'four', 'five']))")
+        gp.fill("#sft", "Paragraph  12")
+        gp.click("#sff button[type=submit]")
+        gp.wait_for_function("document.querySelector('#sfrecent button[data-i]').textContent === 'Paragraph 12'")
+        rc_cap = gp.evaluate("JSON.parse(localStorage.getItem('chainline.recent-finds'))")
+        gp.click("#sfrecent .clear")
+        rc_gone = (gp.is_hidden("#sfrecent"), gp.evaluate("localStorage.getItem('chainline.recent-finds')"), gp.evaluate("document.activeElement.id"))
+        check("'Find in this book' and 'Find in your books' offer the reader's last searches as taps (kept in the browser only, never sent); a tap searches again, five at most, and Clear removes them (axe clean, no sideways scroll at 375px)",
+              rc_reader == ["paragraph 12 of chapter", "zebra"] and rc_before == ["paragraph 12 of chapter", "zebra"] and not load_sent and rc_msg == "“zebra” isn't in any book you can open." and rc_after == ["zebra", "paragraph 12 of chapter"]
+              and rc_cap == ["Paragraph 12", "one", "two", "three", "four"] and rc_gone == (True, None, "sft") and not res_rc and rc_over <= 0,
+              f"reader {rc_reader} {rc_before} sent {load_sent} {rc_msg!r} {rc_after} cap {rc_cap} gone {rc_gone} axe {res_rc} overflow {rc_over}")
         # QA102: a reader who has met today's share sees tomorrow's (CL60)
         tp = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True).new_page()
         tp.goto(base + "/", wait_until="networkidle")
@@ -1706,6 +1740,27 @@ def main():
               and st_tw == 200 and tw_words == {"somebody reading", "someone reading"} and st_df_anon == 401 and st_df_rd == 401 and df_bad == [400] * 4
               and st_many == 200 and len(many["lines"]) == 200 and many["found"] > 200 and "Paragraph 12 of  chapter 2" not in log_now and "somebody reading" not in log_now,
               f"{st_df} {json.dumps(df)[:300]} twins {tw_words} {st_df_anon} {st_df_rd} {df_bad} many {len(many.get('lines', []))}/{many.get('found')}")
+        # CL65: the desk's find lines as a spreadsheet file
+        def raw_post(cl, path, body):
+            req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+            try:
+                with cl.open(req, timeout=120) as r:
+                    return r.status, r.read().decode("utf-8-sig"), dict(r.headers)
+            except urllib.error.HTTPError as e:
+                return e.code, "", {}
+        st_csv, csv_text, csv_h = raw_post(desk, "/api/desk/find.csv", {"text": "Paragraph 12 of  chapter 2"})
+        csv_rows = list(csv.reader(io.StringIO(csv_text)))
+        st_csv_many, many_text, many_h = raw_post(desk, "/api/desk/find.csv", {"text": "manuscript"})
+        many_rows = list(csv.reader(io.StringIO(many_text)))
+        st_csv_anon, st_csv_rd, st_csv_bad = raw_post(anon, "/api/desk/find.csv", {"text": "manuscript"})[0], raw_post(fr, "/api/desk/find.csv", {"text": "manuscript"})[0], raw_post(desk, "/api/desk/find.csv", {"text": "a"})[0]
+        check("the desk downloads its find lines as a spreadsheet file: book, page, chapter and sentence, the same lines as on screen, then the full count; desk-only",
+              st_csv == 200 and csv_rows[0] == ["book", "page", "chapter", "sentence"]
+              and csv_rows[1:1 + len(df["lines"])] == [[l["title"], str(l["page"] + 1), l["chapter"], l["sentence"]] for l in df["lines"]]
+              and csv_rows[-1] == [f"“Paragraph 12 of chapter 2” found {df['found']} times in {df['books']} books; {len(df['lines'])} sentences listed"]
+              and "attachment" in csv_h.get("Content-Disposition", "") and "chainline-find-paragraph-12-of-chapter-2-" in csv_h.get("Content-Disposition", "")
+              and csv_h.get("X-Rows") == str(len(df["lines"])) and st_csv_many == 200 and len(many_rows) == 1 + 200 + 2 and many_h.get("X-Rows") == "200"
+              and many_rows[-1][0].startswith(f"“manuscript” found {many['found']} times") and st_csv_anon == 401 and st_csv_rd == 401 and st_csv_bad == 400,
+              f"{st_csv} {csv_rows[:2]} last {csv_rows[-1:]} {csv_h.get('Content-Disposition')} many {len(many_rows)} {many_rows[-1:]} {st_csv_anon} {st_csv_rd} {st_csv_bad}")
         codes = []
         while len(codes) < 45 and 429 not in codes:
             codes.append(find("manuscript")[0])
