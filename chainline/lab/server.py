@@ -1034,7 +1034,7 @@ class Handler(BaseHTTPRequestHandler):
             if waiting and mode not in ("replace", "keep"):
                 return self.send(409, {"error": "confirm", "readers": len(quiet), "waiting": len(waiting),
                                        "names": [people[r]["name"] for r in waiting],
-                                       "message": f"{len(waiting)} of the {len(quiet)} already have a note from you waiting."})
+                                       "message": f"{len(waiting)} of the {len(quiet)} already {'has' if len(waiting) == 1 else 'have'} a note from you waiting."})
             to = [rid for rid in quiet if mode == "replace" or rid not in notes]
             if not to:
                 return self.send(200, {"ok": True, "count": 0, "kept": len(quiet),

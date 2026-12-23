@@ -398,7 +398,7 @@ def pages_check(base, slug, b_pages):
             pg.wait_for_function("document.querySelector('#rntext') && document.querySelector('#rntext').value.includes('to all, from the browser')")
             q_after = pg.input_value("#rntext")
         check("the desk leaves one note for every reader gone quiet, asking before it replaces a note already waiting (axe clean)",
-              q_btn.startswith("Leave this note for all ") and "already have a note from you waiting" in q_conf and "Gone Quiet Reader" in q_conf
+              q_btn.startswith("Leave this note for all ") and "1 of the 2 already has a note from you waiting" in q_conf and "Gone Quiet Reader" in q_conf
               and "Your note waits in the rooms of" in q_done and q_after == "Placeholder note to all, from the browser." and not res_q,
               f"{q_btn!r} {q_conf[:120]!r} {q_done!r} {q_after!r} {res_q if q_form else 'no form'}")
         pg.focus("#rd")
