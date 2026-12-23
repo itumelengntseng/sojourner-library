@@ -146,7 +146,7 @@ export default async function WorkPage({ params, searchParams }: { params: Promi
         {(await searchParams).returned === "1" && !openLoan(desk.loans, desk.workId, desk.readerId, now) && (
           <p role="status" className="mb-4 font-sans text-sm text-lamplight">Returned to the shelf. Your bookmark is kept — borrow it again any time.</p>
         )}
-        <LoanDesk desk={desk} slug={work.slug} title={work.title} now={now} continueAt={continueAt} totalWords={facts.totalWords} wpm={pace.wpm} />
+        <LoanDesk desk={desk} slug={work.slug} title={work.title} now={now} continueAt={continueAt} totalWords={facts.totalWords} wpm={pace.wpm} minutesPerDay={pace.minutesPerDay} />
         {/* C153: a returning borrower (own loans of this work). */}
         {desk.mode !== "signed-out" && desk.mode !== "not-shelved" && borrowedTimesLine(desk.loans, desk.workId, desk.readerId) && (
           <p className="mt-3 font-sans text-xs text-sandstone">

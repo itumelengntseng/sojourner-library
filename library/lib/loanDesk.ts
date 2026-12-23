@@ -358,3 +358,47 @@ export function bookLeftLine(totalWords: number, bookmark: number, wpm: number):
   if (left === 0) return "At the end of this book";
   return `About ${formatDuration(minutesFor(left, wpm))} left in this book`;
 }
+
+/** L19: calendar days in the desk's time zone from `now`'s day to the due day, both counted (at least 1). */
+export function deskDaysTo(now: number, dueAt: number): number {
+  const day = (ms: number) => Date.parse(new Date(ms).toLocaleDateString("en-CA", { timeZone: DESK_TIME_ZONE }) + "T00:00:00Z");
+  return Math.max(1, Math.round((day(dueAt) - day(now)) / 86_400_000) + 1);
+}
+
+export interface DueFinish {
+  minutesNeeded: number;
+  /** Desk days to the due day (today counts); null for a loan due within a day, which is told in hours. */
+  days: number | null;
+  minutesPerDay: number | null;
+  fits: boolean;
+  line: string;
+}
+
+/**
+ * L19: what finishing this work before the loan is due asks of the reader, at their own pace.
+ * A loan due within a day compares the reading left with the time left; a longer one gives the
+ * minutes a day (today counts) and compares them with the reader's usual minutes a day.
+ * When it won't fit and a renewal is left, it offers one. Nothing at the end of the book or once due.
+ */
+export function finishBeforeDue(a: { remainingWords: number; wpm: number; now: number; dueAt: number; usualMinutesPerDay: number; renewalsLeft: number }): DueFinish | null {
+  const msLeft = a.dueAt - a.now;
+  if (!(a.remainingWords > 0) || !(a.wpm > 0) || msLeft <= 0) return null;
+  const minutesNeeded = minutesFor(a.remainingWords, a.wpm);
+  const renew = a.renewalsLeft > 0 ? " Renew it for more time." : "";
+  if (msLeft < 86_400_000) {
+    const fits = minutesNeeded <= Math.floor(msLeft / 60_000);
+    const line = fits
+      ? `About ${formatDuration(minutesNeeded)} of reading finishes it before it's due.`
+      : `About ${formatDuration(minutesNeeded)} of reading is left — more than the ${timeLeft(msLeft)} before it's due.${renew}`;
+    return { minutesNeeded, days: null, minutesPerDay: null, fits, line };
+  }
+  const days = deskDaysTo(a.now, a.dueAt);
+  const minutesPerDay = Math.ceil(minutesNeeded / days);
+  const usual = Math.max(1, Math.round(a.usualMinutesPerDay));
+  const fits = minutesPerDay <= usual;
+  const span = `${days} day${days === 1 ? "" : "s"}, today counts`;
+  const line = fits
+    ? `About ${formatDuration(minutesPerDay)} a day finishes it before it's due (${span}).`
+    : `About ${formatDuration(minutesPerDay)} a day to finish before it's due (${span}) — more than your usual ${formatDuration(usual)} a day.${renew}`;
+  return { minutesNeeded, days, minutesPerDay, fits, line };
+}

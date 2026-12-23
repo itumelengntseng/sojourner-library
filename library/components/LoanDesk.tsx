@@ -3,12 +3,14 @@ import { ContinueHere } from "./ContinueHere";
 import { DueDateSlip } from "./DueDateSlip";
 import type { ContinueCard } from "@/lib/continueReading";
 import { BorrowForm, LoanActions } from "@/app/works/[slug]/LoanDeskForms";
-import { bookLeftLine, latestLoan, openLoan, PERIODS, slipFor } from "@/lib/loanDesk";
+import { bookLeftLine, finishBeforeDue, latestLoan, openLoan, PERIODS, slipFor } from "@/lib/loanDesk";
+import { DEFAULT_MINUTES_PER_DAY } from "@/lib/sessions";
 import type { DeskView } from "@/lib/loanStore";
 
 // The circulation desk beside each work: borrow, see the slip, renew, return.
-// `totalWords` + `wpm` (C78) let the desk say how long is left in the book from the bookmark.
-export function LoanDesk({ desk, slug, title, now, continueAt = null, totalWords = 0, wpm = 0 }: { desk: DeskView; slug: string; title: string; now: number; continueAt?: ContinueCard | null; totalWords?: number; wpm?: number }) {
+// `totalWords` + `wpm` (C78) let the desk say how long is left in the book from the bookmark;
+// with `minutesPerDay` (the reader's usual) the slip says what finishing before the due date asks (L19).
+export function LoanDesk({ desk, slug, title, now, continueAt = null, totalWords = 0, wpm = 0, minutesPerDay = DEFAULT_MINUTES_PER_DAY }: { desk: DeskView; slug: string; title: string; now: number; continueAt?: ContinueCard | null; totalWords?: number; wpm?: number; minutesPerDay?: number }) {
   if (desk.mode === "signed-out") {
     return (
       <p className="font-sans text-sm text-sandstone">
@@ -22,10 +24,13 @@ export function LoanDesk({ desk, slug, title, now, continueAt = null, totalWords
   const open = openLoan(desk.loans, desk.workId, desk.readerId, now);
   const last = open ?? latestLoan(desk.loans, desk.workId, desk.readerId);
   const slip = last ? slipFor(last, now) : null;
+  const finish = open && slip && totalWords > 0 && wpm > 0
+    ? finishBeforeDue({ remainingWords: Math.max(0, totalWords - Math.max(0, open.bookmark.wordOffset)), wpm, now, dueAt: open.dueAt, usualMinutesPerDay: minutesPerDay, renewalsLeft: slip.renewalsLeft })
+    : null;
 
   return (
     <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-      {slip && <DueDateSlip slip={slip} title={title} />}
+      {slip && <DueDateSlip slip={slip} title={title} finish={finish?.line ?? null} />}
       <div className="flex flex-1 flex-col gap-3">
         {open && slip ? (
           <>

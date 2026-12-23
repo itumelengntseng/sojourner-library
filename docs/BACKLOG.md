@@ -127,7 +127,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 30 (23 Dec; each adds something a reader or Itu can use)
 - [x] CL48 (23 Dec) Your room's "Finish by" line (CL45) also says whether today is on track, with the same figures as the reading page (CL47), so a reader sees it before opening the book. Acceptance: the room's line and the page's line agree; nothing without a day or once it has passed.
 - [x] CL49 (23 Dec) The desk's Pulse lists, per book, readers whose "Finish by" day falls in the next 7 days, with whether they're on track today, so Itu can see who is about to finish. Acceptance: desk-only; finished books and passed days left out.
-- [ ] L19 The Library's due-date slip (checkout) says about how many minutes a day it takes to finish the work before the loan is due, at the reader's own pace, or that it won't fit at their usual pace (offering a renewal). Acceptance: engine unit tests; QA step on a borrowed work.
+- [x] L19 (23 Dec) The Library's due-date slip (checkout) says about how many minutes a day it takes to finish the work before the loan is due, at the reader's own pace, or that it won't fit at their usual pace (offering a renewal). Acceptance: engine unit tests; QA step on a borrowed work.
 - [ ] QA96 QA pass across both houses after CL48, CL49 and L19.
 
 ### Parked (placeholder-only polish; don't start)

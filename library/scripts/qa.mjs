@@ -1235,6 +1235,31 @@ await axeCheck("375px reading room gate just returned");
   await ctx18.close();
 }
 
+// L19: an open loan's due-date slip says what finishing before it's due asks, at the reader's pace
+{
+  const ctx19 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p19 = await ctx19.newPage();
+  const lines = {};
+  for (const period of ["Two weeks", "An hour"]) {
+    await p19.goto(`${BASE}/works/placeholder-work-two`);
+    const back = p19.getByRole("button", { name: /^Return/ });
+    if (await back.count()) { await back.first().click(); await p19.getByRole("button", { name: "Borrow this work" }).waitFor(); }
+    await p19.getByLabel(new RegExp(`^${period}`)).check().catch(() => {});
+    await p19.getByRole("button", { name: "Borrow this work" }).click();
+    await p19.getByRole("link", { name: /^Start reading/ }).waitFor();
+    const f = p19.locator("article[aria-label^='Date-due slip'] [data-finish-before-due]");
+    lines[period] = (await f.count()) ? (await f.innerText()).trim() : "";
+  }
+  await p19.evaluate(axeSource);
+  const bad = (await p19.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over = await p19.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const ok = /^About .+ a day (finishes it|to finish) before it's due \(\d+ days?, today counts\)/.test(lines["Two weeks"])
+    && /^About .+ of reading (finishes it before it's due\.|is left — more than the .+ before it's due\.)/.test(lines["An hour"]) && !bad.length && over <= 0;
+  if (!ok) { failures++; console.log(`✗ Finish before it's due on the slip: "${lines["Two weeks"]}" / "${lines["An hour"]}" axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+  else console.log(`✓ The due-date slip says what finishing before it's due asks ("${lines["Two weeks"]}" / "${lines["An hour"]}"), axe clean at 375px`);
+  await ctx19.close();
+}
+
 // L15: on a work in a series, the reading-time box offers and answers "What should I read next in the series?"
 {
   const ctx15 = await browser.newContext({ viewport: { width: 375, height: 900 } });
