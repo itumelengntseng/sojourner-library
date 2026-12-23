@@ -105,7 +105,7 @@ export function sentenceAround(text: string, a: number, z: number, most = SENTEN
 }
 
 export interface RoomFindLine { slug: string; title: string; position: number; chapter: string; paragraph: number; sentence: string; at: [number, number] }
-export interface RoomFindResult { lines: RoomFindLine[]; found: number; works: number }
+export interface RoomFindResult { lines: RoomFindLine[]; found: number; works: number; /** L31: the one work looked in, by title (none: every work) */ work?: string }
 
 /** Every place the words stand in these works, in shelf order then reading order, one line per sentence. */
 export function findSentences(works: { slug: string; title: string; chapters: { position: number; title: string; body: string }[] }[], want: string[], shown = ROOM_FIND_SHOWN): RoomFindResult {
@@ -134,9 +134,9 @@ export function findSentences(works: { slug: string; title: string; chapters: { 
 /** What the Writer's Room says above the lines. */
 export function roomFindSummary(query: string, r: RoomFindResult): string {
   const q = `“${query.split(/\s+/).filter(Boolean).join(" ")}”`;
-  if (!r.found) return `${q} isn't in any work on the shelves.`;
-  const n = r.lines.length;
-  return `${q} is found ${r.found} time${r.found === 1 ? "" : "s"} in ${r.works} work${r.works === 1 ? "" : "s"}${n < r.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.`;
+  if (!r.found) return r.work ? `${q} isn't in ${r.work}.` : `${q} isn't in any work on the shelves.`;
+  const n = r.lines.length, where = r.work ?? `${r.works} work${r.works === 1 ? "" : "s"}`;
+  return `${q} is found ${r.found} time${r.found === 1 ? "" : "s"} in ${where}${n < r.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.`;
 }
 
 // ── L29: the Writer's Room's find lines as a spreadsheet file ─────────────────────────────────────────────
@@ -152,7 +152,7 @@ export function csvCell(v: string | number): string {
 export function roomFindCsv(query: string, r: RoomFindResult): string {
   const rows = [["work", "chapter", "paragraph", "sentence"], ...r.lines.map((l) => [l.title, l.chapter, l.paragraph + 1, l.sentence])];
   const q = query.split(/\s+/).filter(Boolean).join(" "), n = r.lines.length;
-  const count = `“${q}” found ${r.found} time${r.found === 1 ? "" : "s"} in ${r.works} work${r.works === 1 ? "" : "s"}; ${n} sentence${n === 1 ? "" : "s"} listed`;
+  const count = `“${q}” found ${r.found} time${r.found === 1 ? "" : "s"} in ${r.work ?? `${r.works} work${r.works === 1 ? "" : "s"}`}; ${n} sentence${n === 1 ? "" : "s"} listed`;
   return "\ufeff" + [...rows.map((row) => row.map(csvCell).join(",")), "", csvCell(count)].join("\r\n") + "\r\n";
 }
 
@@ -190,3 +190,23 @@ export function splitAtRanges(text: string, start: number, ranges: [number, numb
 /** The hand-over between "Find in this work" and the chapter it opens (kept for this tab only, never in the address). */
 export const FIND_MARK_KEY = "soj:find-mark";
 export const FIND_MARK_MS = 6000;
+
+// ── L32: the reader's last five searches in "Find in this work", kept only in this browser ────────────────
+
+export const RECENT_FINDS_KEY = "soj:recent-finds";
+export const RECENT_FINDS_MAX = 5;
+
+/** The kept list, read safely from whatever the browser holds. */
+export function parseRecentFinds(raw: string | null): string[] {
+  try {
+    const v = JSON.parse(raw ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, RECENT_FINDS_MAX) : [];
+  } catch { return []; }
+}
+
+/** A new search goes first; the same words (any capitals) move up rather than repeat; five at most. */
+export function keepRecentFind(list: string[], query: string): string[] {
+  const q = query.split(/\s+/).filter(Boolean).join(" ");
+  if (!q) return list.slice(0, RECENT_FINDS_MAX);
+  return [q, ...list.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, RECENT_FINDS_MAX);
+}

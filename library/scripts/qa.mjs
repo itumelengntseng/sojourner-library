@@ -1356,6 +1356,18 @@ await axeCheck("375px reading room gate just returned");
   await p21.getByRole("searchbox", { name: "Find in this work" }).fill("zebra");
   await p21.getByRole("searchbox", { name: "Find in this work" }).press("Enter");
   await p21.locator("[data-find-said]", { hasText: "isn't in this work" }).waitFor();
+  // L32: the last searches, kept in this browser, offered as taps; a tap searches again; Clear removes them
+  const recent32 = await p21.locator("[data-find-recent] button").allTextContents();
+  await p21.locator("[data-find-recent] button", { hasText: "the reading room" }).click();
+  await p21.locator("[data-find-said]", { hasText: "“the reading room” is in" }).waitFor();
+  const moved32 = await p21.locator("[data-find-recent] button").allTextContents();
+  await p21.evaluate(axeSource);
+  const bad32 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  await p21.locator("[data-find-recent] button", { hasText: "Clear" }).click();
+  const gone32 = [await p21.locator("[data-find-recent]").count(), await p21.evaluate(() => localStorage.getItem("soj:recent-finds")), await p21.evaluate(() => document.activeElement?.id)];
+  const want32 = ["zebra", "the reading room", "Manuscript ARRIVES", "Clear recent searches"];
+  if (JSON.stringify(recent32) !== JSON.stringify(want32) || moved32[0] !== "the reading room" || moved32[1] !== "zebra" || gone32[0] !== 0 || gone32[1] !== null || gone32[2] !== "find-in-work" || bad32.length) { failures++; console.log(`✗ Find in this work's recent searches: ${JSON.stringify(recent32)} then ${JSON.stringify(moved32)} gone ${JSON.stringify(gone32)} axe ${bad32.map((v) => v.id).join(",")}`); }
+  else console.log(`✓ Find in this work offers the last searches as taps (kept in this browser), a tap searches again, and Clear removes them (axe clean)`);
   if (said27 !== "“Manuscript ARRIVES” is in 40 paragraphs across 4 chapters." || hits27 !== 40 || !h27.includes("Chapter 3") || bad27.length || over27 > 0) { failures++; console.log(`✗ Find in this work: "${said27}" ${hits27} hits, heading "${h27}" axe ${bad27.map((v) => v.id).join(",")} overflow ${over27}`); }
   else console.log(`✓ Find in this work: "${said27}"; a hit opens chapter 3 at paragraph 5 with focus there; the proof copy finds too (axe clean, no sideways scroll at 375px)`);
   // L28: the Writer's Room finds a phrase across every work, with its sentence; each place opens in the proof copy at the paragraph
@@ -1375,8 +1387,16 @@ await axeCheck("375px reading room gate just returned");
   const lines29 = await p21.locator("[data-room-find-lines] li").count();
   if (!/^writers-room-find-manuscript-arrives-\d{4}-\d{2}-\d{2}\.csv$/.test(dl29.suggestedFilename()) || csv29[0] !== "work,chapter,paragraph,sentence" || csv29.length !== lines29 + 3 || !csv29[1].startsWith("Placeholder Work One,Chapter 1,1,") || !/ found \d+ times in 3 works; \d+ sentences listed$/.test(csv29[csv29.length - 1])) { failures++; console.log(`✗ Find across your works download: ${dl29.suggestedFilename()} ${csv29.length} rows for ${lines29} lines; ${csv29[1]} … ${csv29[csv29.length - 1]}`); }
   else console.log(`✓ Find across your works downloads its ${lines29} lines as ${dl29.suggestedFilename()}, then the full count`);
+  // L31: one work only, named in the count
+  await p21.getByRole("combobox", { name: "Look in" }).selectOption("placeholder-work-three");
+  await p21.getByRole("search", { name: "Find across your works" }).getByRole("button", { name: "Find", exact: true }).click();
+  await p21.locator("[data-room-find-said]", { hasText: "in Placeholder Work Three" }).waitFor();
+  const said31 = ((await p21.locator("[data-room-find-said]").textContent()) ?? "").trim();
+  const only31 = await p21.locator("[data-room-find-lines] a").allTextContents();
+  if (!/^“manuscript ARRIVES” is found \d+ times in Placeholder Work Three(; \d+ sentences below)?\.$/.test(said31) || !only31.length || !only31.every((t) => t.startsWith("Placeholder Work Three"))) { failures++; console.log(`✗ Find across your works, one work: "${said31}" ${only31.length} lines`); }
+  else console.log(`✓ Find across your works looks in one work only ("${said31}")`);
   await p21.locator("[data-room-find-lines] a").first().click();
-  await p21.waitForURL(/\/works\/placeholder-work-one\/proof\?ch=1&para=0/);
+  await p21.waitForURL(/\/works\/placeholder-work-three\/proof\?ch=1&para=0/);
   await p21.waitForFunction(() => document.activeElement?.getAttribute("data-para") === "0");
   if (!/^“manuscript ARRIVES” is found \d+ times in 3 works; \d+ sentences below\.$/.test(said28) || !first28.startsWith("Placeholder Work One · Chapter 1 · paragraph 1") || marked28 !== "manuscript arrives" || bad28.length || over28 > 0) { failures++; console.log(`✗ Find across your works: "${said28}" first "${first28.slice(0, 80)}" marked "${marked28}" axe ${bad28.map((v) => v.id).join(",")} overflow ${over28}`); }
   else console.log(`✓ The Writer's Room finds a phrase across the works ("${said28}"), the words marked in each sentence; a place opens in the proof copy at its paragraph (axe clean, no sideways scroll at 375px)`);

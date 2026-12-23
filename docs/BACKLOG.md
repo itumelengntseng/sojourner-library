@@ -192,9 +192,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 39 (23 Dec; each adds something a reader or Itu can use)
 - [x] CL68 (23 Dec) When a reader opens a page from "Find in this book" (CL62) or "Find in your books" (CL63), the found words on that page are marked for a moment, as the Library does (L30). The room's copy is scrambled, so the reply of that one page request carries where the words stand on it. Acceptance: only on pages that reader may open; positions, never text; nothing logged beyond the page; marks and tracing unchanged; axe clean at 375px.
-- [ ] L31 The Writer's Room's "Find across your works" can look in one work only (a choice of "Every work" or a title), as Chainline's desk does (CL67). Acceptance: owner-only; the download (L29) follows the choice; the count names the work; unit tests; QA step.
-- [ ] L32 The reading room's "Find in this work" offers the reader's last five searches as taps, kept only in that browser, with Clear, as Chainline does (CL66). Acceptance: never sent to the library or saved there; Clear; axe clean at 375px; unit tests; QA step.
-- [ ] QA107 QA pass across both houses after CL68, L31 and L32.
+- [x] L31 (23 Dec) The Writer's Room's "Find across your works" can look in one work only (a choice of "Every work" or a title), as Chainline's desk does (CL67). Acceptance: owner-only; the download (L29) follows the choice; the count names the work; unit tests; QA step.
+- [x] L32 (23 Dec) The reading room's "Find in this work" offers the reader's last five searches as taps, kept only in that browser, with Clear, as Chainline does (CL66). Acceptance: never sent to the library or saved there; Clear; axe clean at 375px; unit tests; QA step.
+- [x] QA107 (23 Dec) QA pass across both houses after CL68, L31 and L32.
+
+### Ideas for run 40 (not started; each adds something a reader or Itu can use)
+- CL69 On the reading page, the "/" key opens Contents with the cursor in "Find in this book" (signed-in readers), so a reader on a keyboard can search without hunting for the drawer. Acceptance: not while typing in a field; Esc closes as now; the page's key help says so; axe clean.
+- L33 In the Library's reading room, "/" puts the cursor in "Find in this work" (opening Contents), and the reading room's Keys help lists it. Acceptance: the reader-keys rules (not while typing; off in a dialog); unit tests on the key map; QA step.
+- CL70 The desk's "Find across the books" says, above the lines, how many times the words stand in each book ("Placeholder Edition 120 · Placeholder Edition Two 120"), so Itu sees at a glance where a word lives. Acceptance: desk-only; every book with a hit, in shelf order, from the full count rather than the 200 lines; in the download's count row too.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

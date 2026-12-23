@@ -8,14 +8,25 @@ import { ownerClient } from "./writersRoom";
 
 export type RoomFindReply = { ok: true; result: RoomFindResult } | { ok: false; error: string };
 
-export async function findAcrossWorks(query: unknown): Promise<RoomFindReply> {
+export async function findAcrossWorks(query: unknown, work?: unknown): Promise<RoomFindReply> {
   const want = findQuery(query);
   const { supabase, reason } = await ownerClient();
   if (reason !== "preview" && !supabase) return { ok: false, error: "This is kept for the Keeper of the Library." };
   if (!want) return { ok: false, error: "Write a word or a short phrase, 2 to 60 characters." };
-  if (!supabase) return { ok: true, result: findSentences(getWorks().map((w) => ({ slug: w.slug, title: w.title, chapters: w.chapters })), want) };
-  const { data: works } = await supabase.from("works").select("id, slug, title").is("archived_at", null).order("title");
+  // L31: one work only, by slug ("" or none: every work)
+  const one = typeof work === "string" && work ? work : null;
+  if (work !== undefined && work !== null && typeof work !== "string") return { ok: false, error: "No such work." };
+  const named = (r: RoomFindResult, title?: string): RoomFindReply => ({ ok: true, result: one ? { ...r, work: title } : r });
+  if (!supabase) {
+    const list = getWorks().filter((w) => !one || w.slug === one);
+    if (one && !list.length) return { ok: false, error: "No such work." };
+    return named(findSentences(list.map((w) => ({ slug: w.slug, title: w.title, chapters: w.chapters })), want), list[0]?.title);
+  }
+  let pick = supabase.from("works").select("id, slug, title").is("archived_at", null);
+  if (one) pick = pick.eq("slug", one);
+  const { data: works } = await pick.order("title");
   const ws = (works ?? []) as { id: string; slug: string; title: string }[];
+  if (one && !ws.length) return { ok: false, error: "No such work." };
   if (!ws.length) return { ok: true, result: { lines: [], found: 0, works: 0 } };
   const { data: chapters } = await supabase.from("chapters").select("id, work_id, position, title").in("work_id", ws.map((w) => w.id)).is("archived_at", null).order("position").limit(10000);
   const cs = (chapters ?? []) as { id: string; work_id: string; position: number; title: string }[];
@@ -24,11 +35,11 @@ export async function findAcrossWorks(query: unknown): Promise<RoomFindReply> {
     const { data: texts } = await supabase.from("chapter_texts").select("chapter_id, body_md").in("chapter_id", cs.slice(i, i + 200).map((c) => c.id));
     for (const t of (texts ?? []) as { chapter_id: string; body_md: string }[]) bodies.set(t.chapter_id, t.body_md ?? "");
   }
-  return {
-    ok: true,
-    result: findSentences(ws.map((w) => ({
+  return named(
+    findSentences(ws.map((w) => ({
       slug: w.slug, title: w.title,
       chapters: cs.filter((c) => c.work_id === w.id).map((c) => ({ position: c.position, title: c.title, body: bodies.get(c.id) ?? "" })),
     })), want),
-  };
+    ws[0]?.title,
+  );
 }

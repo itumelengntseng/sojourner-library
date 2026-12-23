@@ -151,6 +151,6 @@ export async function archiveAction(_: RoomState, form: FormData): Promise<RoomS
 }
 
 /** L28: find a word or phrase across every work, with the sentence around each place (owner-only, read-only). */
-export async function findAcrossWorksAction(query: string): Promise<RoomFindReply> {
-  return findAcrossWorks(query);
+export async function findAcrossWorksAction(query: string, work = ""): Promise<RoomFindReply> {
+  return findAcrossWorks(query, work);
 }

@@ -51,7 +51,7 @@ describe("finding a phrase across the works, with its sentence (L28)", () => {
     expect(await findAcrossWorks("a")).toEqual({ ok: false, error: "Write a word or a short phrase, 2 to 60 characters." });
   });
   it("sits in the Writer's Room, opens each place in the proof copy, and reads every work's chapters (owner-only)", () => {
-    expect(readFileSync("app/writers-room/page.tsx", "utf8")).toContain("<FindAcrossWorks />");
+    expect(readFileSync("app/writers-room/page.tsx", "utf8")).toContain("<FindAcrossWorks works={room.works.map((w) => ({ slug: w.slug, title: w.title }))} />");
     expect(readFileSync("components/FindAcrossWorks.tsx", "utf8")).toContain("href={`/works/${l.slug}/proof?ch=${l.position}&para=${l.paragraph}`}");
     const lib = readFileSync("lib/roomFind.ts", "utf8");
     expect(lib).toContain("const { supabase, reason } = await ownerClient();");
@@ -77,5 +77,20 @@ describe("finding a phrase across the works, with its sentence (L28)", () => {
     expect(roomFindFilename("The Road\u2019s  end", new Date("2026-12-23T10:00:00Z"))).toBe("writers-room-find-the-road-s-end-2026-12-23.csv");
     expect(roomFindFilename("?!", new Date("2026-12-23T10:00:00Z"))).toBe("writers-room-find-words-2026-12-23.csv");
     expect(readFileSync("components/FindAcrossWorks.tsx", "utf8")).toContain("roomFindCsv(found.query, found.result)");
+  });
+  it("can look in one work only, named in the count and the download (L31)", async () => {
+    const one = await findAcrossWorks("manuscript arrives", "placeholder-work-two");
+    expect(one.ok && one.result.work).toBe("Placeholder Work Two");
+    expect(one.ok && one.result.works).toBe(1);
+    expect(one.ok && one.result.lines.every((l) => l.slug === "placeholder-work-two")).toBe(true);
+    const every = await findAcrossWorks("manuscript arrives", "");
+    expect(every.ok && every.result.work).toBeUndefined();
+    expect(every.ok && every.result.works).toBe(3);
+    expect(await findAcrossWorks("manuscript", "no-such-work")).toEqual({ ok: false, error: "No such work." });
+    expect(await findAcrossWorks("manuscript", 3)).toEqual({ ok: false, error: "No such work." });
+    const r = { ...findSentences(works, ["road"]), work: "Work B" };
+    expect(roomFindSummary("road", r)).toBe("“road” is found 5 times in Work B; 4 sentences below.");
+    expect(roomFindSummary("zebra", { lines: [], found: 0, works: 0, work: "Work B" })).toBe("“zebra” isn't in Work B.");
+    expect(roomFindCsv("road", r).trimEnd().split("\r\n").at(-1)).toBe("“road” found 5 times in Work B; 4 sentences listed");
   });
 });
