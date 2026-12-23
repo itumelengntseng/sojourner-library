@@ -266,12 +266,22 @@ export function chapterHeading(c: { position: number; title: string }): string {
   return t || `Chapter ${c.position}`;
 }
 
-export function notesMarkdown(works: ExportWork[], exportedAt: number, readerName = ""): string {
+/** L17: the series line under the file's opening, and the empty-file line, when the file is one series' notes. */
+export const seriesNotesLine = (series: string) => `Series: ${series} — every work in series order.`;
+export const SERIES_NO_NOTES = "_No notes or highlights in this series yet._";
+
+/** L17: "series-<name>" for the notes file's name ("sojourner-notes-series-local-qa-series-2026-12-23.md"). */
+export function seriesFileKey(series: string): string {
+  return `series-${series.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)}`;
+}
+
+export function notesMarkdown(works: ExportWork[], exportedAt: number, readerName = "", series?: string): string {
   const when = new Date(exportedAt).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
   // C68: the file opens with whose works these are and when it was made.
   const out = [`# ${NOTES_HEADING}`, ``, `From The Sojourner Library · ${readerName ? `${readerName} · ` : ""}Exported ${when}. Private to you.`, ``];
+  if (series) out.push(seriesNotesLine(series), ``);
   const withContent = works.filter((w) => w.chapters.some((c) => c.notes.length || c.highlights.length));
-  if (withContent.length === 0) out.push("_No notes or highlights yet._", "");
+  if (withContent.length === 0) out.push(series ? SERIES_NO_NOTES : "_No notes or highlights yet._", "");
   for (const w of withContent) {
     out.push(`## ${w.title}`, ``, `_by ${w.author.trim() || AUTHOR}_`, ``);
     if (w.isPlaceholder) out.push(PLACEHOLDER_NOTE_LINE, ``);

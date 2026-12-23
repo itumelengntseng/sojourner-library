@@ -90,24 +90,29 @@ export async function loadLedger(): Promise<LedgerView> {
 
 /** Library mode: the reader's own notes and highlights as Markdown (null when not signed in). */
 /** The reader's own notes and highlights as Markdown — all books, or one (`slug`, C29). */
-export async function exportNotes(slug?: string): Promise<string | null> {
+/** `slug` for one book; `series` (L17) for every work of a series, in the order its slugs are given. */
+export async function exportNotes(slug?: string, series?: { name: string; slugs: string[] }): Promise<string | null> {
   const supabase = await supabaseServer();
   if (!supabase) return null;
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return null;
   const uid = auth.user.id;
-  let only: string | null = null;
-  if (slug) {
+  let only: string[] | null = null;
+  if (series) {
+    const { data: ws } = series.slugs.length ? await supabase.from("works").select("id").in("slug", series.slugs) : { data: [] };
+    if (!ws?.length) return notesMarkdown([], Date.now(), "", series.name);
+    only = ws.map((w) => w.id as string);
+  } else if (slug) {
     const { data: w } = await supabase.from("works").select("id").eq("slug", slug).maybeSingle();
     if (!w) return notesMarkdown([], Date.now());
-    only = w.id as string;
+    only = [w.id as string];
   }
   const notesQ = supabase.from("notes").select("work_id, chapter_id, anchor_offset, body, created_at").eq("reader_id", uid);
   const hlsQ = supabase.from("highlights").select("work_id, chapter_id, start_offset, end_offset, colour, created_at").eq("reader_id", uid);
   const [{ data: me }, { data: notes }, { data: hls }] = await Promise.all([
     supabase.from("readers").select("display_name").eq("id", uid).maybeSingle(),
-    only ? notesQ.eq("work_id", only) : notesQ,
-    only ? hlsQ.eq("work_id", only) : hlsQ,
+    only ? notesQ.in("work_id", only) : notesQ,
+    only ? hlsQ.in("work_id", only) : hlsQ,
   ]);
   const chapterIds = [...new Set([...(notes ?? []), ...(hls ?? [])].map((x) => x.chapter_id as string))];
   const workIds = [...new Set([...(notes ?? []), ...(hls ?? [])].map((x) => x.work_id as string))];
@@ -120,7 +125,8 @@ export async function exportNotes(slug?: string): Promise<string | null> {
   const workSlugs = (works ?? []).map((w) => w.slug as string);
   const [finishes, firsts] = await Promise.all([myFinishes(workSlugs), myFirstReads(workSlugs)]);
   const body = new Map((texts ?? []).map((t) => [t.chapter_id as string, t.body_md as string]));
-  const out: ExportWork[] = (works ?? []).map((w) => ({
+  const order = series ? (w: { slug: unknown }) => series.slugs.indexOf(w.slug as string) : () => 0;
+  const out: ExportWork[] = [...(works ?? [])].sort((a, b) => order(a) - order(b)).map((w) => ({
     title: w.title as string,
     author: w.author as string,
     isPlaceholder: w.is_placeholder !== false,
@@ -142,7 +148,7 @@ export async function exportNotes(slug?: string): Promise<string | null> {
       };
     }),
   }));
-  return notesMarkdown(out, Date.now(), (me?.display_name as string | undefined) ?? "");
+  return notesMarkdown(out, Date.now(), (me?.display_name as string | undefined) ?? "", series?.name);
 }
 
 

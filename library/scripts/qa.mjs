@@ -1172,7 +1172,7 @@ await axeCheck("375px reading room gate just returned");
 
 // L14: with one work of a series read to the end, the ledger's "Your series" sums the series and links the next work
 {
-  const ctx14 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const ctx14 = await browser.newContext({ viewport: { width: 375, height: 900 }, acceptDownloads: true });
   const p14 = await ctx14.newPage();
   await p14.goto(`${BASE}/halls?canon=all`);
   const hrefs = await p14.locator("[data-series-group] ul > li a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
@@ -1191,6 +1191,18 @@ await axeCheck("375px reading room gate just returned");
       && next && next !== "/works/placeholder-work-one" && hrefs.includes(next) && !bad.length && over <= 0;
     if (!ok) { failures++; console.log(`✗ Your series on the ledger: "${text}" next ${next} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
     else console.log(`✓ The ledger's Your series sums a series begun and links the next work ("${text}"), axe clean at 375px`);
+    // L17: "Notes for this series" downloads one file of the reader's own notes across the series
+    await p14.evaluate(() => localStorage.setItem("soj:ann:placeholder-work-one:1", JSON.stringify({ notes: [{ id: "qa-l17", anchor: 0, body: "QA note for the series file.", createdAt: Date.now() }], highlights: [] })));
+    await p14.reload();
+    const btn = p14.locator("[data-your-series] [data-series-notes] button").first();
+    let md = "", name = "";
+    if (await btn.count()) {
+      const [dl] = await Promise.all([p14.waitForEvent("download"), btn.click()]);
+      name = dl.suggestedFilename();
+      md = readFileSync(await dl.path(), "utf8");
+    }
+    if (!/^sojourner-notes-series-[a-z0-9-]+-\d{4}-\d{2}-\d{2}\.md$/.test(name) || !/^Series: .+ — every work in series order\.$/m.test(md) || !md.includes("QA note for the series file.") || !md.includes("## Placeholder Work One")) { failures++; console.log(`✗ Notes for this series: file "${name}" ${md.slice(0, 200).replace(/\n/g, " / ")}`); }
+    else console.log(`✓ Your series downloads the reader's notes for the whole series ("${name}")`);
   }
   await ctx14.close();
 }

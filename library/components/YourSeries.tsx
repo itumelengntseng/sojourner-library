@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { formatDuration } from "@/lib/engine/readingTime";
 import type { YourSeriesRow } from "@/lib/yourSeries";
+import type { FinishInfo } from "@/lib/ledger";
+import { PreviewNotesExport } from "./PreviewNotesExport";
 
 // L14: the ledger's "Your series" — one line for each series the reader has begun.
-export function YourSeries({ rows }: { rows: YourSeriesRow[] }) {
+// L17: each row offers "Notes for this series" (library: the notes route; preview: built in this browser).
+export function YourSeries({ rows, notes = "library", finishInfo }: { rows: YourSeriesRow[]; notes?: "library" | "preview"; finishInfo?: Record<string, FinishInfo> }) {
   if (rows.length === 0) return null;
   return (
     <section aria-labelledby="your-series" className="mt-12" data-your-series>
@@ -25,6 +28,11 @@ export function YourSeries({ rows }: { rows: YourSeriesRow[] }) {
                 <span className="text-sandstone"> · {r.next.minutesLeft > 0 ? `about ${formatDuration(r.next.minutesLeft)}${r.next.started ? " left" : ""}` : "at the end"}</span>
               </p>
             )}
+            <div className="mt-0.5" data-series-notes>
+              {notes === "preview" ? <PreviewNotesExport series={{ name: r.series, slugs: r.slugs }} finished={finishInfo} /> : (
+                <a href={`/ledger/notes?series=${encodeURIComponent(r.series)}`} className="font-sans text-xs text-lamplight underline underline-offset-2">Notes for this series<span className="sr-only">: {r.series}</span></a>
+              )}
+            </div>
           </li>
         ))}
       </ul>

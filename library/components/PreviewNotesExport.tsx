@@ -1,13 +1,16 @@
 "use client";
 
 import { getWorks } from "@/lib/catalogue";
-import { notesFilename, notesMarkdown, type ExportWork, type FinishInfo } from "@/lib/ledger";
+import { notesFilename, notesMarkdown, seriesFileKey, type ExportWork, type FinishInfo } from "@/lib/ledger";
 import { splitParagraphs, type Highlight, type MarginNote } from "@/lib/reader";
 
 /** Preview mode: notes live in this browser, so the export is built here too. */
 // C94: `finished` (slug → finish, from the server's read of this browser's sessions) adds the Finished line.
-export function buildPreviewExport(read: (key: string) => string | null, now: number, slug?: string, finished: Record<string, FinishInfo> = {}): string {
-  const works: ExportWork[] = getWorks().filter((w) => !slug || w.slug === slug).map((w) => ({
+// L17: `series` limits the file to that series' works, in its order, with the series line.
+export function buildPreviewExport(read: (key: string) => string | null, now: number, slug?: string, finished: Record<string, FinishInfo> = {}, series?: { name: string; slugs: string[] }): string {
+  const all = getWorks();
+  const chosen = series ? series.slugs.flatMap((s) => all.filter((w) => w.slug === s)) : all.filter((w) => !slug || w.slug === slug);
+  const works: ExportWork[] = chosen.map((w) => ({
     title: w.title,
     author: w.author,
     isPlaceholder: w.isPlaceholder,
@@ -29,17 +32,24 @@ export function buildPreviewExport(read: (key: string) => string | null, now: nu
       };
     }),
   }));
-  return notesMarkdown(works, now);
+  return notesMarkdown(works, now, "", series?.name);
 }
 
-export function PreviewNotesExport({ slug, title, finished }: { slug?: string; title?: string; finished?: Record<string, FinishInfo> } = {}) {
+export function PreviewNotesExport({ slug, title, finished, series }: { slug?: string; title?: string; finished?: Record<string, FinishInfo>; series?: { name: string; slugs: string[] } } = {}) {
   const download = () => {
-    const md = buildPreviewExport((k) => { try { return localStorage.getItem(k); } catch { return null; } }, Date.now(), slug, finished);
+    const md = buildPreviewExport((k) => { try { return localStorage.getItem(k); } catch { return null; } }, Date.now(), slug, finished, series);
     const url = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: notesFilename(slug, Date.now()) });
+    const a = Object.assign(document.createElement("a"), { href: url, download: notesFilename(series ? seriesFileKey(series.name) : slug, Date.now()) });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  if (series) {
+    return (
+      <button type="button" onClick={download} className="font-sans text-xs text-lamplight underline underline-offset-2">
+        Notes for this series<span className="sr-only">: {series.name}</span>
+      </button>
+    );
+  }
   if (slug) {
     return (
       <button type="button" onClick={download} className="font-sans text-xs text-lamplight underline underline-offset-2">

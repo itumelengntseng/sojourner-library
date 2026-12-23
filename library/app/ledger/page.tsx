@@ -91,7 +91,7 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<R
       <FinishedShelf items={finished} title={title} href={link} slug={(k) => l.slugs[k] ?? null} notes={l.mode === "preview" ? "preview" : "library"} borrowAgain={borrowAgain} finishInfo={finishMap} />
 
       {/* L14: each series the reader has begun — works finished, share of its words read, time left, the next work. */}
-      <YourSeries rows={series} />
+      <YourSeries rows={series} notes={l.mode === "preview" ? "preview" : "library"} finishInfo={finishMap} />
 
       <section aria-labelledby="hours" className="mt-12">
         <h2 id="hours" className="text-xl text-paper">Hours per book</h2>

@@ -226,7 +226,8 @@ describe("dated notes file names (C81)", () => {
   });
   it("both download paths pass the export time", async () => {
     const { readFileSync } = await import("node:fs");
-    expect(readFileSync("app/ledger/notes/route.ts", "utf8")).toContain("notesFilename(slug, Date.now())");
-    expect(readFileSync("components/PreviewNotesExport.tsx", "utf8")).toContain("notesFilename(slug, Date.now())");
+    // L17: a series file passes its key in place of the slug, with the same export time.
+    expect(readFileSync("app/ledger/notes/route.ts", "utf8")).toContain("notesFilename(series ? seriesFileKey(series.name) : slug, Date.now())");
+    expect(readFileSync("components/PreviewNotesExport.tsx", "utf8")).toContain("notesFilename(series ? seriesFileKey(series.name) : slug, Date.now())");
   });
 });

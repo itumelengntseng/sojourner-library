@@ -12,6 +12,8 @@ export interface NextInSeries { slug: string; title: string; minutesLeft: number
 
 export interface YourSeriesRow {
   series: string;
+  /** L17: the series' works, in series order (for "Notes for this series"). */
+  slugs: string[];
   works: number;
   finished: number;
   totalWords: number;
@@ -47,7 +49,7 @@ export function yourSeries(works: SeriesWorkProgress[], wpm: number): YourSeries
     const f = seriesFacts(name, run);
     const left = Math.max(0, f.totalWords - f.wordsRead);
     rows.push({
-      series: name, works: run.length, finished: run.filter((w) => w.finished).length,
+      series: name, slugs: run.map((w) => w.slug), works: run.length, finished: run.filter((w) => w.finished).length,
       totalWords: f.totalWords, wordsRead: f.wordsRead,
       percent: f.totalWords > 0 ? (left === 0 ? 100 : Math.min(99, Math.floor((100 * f.wordsRead) / f.totalWords))) : 0,
       minutesLeft: minutesFor(left, wpm),
