@@ -161,3 +161,32 @@ export function roomFindFilename(query: string, at: Date): string {
   const stem = findTokens(query).join("-").replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "") || "words";
   return `writers-room-find-${stem}-${at.toISOString().slice(0, 10)}.csv`;
 }
+
+// ── L30: the found words in the paragraph "Find in this work" opens, marked for a moment ───────────────────
+
+/** Where these words stand in a paragraph's text: [start, end) character ranges, in order. */
+export function findRanges(text: string, want: string[]): [number, number][] {
+  const spans = findSpans(text), words = spans.map((s) => s.word), k = want.length, out: [number, number][] = [];
+  if (!k) return out;
+  for (let i = 0; i + k <= words.length; i++) if (countIn(words.slice(i, i + k), want)) out.push([spans[i].start, spans[i + k - 1].end]);
+  return out;
+}
+
+/** One stretch of a paragraph split at the found ranges (absolute offsets, as the reading room's `data-start`). */
+export function splitAtRanges(text: string, start: number, ranges: [number, number][]): { text: string; start: number; found: boolean }[] {
+  const out: { text: string; start: number; found: boolean }[] = [];
+  let i = 0;
+  for (const [a0, z0] of ranges) {
+    const a = Math.max(a0 - start, i), z = Math.min(z0 - start, text.length);
+    if (z <= a) continue;
+    if (a > i) out.push({ text: text.slice(i, a), start: start + i, found: false });
+    out.push({ text: text.slice(a, z), start: start + a, found: true });
+    i = z;
+  }
+  if (i < text.length || !out.length) out.push({ text: text.slice(i), start: start + i, found: false });
+  return out;
+}
+
+/** The hand-over between "Find in this work" and the chapter it opens (kept for this tab only, never in the address). */
+export const FIND_MARK_KEY = "soj:find-mark";
+export const FIND_MARK_MS = 6000;

@@ -23,6 +23,7 @@ import { DueWithinHour } from "./DueWithinHour";
 import { JustBorrowedLine } from "./JustBorrowedLine";
 import { stampDate } from "@/lib/loanDesk";
 import { FindInWork } from "./FindInWork";
+import { findQuery, findRanges, splitAtRanges, FIND_MARK_KEY, FIND_MARK_MS } from "@/lib/engine/find";
 
 const SETTINGS_KEY = "soj:reader-settings";
 const annKey = (slug: string, pos: number) => `soj:ann:${slug}:${pos}`;
@@ -121,11 +122,30 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
   }, [settings.layout]);
+  // L30: the found words in that paragraph, marked for a moment (nothing saved; not a highlight)
+  const [findMark, setFindMark] = useState<{ para: number; ranges: [number, number][] } | null>(null);
+  const markFound = useCallback((idx: number, query: string) => {
+    const want = findQuery(query), p = paras[idx];
+    if (!want || !p) return;
+    const ranges = findRanges(p.text, want).map(([a, z]) => [p.start + a, p.start + z] as [number, number]);
+    if (ranges.length) setFindMark({ para: idx, ranges });
+  }, [paras]);
+  useEffect(() => {
+    if (!findMark) return;
+    const t = window.setTimeout(() => setFindMark(null), FIND_MARK_MS);
+    return () => window.clearTimeout(t);
+  }, [findMark]);
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("para");
     const idx = raw === null ? NaN : Number.parseInt(raw, 10);
-    if (Number.isInteger(idx) && idx >= 0 && idx < paras.length) showParagraph(idx);
-  }, [showParagraph, paras.length]);
+    if (!(Number.isInteger(idx) && idx >= 0 && idx < paras.length)) return;
+    showParagraph(idx);
+    try {
+      const h = JSON.parse(window.sessionStorage.getItem(FIND_MARK_KEY) ?? "null") as { slug?: string; position?: number; paragraph?: number; query?: string } | null;
+      window.sessionStorage.removeItem(FIND_MARK_KEY);
+      if (h && h.slug === slug && h.position === chapter.position && h.paragraph === idx && typeof h.query === "string") markFound(idx, h.query);
+    } catch { /* nothing handed over */ }
+  }, [showParagraph, paras.length, slug, chapter.position, markFound]);
 
   /** First paragraph whose top edge is on screen (or page, when paged). */
   const currentParagraph = useCallback(() => {
@@ -293,7 +313,7 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
             <summary className={`${btn} cursor-pointer list-none border border-sandstone/40 text-paper`}>Contents</summary>
             <nav aria-label="Contents" className="absolute inset-x-3 top-full z-30 mt-1 max-h-[60dvh] overflow-auto sm:inset-x-auto sm:w-80 rounded-sm border border-timber-dark bg-stone-wall p-2 shadow-lg">
               <FindInWork slug={slug} proof={proof} base={base} here={chapter.position}
-                onHere={(idx) => { if (contentsRef.current) contentsRef.current.open = false; showParagraph(idx); }} />
+                onHere={(idx, query) => { if (contentsRef.current) contentsRef.current.open = false; showParagraph(idx); markFound(idx, query); }} />
               {/* C202: "· notes in 2 chapters" once own notes sit in more than one chapter (live, from the counts below). */}
               {!proof && <p className="mb-1 px-2 py-1 text-sandstone">{bookLeft > 0 ? `About ${formatDuration(bookLeft)} left in this book` : "You're at the end of this book"}{notesInChaptersLine(notedChapters.length)}</p>}
               {/* C112: the loan's due stamp, under the time left in the book. */}
@@ -404,7 +424,11 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
                       </button>
                     </mark>
                   ) : (
-                    <span key={s.start} data-start={s.start}>{s.text}</span>
+                    findMark?.para === p.index
+                      ? splitAtRanges(s.text, s.start, findMark.ranges).map((f) => f.found
+                        ? <mark key={f.start} data-start={f.start} data-find-mark className="rounded-sm bg-lamplight/40 text-inherit outline outline-1 outline-lamplight">{f.text}</mark>
+                        : <span key={f.start} data-start={f.start}>{f.text}</span>)
+                      : <span key={s.start} data-start={s.start}>{s.text}</span>
                   ),
                 )}
               </p>

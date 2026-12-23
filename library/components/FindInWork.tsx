@@ -5,20 +5,23 @@
 import Link from "next/link";
 import { useState } from "react";
 import { findAction } from "@/app/works/[slug]/read/actions";
-import { findSummary, FIND_MAX_CHARS, type FindHit } from "@/lib/engine/find";
+import { findSummary, FIND_MARK_KEY, FIND_MAX_CHARS, type FindHit } from "@/lib/engine/find";
 
-export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; proof: boolean; base: string; here: number; onHere: (paragraph: number) => void }) {
+export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; proof: boolean; base: string; here: number; onHere: (paragraph: number, query: string) => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const [hits, setHits] = useState<FindHit[]>([]);
+  const [asked, setAsked] = useState("");
+  // L30: the chapter a hit opens marks the words in that paragraph; the words go by this tab's session store, not the address
+  const handOver = (h: FindHit) => { try { window.sessionStorage.setItem(FIND_MARK_KEY, JSON.stringify({ slug, position: h.position, paragraph: h.paragraph, query: asked })); } catch { /* private mode: no mark */ } };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setHits([]); setSaid("Looking…");
     const r = await findAction(slug, text, proof).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
     setBusy(false);
     if (!r.ok) { setSaid(r.error); return; }
-    setSaid(findSummary(text, r.result)); setHits(r.result.hits);
+    setSaid(findSummary(text, r.result)); setHits(r.result.hits); setAsked(text);
   };
   const where = (h: FindHit) => `${h.chapter} · paragraph ${h.paragraph + 1}${h.count > 1 ? ` · ${h.count} times` : ""}`;
   const item = "block w-full rounded px-2 py-1.5 text-left text-paper hover:bg-timber/40";
@@ -36,8 +39,8 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
           {hits.map((h) => (
             <li key={`${h.position}:${h.paragraph}`}>
               {h.position === here
-                ? <button type="button" onClick={() => onHere(h.paragraph)} className={item}>{where(h)} <span className="text-sandstone">· this chapter</span></button>
-                : <Link href={`${base}?ch=${h.position}&para=${h.paragraph}`} className={item}>{where(h)}</Link>}
+                ? <button type="button" onClick={() => onHere(h.paragraph, asked)} className={item}>{where(h)} <span className="text-sandstone">· this chapter</span></button>
+                : <Link href={`${base}?ch=${h.position}&para=${h.paragraph}`} onClick={() => handOver(h)} className={item}>{where(h)}</Link>}
             </li>
           ))}
         </ol>

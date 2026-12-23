@@ -1335,6 +1335,22 @@ await axeCheck("375px reading room gate just returned");
   await p21.waitForURL(/ch=3&para=4/);
   await p21.waitForFunction(() => document.activeElement?.getAttribute("data-para") === "4");
   const h27 = ((await p21.locator("h1").first().textContent()) ?? "").trim();
+  // L30: the found words in that paragraph are marked for a moment, then the mark goes (nothing saved)
+  const marks30 = await p21.locator("[data-para='4'] [data-find-mark]").allTextContents();
+  const elsewhere30 = await p21.locator("[data-find-mark]").count();
+  await p21.evaluate(axeSource);
+  const bad30 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  await p21.waitForFunction(() => !document.querySelector("[data-find-mark]"), null, { timeout: 12000 });
+  const left30 = await p21.evaluate(() => sessionStorage.getItem("soj:find-mark"));
+  // and from a hit in the chapter already open
+  await p21.getByText("Contents", { exact: true }).first().click();
+  await p21.getByRole("searchbox", { name: "Find in this work" }).fill("the reading room");
+  await p21.getByRole("searchbox", { name: "Find in this work" }).press("Enter");
+  await p21.locator("[data-find-hits] button", { hasText: "paragraph 2" }).click();
+  await p21.locator("[data-para='1'] [data-find-mark]").first().waitFor();
+  const here30 = await p21.locator("[data-para='1'] [data-find-mark]").allTextContents();
+  if (marks30.length !== 6 || !marks30.every((m) => m === "manuscript arrives") || elsewhere30 !== 6 || bad30.length || left30 !== null || here30.length !== 6 || !here30.every((m) => m === "the reading room")) { failures++; console.log(`✗ Find in this work's marks: ${JSON.stringify(marks30)} (${elsewhere30} on the page) here ${JSON.stringify(here30)} left ${left30} axe ${bad30.map((v) => v.id).join(",")}`); }
+  else console.log(`✓ The paragraph a find opens marks its ${marks30.length} places for a moment, then clears; a hit in this chapter marks too (axe clean)`);
   await p21.goto(`${BASE}/works/placeholder-work-three/proof`);
   await p21.getByText("Contents", { exact: true }).first().click();
   await p21.getByRole("searchbox", { name: "Find in this work" }).fill("zebra");
