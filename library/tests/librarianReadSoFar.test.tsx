@@ -34,7 +34,7 @@ describe("How long have I read this book? (C177)", () => {
   });
   it("the work page and reading room pass own time; the proof copy doesn't", () => {
     expect(readFileSync("app/works/[slug]/page.tsx", "utf8")).toContain("readMs: myHours[work.slug] ?? 0, // C177");
-    expect(readFileSync("components/ReaderView.tsx", "utf8")).toContain("...(proof ? {} : { readMs: readMs ?? 0 })");
+    expect(readFileSync("components/ReaderView.tsx", "utf8")).toContain("...(proof ? {} : { readMs: readMs ?? 0, loan: roomLoan(data) })");
   });
 });
 

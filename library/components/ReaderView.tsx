@@ -14,7 +14,7 @@ import { formatDuration, minutesFor } from "@/lib/engine/readingTime";
 import { useSessionTracker } from "./useSessionTracker";
 import { AskLibrarian } from "./AskLibrarian";
 import { highlightSavedStatus, liveBookCount, noteSavedStatus, previewBookCount, previewByChapter, removedStatus, shortNotesLine, notesInChaptersLine, sumCounts, elsewhereLine, type AnnotationCount } from "@/lib/notesCount";
-import { librarianFacts } from "@/lib/librarian";
+import { librarianFacts, roomLoan } from "@/lib/librarian";
 import { wordsBeforeChapter } from "@/lib/reader";
 import { outsideCanonNote } from "@/lib/canon";
 import { EndOfChapter } from "./EndOfChapter";
@@ -429,7 +429,7 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
               : bookAnnotations ? () => liveCount(notes, highlights) : undefined}
             // C199: which chapters hold own notes — the Contents drawer's counts, this chapter live.
             notesWhere={proof ? undefined : () => notedChapters.map((c) => c.title)}
-            facts={librarianFacts({ chapters, bookmarkOffset: wordsBeforeChapter(chapters, chapter.position) + behind, wpm, usualMinutesPerDay: minutesPerDay, ...(proof ? {} : { readMs: readMs ?? 0 }) })}
+            facts={librarianFacts({ chapters, bookmarkOffset: wordsBeforeChapter(chapters, chapter.position) + behind, wpm, usualMinutesPerDay: minutesPerDay, ...(proof ? {} : { readMs: readMs ?? 0, loan: roomLoan(data) }) })}
           />
         </div>
 

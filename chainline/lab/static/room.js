@@ -255,7 +255,7 @@ if (page === "reader") {
     if (r.status === 200) { marknotes = r.data.notes || {}; $("#bmtext").value = r.data.note; $("#bmmsg").textContent = r.data.note ? "Note saved." : "Note cleared."; }
     else $("#bmmsg").textContent = r.data.error || "That didn't save.";
   };
-  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
+  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; $("#findf").hidden = false; marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
   $("#bm").onclick = async () => {
     const r = await api("/api/bookmarks", {book, n, on: !marks.includes(n)});
     if (r.status === 200) { marks = r.data.pages; marknotes = r.data.notes || {}; drawMark(); } else toast(r.data.message || r.data.error || "That didn't save.");
@@ -275,6 +275,18 @@ if (page === "reader") {
     $("#tocbox").hidden = false;
     (document.querySelector(".tocitem[aria-current]") || $("#tocclose")).focus();
   }
+  // CL62: find words in this book: the room answers with page numbers, never text; the words aren't kept
+  $("#findf").onsubmit = async e => {
+    e.preventDefault();
+    const say = t => { $("#findmsg").textContent = t; }, text = $("#findt").value.trim();
+    $("#findlist").innerHTML = ""; say("Looking…");
+    const {status, data} = await api("/api/find", {book, text});
+    if (status !== 200) { say(data.message || data.error || "That search didn't work."); return; }
+    const where = data.free_only ? " in the free pages" : "", many = data.found > data.pages.length;
+    say(data.found ? `“${text}” is on ${data.found} page${data.found === 1 ? "" : "s"}${where}${many ? `; the first ${data.pages.length} are below` : ""}.` : `“${text}” isn't ${data.free_only ? "in the free pages" : "in this book"}.`);
+    $("#findlist").innerHTML = data.pages.map(h => `<li><button type="button" class="tocitem" data-p="${esc(h.page)}"><span class="tt">Page ${esc(h.page + 1)}</span><span class="tm">${esc(h.chapter)}${h.count > 1 ? ` · ${esc(h.count)} times` : ""}</span></button></li>`).join("");
+    $("#findlist").querySelectorAll("button").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
+  };
   function closeContents() { $("#tocbox").hidden = true; $("#toc").focus(); }
   $("#toc").onclick = openContents;
   $("#tocclose").onclick = closeContents;

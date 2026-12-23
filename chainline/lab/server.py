@@ -22,6 +22,7 @@ import secrets
 import sys
 import threading
 import time
+import unicodedata
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,6 +49,8 @@ PACE_SECONDS = 8        # then one page every 8 seconds
 HOURLY_LIMIT = 150      # more pages than this in an hour pauses the account
 PUBLIC_CODE = 0         # mark used for the free first pages
 QUOTE_MAX = 280         # characters in a quote card
+FINDS_AN_HOUR = 40      # "Find in this book" searches per reader per hour
+FIND_SHOWN = 50         # pages listed for one search
 QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
 BOOKMARKS_PER_BOOK = 20
 BOOKMARK_NOTE_MAX = 80  # CL35: a reader's own note on a bookmark, plain text
@@ -124,6 +127,7 @@ class Room:
         self.sessions = {}   # sid -> {reader, font, exp, device}
         self.buckets = {}    # reader or ip -> [tokens, last time]
         self.hourly = {}     # reader -> list of times
+        self.finds = {}      # reader -> list of search times (CL62)
         self.keys = {}       # book -> page key, derived once
         self.words = {}      # page id -> (words, canon words), kept in memory for tracing
 
@@ -495,6 +499,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "origin"})
         if path == "/api/login":
             return self.login(b)
+        if path == "/api/find":
+            return self.find(b)
         if path == "/api/logout":
             sid, s = self.session()
             if s:
@@ -814,6 +820,36 @@ class Handler(BaseHTTPRequestHandler):
                         "minutes": minutes(sum(w for w, ch in zip(words, raw) if ch == c))})
         return self.send(200, {"chapters": out, "pages": meta["pages"]})
 
+    def find(self, b):
+        """CL62: find words in a book, over the pages this reader may open. Replies with page numbers, chapters and
+        how many times, never the book's text. A POST, so the words stay out of any web address or server log; the
+        room logs that a search was made, not what for."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin", "message": "Sign in to find words in this book."})
+        slug = b.get("book")
+        meta = ROOM.metas.get(slug) if isinstance(slug, str) else None
+        if not meta:
+            return self.send(404, {"error": "No such book."})
+        text = " ".join(b["text"].split()) if isinstance(b.get("text"), str) else ""
+        want = find_tokens(text)
+        if len(text) > 60 or sum(map(len, want)) < 2:
+            return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
+        rid, now = s["reader"], time.time()
+        with LOCK:
+            times = [t for t in ROOM.finds.get(rid, []) if now - t < 3600]
+            if len(times) >= FINDS_AN_HOUR:
+                return self.send(429, {"error": f"That's {FINDS_AN_HOUR} searches this hour. Try again in {max(1, int((3600 - now + times[0]) // 60))} min."})
+            ROOM.finds[rid] = times + [now]
+        whole = holding(readers()[rid], slug)["open"]
+        upto = meta["pages"] if whole else min(meta["pages"], meta.get("free_pages", 0))
+        raw = chapter_pages(slug)
+        at = {c: i for i, c in enumerate(sorted(set(raw)))}
+        hits = [{"page": n, "count": k, "chapter": meta["chapters"][at[raw[n]]] if at[raw[n]] < len(meta["chapters"]) else f"Chapter {at[raw[n]] + 1}"}
+                for n, k in find_pages(slug, want, upto)]
+        log("find", reader=rid, book=slug, pages=len(hits))
+        return self.send(200, {"pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole})
+
     def your_room(self):
         sid, s = self.session()
         if not s:
@@ -1122,7 +1158,8 @@ class Handler(BaseHTTPRequestHandler):
             if not mine:
                 goals.pop(rid, None)
             save("goals.json", goals)
-        log("goal_set" if day else "goal_cleared", reader=rid, book=slug)
+        # CL61: the date goes in the log, so days already read keep the share they were read against
+        log("goal_set" if day else "goal_cleared", reader=rid, book=slug, **({"date": day} if day else {}))
         place = progress_of(rid).get(slug)
         g = goal_view(day, slug, place["page"] if place else 0) if day else None
         return self.send(200, {"ok": True, "goal": g})
@@ -1508,6 +1545,36 @@ def chapter_pages(slug):
     return ROOM.words[key]
 
 
+def find_tokens(text):
+    """CL62: the words of a text for finding: small letters, accents and apostrophe styles evened out,
+    hyphens and dashes as spaces."""
+    t = unicodedata.normalize("NFKD", text.replace(marks.NBSP, " ").replace("\u2019", "'").replace("\u2018", "'").lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.findall(r"[^\W_]+(?:'[^\W_]+)*", t)
+
+
+def find_pages(slug, want, upto):
+    """CL62: [(page, times)] where these words stand together, in order, inside one paragraph, on the first `upto`
+    pages. The last word may be the start of a longer one (3 letters or more). A word that has a twin in this book
+    finds both forms, because readers' copies differ in which they show."""
+    if not want:
+        return []
+    twin = lambda w: ROOM.swaps[slug].canon(w)
+    key = "find:" + slug
+    if key not in ROOM.words:
+        ROOM.words[key] = [[find_tokens("".join(run[0] for run in para)) for para in ROOM.page(slug, n)["paras"]]
+                           for n in range(ROOM.metas[slug]["pages"])]
+    head, tail = [twin(w) for w in want[:-1]], want[-1]
+    ends = lambda w: twin(w) == twin(tail) or (len(tail) >= 3 and w.startswith(tail))
+    k, out = len(want), []
+    for n, paras in enumerate(ROOM.words[key][:upto]):
+        c = sum(1 for p in paras for i in range(len(p) - k + 1)
+                if ends(p[i + k - 1]) and all(twin(p[i + j]) == head[j] for j in range(k - 1)))
+        if c:
+            out.append((n, c))
+    return out
+
+
 def reading_days(rid):
     """One reader's last 14 days from room.log: (days, pages a day, times the gate refused them, words on those pages)."""
     days = [time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * k)) for k in range(13, -1, -1)]
@@ -1680,13 +1747,14 @@ def goal_marks(rid, goals, days):
 
 
 def goal_days(rid, slug, day, days, today=None):
-    """CL51: for each of `days` (the "Your reading" strip) from the day the "Finish by" day was last set up to
+    """CL51: for each of `days` (the "Your reading" strip) from the day a "Finish by" day was set up to
     today and the day itself: did that day's reading of the book reach that day's share? The share is CL47's,
     seen from the end of that day: (time left from the place the reader ended the day at + time read that day)
-    over the days left, that day counting. Today's entry is the reading page's own verdict. {day: {...}}."""
+    over the days left, that day counting. Today's entry is the reading page's own verdict. {day: {...}}.
+    CL61: each day is judged by the day in force when it ended, so moving the day keeps the marks already made;
+    clearing it starts afresh. A log line from before CL61 has no date, so nothing before it can be judged."""
     today = today or time.strftime("%Y-%m-%d")
-    goal = datetime.date.fromisoformat(day)
-    set_day, pages, last = None, {}, {}
+    force, pages, last = {}, {}, {}  # force: the date it was set on -> the "Finish by" day from then on
     p = DATA / "room.log"
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():
@@ -1700,25 +1768,30 @@ def goal_days(rid, slug, day, days, today=None):
                 continue
             d = str(e.get("t", ""))[:10]
             if e.get("event") == "goal_set":
-                set_day = d
-            elif e.get("event") == "goal_cleared":
-                set_day = None
+                if not e.get("date"):
+                    force.clear()
+                force[d] = e.get("date")
+            elif e.get("event") in ("goal_cleared", "goal_finished"):
+                force.clear()
             elif e.get("event") == "page" and isinstance(e.get("page"), int):
                 pages.setdefault(d, set()).add(e["page"])
                 last[d] = e["page"]
     w, top = page_words(slug), ROOM.metas[slug]["pages"] - 1
-    start = set_day or today
+    force = force or {today: day}
+    force[max(force)] = day  # what the room holds now
     out, ended = {}, sorted(last.items())
     for d in sorted(days):
         # where the reader ended day d: their last page that day, else where they ended the day before
         prior = [n for k, n in ended if k <= d]
         place = prior[-1] if prior else 0
-        if d < start or d > today or datetime.date.fromisoformat(d) > goal:
+        since = [k for k in force if k <= d]
+        goal = force[max(since)] if since else None  # None: not set yet, or set before the log kept the date
+        if not goal or d > today or d > goal:
             continue
         left = book_minutes_left(slug, min(max(0, place), top))
         seen = pages.get(d, set())
         read = minutes(sum(w[k] for k in seen if 0 <= k < len(w))) if seen else 0
-        share = -(-(left + read) // ((goal - datetime.date.fromisoformat(d)).days + 1))
+        share = -(-(left + read) // ((datetime.date.fromisoformat(goal) - datetime.date.fromisoformat(d)).days + 1))
         out[d] = {"met": read >= share, "read_min": read, "share_min": share}
     return out
 

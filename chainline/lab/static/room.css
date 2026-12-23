@@ -207,6 +207,9 @@ ul.plain li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .bmnote .btn{color:inherit;border-color:currentColor;flex:none;font-family:Literata,Georgia,serif;font-weight:400}
 .bmmsg{display:block;margin-top:4px;font-weight:400}
 .bmmsg:empty{display:none}
+.bmnote.find{margin:14px 0 6px}
+.bmnote.find .bmmsg{font-size:14px}
+.bmnote.find ol{list-style:none;margin:0;padding:0}
 .quiet li,.soon li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:4px 0}
 .quiet li .btn,.soon li .btn{margin-left:auto}
 /* CL40: back to the furthest page, under the chapter's time left */

@@ -593,6 +593,32 @@ def pages_check(base, slug, b_pages):
               "a day to finish by" in g_line and "(3 days, today counts)." in g_line
               and ("On track today." in g_line or "more today to stay on track." in g_line) and g_focus == "date" and not res_g and g_over <= 0 and g_after.strip() == "",
               f"{g_line!r} focus {g_focus} axe {res_g} overflow {g_over} after {g_after!r}")
+        # QA103: find in this book, from the Contents drawer (CL62), as a reader partway through
+        gp.goto(base + f"/read?book={slug}&p=1", wait_until="networkidle")
+        gp.wait_for_selector(".text p:nth-child(2)", timeout=20000)
+        gp.click("#toc")
+        gp.wait_for_selector("#findf:not([hidden])")
+        gp.fill("#findt", "paragraph 12 of chapter")
+        gp.keyboard.press("Enter")
+        gp.wait_for_selector("#findlist button")
+        f_msg, f_items = gp.inner_text("#findmsg"), gp.eval_on_selector_all("#findlist button", "e => e.map(x => [x.dataset.p, x.innerText])")
+        gp.add_script_tag(content=axe)
+        res_fd = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        fd_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "find-in-this-book.png"))
+        gp.fill("#findt", "zebra")
+        gp.click("#findf button[type=submit]")
+        gp.wait_for_function("document.querySelector('#findmsg').textContent.includes('isn')")
+        f_none, f_left = gp.inner_text("#findmsg"), gp.locator("#findlist button").count()
+        gp.fill("#findt", "paragraph 12 of chapter")
+        gp.keyboard.press("Enter")
+        gp.wait_for_selector("#findlist button")
+        gp.locator("#findlist button").nth(1).click()
+        gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[1][0]) + 1} of')", timeout=20000)
+        check("Contents has 'Find in this book': it says how many pages, lists each with its chapter, and a tap opens the page (axe clean, no sideways scroll at 375px)",
+              f_msg == "“paragraph 12 of chapter” is on 3 pages." and len(f_items) == 3 and "Placeholder chapter 1" in f_items[0][1] and f_none == "“zebra” isn't in this book." and f_left == 0
+              and gp.is_hidden("#tocbox") and not res_fd and fd_over <= 0, f"{f_msg!r} {f_items} {f_none!r} axe {res_fd} overflow {fd_over}")
         # QA102: a reader who has met today's share sees tomorrow's (CL60)
         tp = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True).new_page()
         tp.goto(base + "/", wait_until="networkidle")
@@ -1552,6 +1578,70 @@ def main():
               before_b["track"]["on_track"] is False and before_b["track"]["tomorrow_min"] is None
               and after_b["track"]["on_track"] is True and after_b["track"]["tomorrow_min"] == -(-after_b["left_min"] // 2) >= 1
               and last_day["tomorrow_min"] is None, f"{before_b['track']} -> {after_b['track']} left {after_b['left_min']} | on the day {last_day}")
+
+        # CL61: moving a "Finish by" day keeps the marks already made, each day judged by the day in force then
+        import types
+        import server as _srv  # noqa: E402
+        keep_room, keep_data = _srv.ROOM, _srv.DATA
+        dd = lambda k: (today - _dt.timedelta(days=k)).isoformat()
+        def marks_of(events, now_day):
+            box = Path(tempfile.mkdtemp())
+            (box / "room.log").write_text("".join(json.dumps({"t": f"{dd(k)} 10:00:00", "reader": "r", "book": "bk", **e}) + "\n" for k, e in events), encoding="utf-8")
+            _srv.ROOM = types.SimpleNamespace(words={"words:bk": [230] * 10}, metas={"bk": {"pages": 10}})
+            _srv.DATA = box
+            try:
+                got = _srv.goal_days("r", "bk", now_day, [dd(k) for k in range(13, -1, -1)], today.isoformat())
+                return {k: got[dd(k)]["met"] for k in range(13, -1, -1) if dd(k) in got}
+            finally:
+                _srv.ROOM, _srv.DATA = keep_room, keep_data
+                shutil.rmtree(box)
+        pg_ev = lambda k, *ns: [(k, {"event": "page", "page": n}) for n in ns]
+        setg = lambda k, until: (k, {"event": "goal_set", "date": dd(until)})
+        # a tight day (2 days for 11 min) missed at 2 min read; moved a day before now to five days on, then met
+        moved = marks_of([setg(3, 2), *pg_ev(3, 0, 1), setg(1, -5), *pg_ev(1, 2, 3)], dd(-5))
+        lapsed = marks_of([setg(5, 4), setg(1, -5), *pg_ev(1, 0, 1, 2)], dd(-5))
+        cleared = marks_of([setg(3, -5), *pg_ev(3, 0, 1, 2), (2, {"event": "goal_cleared"}), setg(1, -5)], dd(-5))
+        legacy = marks_of([(3, {"event": "goal_set"}), *pg_ev(3, 0, 1, 2), (1, {"event": "goal_set"})], dd(-5))
+        check("moving a 'Finish by' day keeps the marks already made, each day judged by the day in force then; days after a lapsed day aren't judged; clearing starts afresh; old log lines without a date behave as before",
+              moved == {3: False, 2: False, 1: True, 0: False} and lapsed == {5: False, 4: False, 1: True, 0: False}
+              and cleared == {1: False, 0: False} and legacy == {1: False, 0: False}, f"moved {moved} lapsed {lapsed} cleared {cleared} legacy {legacy}")
+        set_lines = [json.loads(l) for l in (room / "data" / "room.log").read_text(encoding="utf-8").splitlines() if '"goal_set"' in l and rr_id in l]
+        check("the log keeps the date a reader set", set_lines[-1].get("date") == day3, str(set_lines[-1]))
+
+        # CL62: find in this book: page numbers and chapters only, over the pages the reader may open
+        call(desk, "/api/desk/add", {"name": "Find Reader", "email": "find@example.com", "password": "findpass12"})
+        fr_id = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Find Reader")["id"]
+        call(desk, "/api/desk/accessible", {"id": fr_id, "on": True})  # real text, so the test can read the page it is sent to
+        fr = client()
+        call(fr, "/api/login", {"email": "find@example.com", "password": "findpass12", "device": "find-phone"})
+        find = lambda text, cl=fr, bk=slug: call(cl, "/api/find", {"book": bk, "text": text})
+        st_f, one = find("Paragraph 12 of  CHAPTER 2")
+        hit = one["pages"][0] if one.get("pages") else {}
+        on_page = " ".join("".join(r[0] for r in p) for p in open_page(fr, slug, hit.get("page", 0)).get("paras", [])).replace("\u00a0", " ")
+        a1, a2 = find("somebody reading it")[1], find("someone reading it")[1]
+        part, inner = find("manuscr")[1]["found"], find("uscript")[1]["found"]
+        curly = [find(x)[1]["found"] for x in ("author\u2019s desk", "author's desk")]
+        st_none, none = find("zebra crossing")
+        bad = [find(x)[0] for x in ("a", "", "  ?! ", "x" * 61, None, ["a", "b"])]
+        st_anon_f, st_book_f = find("manuscript", anon)[0], find("manuscript", bk="no-such-book")[0]
+        check("find in this book gives the page and chapter of a phrase, however it is typed; a word with a twin finds both forms; the start of a word counts, the middle doesn't",
+              st_f == 200 and one["found"] == 1 and hit["chapter"] == "Placeholder chapter 2" and hit["count"] == 1 and "paragraph 12 of chapter 2." in on_page
+              and a1 == a2 and a1["found"] > 1 and part == b["pages"] and inner == 0 and curly[0] == curly[1] > 0 and st_none == 200 and none["found"] == 0,
+              f"{one} twin {a1.get('found')}/{a2.get('found')} part {part} inner {inner} curly {curly} none {none}")
+        call(desk, "/api/desk/holding", {"id": fr_id, "book": other_slug_g, "kind": "own"})  # now holds only the other book
+        shut = find("manuscript")[1]
+        free_n = next(x for x in shelf if x["slug"] == slug)["free_pages"]
+        later = find("paragraph 12 of chapter 2")[1]
+        check("a reader without the book finds words in its free pages only, and nothing says there is more",
+              shut["free_only"] is True and shut["found"] == free_n and all(x["page"] < free_n for x in shut["pages"]) and later == {"pages": [], "found": 0, "free_only": True},
+              f"{shut['found']} of {free_n} free; later chapter {later}")
+        codes = []
+        while len(codes) < 45 and 429 not in codes:
+            codes.append(find("manuscript")[0])
+        flog = [l for l in (room / "data" / "room.log").read_text(encoding="utf-8").splitlines() if '"find"' in l]
+        check("find needs a sign-in, a real book and 2 to 60 characters; 40 an hour; the log says a search was made, not the words",
+              st_anon_f == 401 and st_book_f == 404 and bad == [400] * 6 and codes[-1] == 429 and len(flog) == 40
+              and not any(w in l for l in flog for w in ("manuscript", "zebra", "somebody")), f"{st_anon_f} {st_book_f} {bad} {codes[-1]} after {len(flog)}; {flog[-1]}")
 
         # CL52: the end-of-book card says whether the reader finished by their day
         call(sr_, "/api/room/goal", {"book": slug, "date": day3})

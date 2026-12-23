@@ -1,6 +1,6 @@
 // Builds what the librarian needs to answer questions about one book.
 import { DUE_QUESTION, hasNotes, hasNotesWhere, hasReadSoFar, NOTES_QUESTION, NOTES_WHERE_QUESTION, READ_SO_FAR_QUESTION, SERIES_QUESTION, NEXT_IN_SERIES_QUESTION, type DueAnswer, type ReaderContext, type SeriesFacts } from "./engine/ask";
-import type { Loan } from "./engine/checkout";
+import { MAX_RENEWALS, type Loan, type LoanPeriod } from "./engine/checkout";
 import { finishBeforeDue, renewFinish, slipFor } from "./loanDesk";
 import { locateBookmark, type ChapterLengths } from "./reader";
 
@@ -17,6 +17,13 @@ export interface LibrarianFacts {
   series?: SeriesFacts;
   /** L25: the reader's open loan of this work; null when it isn't out to them, absent where the loan isn't known. */
   loan?: Loan | null;
+}
+
+/** L26: the reading room's open loan as the librarian needs it; undefined where the room doesn't know it (the proof copy). */
+export function roomLoan(d: { loanId: string; dueAt: number; period?: LoanPeriod; renewalsLeft?: number; borrowedAt?: number }): Loan | undefined {
+  if (!d.loanId || !(d.dueAt > 0) || !d.period) return undefined;
+  return { id: d.loanId, workId: "", readerId: "", period: d.period, borrowedAt: d.borrowedAt ?? 0, dueAt: d.dueAt, returnedAt: null,
+    renewals: MAX_RENEWALS - (d.renewalsLeft ?? MAX_RENEWALS), bookmark: { chapterIndex: 0, wordOffset: 0 } };
 }
 
 /** L25: the slip's verdict (L19) and the desk's renewal line (L23) as they stand at `now`; null once the loan is over. */

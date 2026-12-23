@@ -1304,6 +1304,22 @@ await axeCheck("375px reading room gate just returned");
     : said25.startsWith("Yes. About ");
   if (!ok25 || bad25.length || over25 > 0) { failures++; console.log(`✗ Librarian, before it's due: "${said25}" slip "${slip}" axe ${bad25.map((v) => v.id).join(",")} overflow ${over25}`); }
   else console.log(`✓ The librarian answers "Can I finish it before it's due?" ("${said25}"), axe clean at 375px`);
+  // L26: the reading room's librarian answers the same, from the page the reader is on; the proof copy doesn't offer it
+  await p21.goto(`${BASE}/works/placeholder-work-two/read`);
+  // scroll there first, as a reader does: the words passed on the way add the "How long is left in this book?" chip, which moves the others
+  await p21.getByRole("heading", { name: "Ask the librarian" }).scrollIntoViewIfNeeded();
+  await p21.getByRole("button", { name: "How long is left in this book?" }).waitFor();
+  await p21.getByRole("button", { name: "Can I finish it before it's due?" }).click();
+  const fig26 = p21.locator("figure", { hasText: "You asked: Can I finish it before it's due?" }).first();
+  await fig26.waitFor();
+  const said26 = ((await fig26.locator("p").textContent()) ?? "").trim();
+  await p21.evaluate(axeSource);
+  const bad26 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  await p21.goto(`${BASE}/works/placeholder-work-two/proof`);
+  const askThere = await p21.getByRole("heading", { name: "Ask the librarian" }).count();
+  const inProof = await p21.getByRole("button", { name: "Can I finish it before it's due?" }).count();
+  if (!/^(Yes|Not in the time left)\. About .+ before it's due\./.test(said26) || (said26.startsWith("Not") && !said26.includes(renewLine.split(": ")[0])) || !askThere || inProof || bad26.length) { failures++; console.log(`✗ Reading room librarian, before it's due: "${said26}" vs "${said25}" proof ${askThere}/${inProof} axe ${bad26.map((v) => v.id).join(",")}`); }
+  else console.log(`✓ The reading room's librarian answers it from the page the reader is on ("${said26.slice(0, 60)}…"); the proof copy doesn't offer it`);
   // L24: the card's On loan now says the same under that loan
   await p21.goto(`${BASE}/card`);
   const onCard24 = p21.locator("section[aria-labelledby='on-loan'] li", { hasText: "Placeholder Work Two" }).locator("[data-renew-finish]");

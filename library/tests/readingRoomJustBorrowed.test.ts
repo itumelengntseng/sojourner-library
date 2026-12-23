@@ -19,6 +19,6 @@ describe("reading room — Just borrowed line (C147)", () => {
     expect(readFileSync("components/ReaderView.tsx", "utf8")).toContain("{!proof && <JustBorrowedLine borrowedAt={data.borrowedAt} dueAt={data.dueAt} hasBookmark={!!data.bookmark} />}");
     const room = readFileSync("lib/readingRoom.ts", "utf8");
     expect(room).toContain("borrowedAt: loan.borrowedAt,");
-    expect(room).toContain('select("id, due_at, bookmark_offset, renewals, borrowed_at")');
+    expect(room).toContain('select("id, due_at, bookmark_offset, renewals, borrowed_at, period")');
   });
 });

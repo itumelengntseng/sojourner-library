@@ -166,10 +166,16 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L25 (23 Dec) The work page's "Ask the librarian" answers "Can I finish it before it's due?" for a work on loan, with the slip's verdict (L19) and, when it won't fit, what renewing would change (L23). Acceptance: same functions as the slip and the desk; a chip on an open loan only; unit tests; QA step.
 - [x] QA102 (23 Dec) QA pass across both houses after CL59, CL60 and L25.
 
-### Ideas for run 35 (not started; each adds something a reader or Itu can use, or fixes a defect)
-- CL61 (defect) Moving a "Finish by" day wipes the reader's marks and run (CL51): days count only from the last time a day was set. Keep the date in the room's `goal_set` log line and judge each past day against the day in force then. Acceptance: moving the day keeps earlier marks; clearing it, then setting one, starts afresh; log lines from before the change behave as now.
-- CL62 Find in this book: a signed-in reader searches the pages they may open and gets page numbers with the chapter, each a jump. Acceptance: only pages open to that reader; no text in the reply beyond the reader's own words; limited per hour like pages, and logged; nothing for visitors beyond the free pages.
-- L26 The reading room's librarian also answers "Can I finish it before it's due?" (L25), from the page the reader is on; today it points to the loan desk. Acceptance: same function as the work page; no chip in the Keeper's proof copy; unit tests; QA step.
+### Proposals, run 35 (23 Dec; each adds something a reader or Itu can use, or fixes a defect)
+- [x] CL61 (23 Dec) (defect) Moving a "Finish by" day wipes the reader's marks and run (CL51): days count only from the last time a day was set. Keep the date in the room's `goal_set` log line and judge each past day against the day in force then. Acceptance: moving the day keeps earlier marks; clearing it, then setting one, starts afresh; log lines from before the change behave as now.
+- [x] CL62 (23 Dec) Find in this book: a signed-in reader searches the pages they may open and gets page numbers with the chapter, each a jump. Acceptance: only pages open to that reader; no text in the reply beyond the reader's own words; limited per hour like pages, and logged; nothing for visitors beyond the free pages.
+- [x] L26 (23 Dec) The reading room's librarian also answers "Can I finish it before it's due?" (L25), from the page the reader is on; today it points to the loan desk. Acceptance: same function as the work page; no chip in the Keeper's proof copy; unit tests; QA step.
+- [x] QA103 (23 Dec) QA pass across both houses after CL61, CL62 and L26.
+
+### Ideas for run 36 (not started; each adds something a reader or Itu can use)
+- CL63 Find across the shelf: from the front room, a signed-in reader finds a word in every book they may open, by book, each opening that book's own results. Acceptance: CL62's rules and its hourly limit, shared; closed books are searched in their free pages only.
+- CL64 The desk finds a word or phrase across all the books, with the sentence around it (the desk may read everything), so Itu can check how a word is used from one book to the next. Acceptance: desk-only; read-only; page, chapter and book on each line.
+- L27 Find in this work: the Library's reading room finds words in the work on loan and jumps to the paragraph. Acceptance: only while the loan is open (the Keeper's proof copy always); the same word rules as CL62; unit tests; QA step.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

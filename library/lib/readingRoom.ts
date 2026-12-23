@@ -6,7 +6,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { getWork } from "./catalogue";
 import { countWords } from "./engine/readingTime";
-import { MAX_RENEWALS, updateBookmark } from "./engine/checkout";
+import { MAX_RENEWALS, updateBookmark, type LoanPeriod } from "./engine/checkout";
 import { openLoan, parsePreviewLoans, PREVIEW_COOKIE, PREVIEW_READER, serializePreviewLoans, settleExpired } from "./loanDesk";
 import { cleanNote, locateBookmark, normaliseSelection, HIGHLIGHT_COLOURS, type Highlight, type HighlightColour, type MarginNote } from "./reader";
 import { supabaseServer } from "./supabase/server";
@@ -24,6 +24,8 @@ export interface ReadingData {
   renewalsLeft?: number;
   /** C147: when the open loan was taken out (missing in the proof copy). */
   borrowedAt?: number;
+  /** L26: the open loan's period, so the room's librarian can say what renewing would change (missing in the proof copy). */
+  period?: LoanPeriod;
   title: string;
   author: string;
   canonStatus: "canon" | "draft" | "apocrypha";
@@ -54,7 +56,7 @@ async function libraryLoan(supabase: Sb, slug: string, readerId: string) {
   const { data: work } = await supabase.from("works").select("id, title, author, canon_status, is_placeholder").eq("slug", slug).maybeSingle();
   if (!work) return null;
   await supabase.rpc("return_expired_loans");
-  const { data: loan } = await supabase.from("loans").select("id, due_at, bookmark_offset, renewals, borrowed_at")
+  const { data: loan } = await supabase.from("loans").select("id, due_at, bookmark_offset, renewals, borrowed_at, period")
     .eq("work_id", work.id).eq("reader_id", readerId).is("returned_at", null).gt("due_at", new Date().toISOString()).maybeSingle();
   return { work, loan };
 }
@@ -78,7 +80,7 @@ export async function loadReading(slug: string, position: number): Promise<Loade
     return {
       ok: true,
       data: {
-        mode: "preview", loanId: loan.id, dueAt: loan.dueAt, borrowedAt: loan.borrowedAt, renewalsLeft: Math.max(0, MAX_RENEWALS - loan.renewals), title: work.title, author: work.author, canonStatus: work.canonStatus, isPlaceholder: work.isPlaceholder,
+        mode: "preview", loanId: loan.id, dueAt: loan.dueAt, borrowedAt: loan.borrowedAt, period: loan.period, renewalsLeft: Math.max(0, MAX_RENEWALS - loan.renewals), title: work.title, author: work.author, canonStatus: work.canonStatus, isPlaceholder: work.isPlaceholder,
         chapter: { position: ch.position, title: ch.title, body: ch.body }, chapters,
         bookmark: hasBookmark ? locateBookmark(chapters, loan.bookmark.wordOffset) : null,
         notes: [], highlights: [],
@@ -107,6 +109,7 @@ export async function loadReading(slug: string, position: number): Promise<Loade
       mode: "library", loanId: found.loan.id as string, dueAt: Date.parse(found.loan.due_at as string),
       renewalsLeft: Math.max(0, MAX_RENEWALS - ((found.loan.renewals as number | undefined) ?? 0)),
       borrowedAt: found.loan.borrowed_at ? Date.parse(found.loan.borrowed_at as string) : undefined,
+      period: found.loan.period as LoanPeriod,
       title: found.work.title as string, author: withAuthor(found.work.author as string), isPlaceholder: found.work.is_placeholder !== false,
       canonStatus: found.work.canon_status as ReadingData["canonStatus"],
       chapter: { position: ch.position, title: ch.title, body: (text?.body_md as string | undefined) ?? "" },
