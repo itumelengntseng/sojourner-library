@@ -845,7 +845,10 @@ class Handler(BaseHTTPRequestHandler):
                           "finished": done.get(b["slug"]),
                           # CL43: partway through (opened, not finished): about how long is left in the book
                           "left_min": book_minutes_left(b["slug"], p["page"]) if p and not done.get(b["slug"]) else None,
-                          "goal": goal_view(my_goals[b["slug"]], b["slug"], p["page"] if p else 0) if b["slug"] in my_goals else None})
+                          "goal": goal_view(my_goals[b["slug"]], b["slug"], p["page"] if p else 0) if b["slug"] in my_goals else None,
+                          # CL48: on track today for that day, with the reading page's own figures (CL47)
+                          "track": on_track(my_goals[b["slug"]], b["slug"], p["page"] if p else 0, today_pages(s["reader"], b["slug"]))
+                          if b["slug"] in my_goals else None})
         marks_all = load("bookmarks.json", {}).get(s["reader"], {})
         bookmarks = []
         for b in ROOM.shelf:  # CL33: every bookmark, by book, with the chapter it sits in
@@ -1724,6 +1727,40 @@ def back_after_notes(notes, events):
     return out
 
 
+FINISH_SOON_DAYS = 7    # CL49: the Pulse lists "Finish by" days falling within this many days (today counts)
+
+
+def finishing_soon(timed, people, today):
+    """CL49: per book, the readers whose "Finish by" day falls within FINISH_SOON_DAYS (today counts), not passed,
+    book not finished, each with the day, the minutes a day it needs and whether today is on track (CL47's figures,
+    from the pages of that book they opened today in room.log). Soonest day first."""
+    seen = {}
+    for t, rid, slug, page in timed:
+        if t.startswith(today) and isinstance(page, int):
+            seen.setdefault((rid, slug), set()).add(page)
+    out = {}
+    for rid, mine in load("goals.json", {}).items():
+        if rid not in people:
+            continue
+        places = progress_of(rid)
+        done = finished_at(rid, places)
+        for slug, day in mine.items():
+            if slug not in ROOM.metas or done.get(slug):
+                continue
+            pl = places.get(slug)
+            at = min(pl["page"], ROOM.metas[slug]["pages"] - 1) if pl else 0
+            g = goal_view(day, slug, at, today)
+            if g["passed"] or g["days"] > FINISH_SOON_DAYS:
+                continue
+            tr = on_track(day, slug, at, seen.get((rid, slug), set()), today)
+            out.setdefault(slug, []).append({"reader": rid, "name": people[rid]["name"], "date": day, "days": g["days"],
+                                             "per_day": g["per_day"], "left_min": g["left_min"], "page": at + 1 if pl else None,
+                                             "on_track": tr["on_track"], "more_min": tr["more_min"]})
+    for v in out.values():
+        v.sort(key=lambda x: (x["date"], x["name"]))
+    return out
+
+
 def pulse():
     """Where signed-in readers stop: each reader's furthest page per book (from room.log),
     counted by chapter; and (CL31) who is reading now and pages per week.
@@ -1751,6 +1788,7 @@ def pulse():
     quiet = quiet_readers(timed, lasts, time.strftime("%Y-%m-%d"))
     returns = back_after_notes(qnotes, timed)
     people = load("readers.json", {})
+    finishing = finishing_soon(timed, people, time.strftime("%Y-%m-%d"))
     out = []
     for b in ROOM.shelf:
         slug, last = b["slug"], b["pages"] - 1
@@ -1777,6 +1815,7 @@ def pulse():
                                "chapter": titles[chs[min(q["furthest"], last)]] if chs[min(q["furthest"], last)] < len(titles) else "",
                                "last": q["last"], "days": q["days"]}
                               for q in quiet.get(slug, []) if q["reader"] in people],
+                    "finishing": finishing.get(slug, []),
                     "chapters": [{"title": t, "stopped": stopped[i], "reached": reached[i]} for i, t in enumerate(titles)]})
     return {"books": out, "active7": now["active7"], "active30": now["active30"], "week_starts": now["week_starts"]}
 

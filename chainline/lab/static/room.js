@@ -4,6 +4,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // CL43: minutes as "1 h 5 min" (the Library's form)
 const hm = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+const nobr = t => String(t).replace(/ /g, "\u00a0");  // a time never breaks across lines
 // CL46: a "Finish by" day as "Dec 25" (read as a calendar day, not a moment)
 const goalDay = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
@@ -382,7 +383,7 @@ if (page === "saga") {
 if (page === "room") {
   who();
   const when = t => t ? new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
-  async function draw(note) {
+  async function draw(note, focusGoal) {
     const {status, data} = await api("/api/room");
     if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
     const started = data.books.filter(b => b.page !== null), rest = data.books.filter(b => b.page === null);
@@ -392,13 +393,15 @@ if (page === "room") {
     const dayName = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
     // CL45: "Finish by <date>" on a book being read (or one with a date set), kept by the room
     const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const goalLine = g => !g ? "" : g.passed ? `${esc(dayName(g.date))} has passed: choose a new day, or clear it.`
-      : `About ${esc(hm(g.per_day))} a day to finish by ${esc(dayName(g.date))} (${esc(g.days)} day${g.days === 1 ? "" : "s"}, today counts).`;
+    // CL48: and whether today is on track, with the reading page's own figures (CL47)
+    const trackLine = t => !t ? "" : t.on_track ? " On track today." : ` About ${esc(nobr(hm(t.more_min)))} more today to stay on track.`;
+    const goalLine = (g, t) => !g ? "" : g.passed ? `${esc(dayName(g.date))} has passed: choose a new day, or clear it.`
+      : `About ${esc(hm(g.per_day))} a day to finish by ${esc(dayName(g.date))} (${esc(g.days)} day${g.days === 1 ? "" : "s"}, today counts).${trackLine(t)}`;
     const goalForm = b => b.finished || (b.page === null && !b.goal) ? "" : `<form class="goal" data-goal="${esc(b.slug)}">
       <label for="g-${esc(b.slug)}">Finish by<span class="sr"> (${esc(b.title)})</span></label>
       <span class="row"><input type="date" id="g-${esc(b.slug)}" value="${esc(b.goal ? b.goal.date : "")}" min="${iso(new Date())}" max="${iso(new Date(Date.now() + 365 * 86400000))}">
       <button class="btn small" type="submit">Set<span class="sr"> the day to finish ${esc(b.title)}</span></button>${b.goal ? `<button class="btn small" type="button" data-goalclear>Clear<span class="sr"> the day to finish ${esc(b.title)}</span></button>` : ""}</span>
-      <span class="facts goalline" aria-live="polite">${goalLine(b.goal)}</span></form>`;
+      <span class="facts goalline" aria-live="polite">${goalLine(b.goal, b.track)}</span></form>`;
     const row = b => `<tr><td><a href="/book?b=${encodeURIComponent(b.slug)}"><b>${esc(b.title)}</b></a><br>${esc(b.author)}</td>
       <td>${b.holding && b.holding.kind !== "open" ? `<b>${esc(b.holding.label)}</b><br>` : ""}${b.asked ? `Asked the author on ${esc(when(b.asked))}<br>`
         : b.holding && !b.holding.open ? `<button class="btn small" data-ask="${esc(b.slug)}">Ask the author<span class="sr"> for ${esc(b.title)}</span></button><br>` : ""}${b.page === null ? "Not started" : `${esc(b.pct)}% · page ${esc(b.page + 1)} of ${esc(b.pages)}`}${b.left_min ? `<br><span class="facts left">About ${esc(hm(b.left_min))} left in the book</span>` : ""}${goalForm(b)}${b.new_chapters ? `<br><b class="new">${esc(newWords(b.new_chapters))}</b>` : ""}
@@ -439,6 +442,10 @@ if (page === "room") {
       <label for="pwr">New password again</label><input id="pwr" type="password" autocomplete="new-password" minlength="8" required>
       <p id="pwmsg" aria-live="polite"></p><button class="btn go">Change password</button></form></section>`;
     notice($("#notice"));
+    if (focusGoal) {  // put focus back on the day's field in the same step the page is drawn
+      const again = document.querySelector(`form[data-goal="${CSS.escape(focusGoal)}"] input`);
+      if (again) again.focus();
+    }
     if ($("#ansf")) $("#ansf").onsubmit = async e => {  // CL41: answer the author's note, once
       e.preventDefault();
       const r = await api("/api/room/answer", {text: $("#anstext").value});
@@ -457,9 +464,7 @@ if (page === "room") {
       const send = async date => {
         const r = await api("/api/room/goal", {book: f.dataset.goal, date});
         if (r.status !== 200) { f.querySelector(".goalline").textContent = r.data.error || r.data.message || "That didn't save."; return; }
-        await draw(date ? "" : "The day is cleared.");
-        const again = document.querySelector(`form[data-goal="${CSS.escape(f.dataset.goal)}"] input`);
-        if (again) again.focus();
+        await draw(date ? "" : "The day is cleared.", f.dataset.goal);
       };
       f.onsubmit = e => { e.preventDefault(); send(f.querySelector("input").value); };
       const c = f.querySelector("button[data-goalclear]");
@@ -629,6 +634,10 @@ if (page === "desk") {
         <textarea id="qn-${esc(bk.slug)}" rows="2" maxlength="280"></textarea>
         <p class="row" style="margin-top:8px"><button class="btn small go" type="submit">Leave this note for all ${esc(bk.quiet.length)}</button></p>
         <div class="qconfirm" hidden></div><p class="qmsg" tabindex="-1" aria-live="polite"></p></form>` : "";
+    // CL49: readers whose "Finish by" day falls in the next 7 days, and whether today is on track
+    const soon = bk => (bk.finishing || []).length ? `<p class="kicker" style="margin:10px 0 4px">Finishing soon · ${esc(bk.finishing.length)} (a "Finish by" day in the next 7 days)</p>
+      <ul class="plain soon">${bk.finishing.map(f => `<li><span><b>${esc(f.name)}</b> · finish by ${esc(nobr(goalDay(f.date)))}${f.days === 1 ? " (today)" : ` (${esc(f.days)} days)`} · about ${esc(nobr(hm(f.per_day)))} a day · ${f.on_track ? "on track today" : `${esc(nobr(hm(f.more_min)))} more today to stay on track`}</span>
+        <button type="button" class="btn small" data-oner="${esc(f.reader)}">See ${esc(f.name)}<span class="sr"> in One reader</span></button></li>`).join("")}</ul>` : "";
     // CL36: how long a book takes readers, from first page to last
     const days = d => d < 1 ? "under a day" : `${d} day${d === 1 ? "" : "s"}`;
     const took = bk => `${esc(bk.finished30)} finished in the last 30 days · ${bk.finishers
@@ -640,6 +649,7 @@ if (page === "desk") {
         <p class="facts">${esc(bk.readers)} reader${bk.readers === 1 ? "" : "s"} · ${esc(bk.finished)} finished · ${esc(bk.active7)} reading in the last 7 days · ${esc(bk.active30)} in the last 30</p>
         <p class="facts">${took(bk)}</p>
         ${bk.notes_back && bk.notes_back.noted ? `<p class="facts notes-back">After your notes to readers gone quiet: ${esc(bk.notes_back.back)} of ${esc(ppl(bk.notes_back.noted))} came back and read on</p>` : ""}
+        ${soon(bk)}
         ${quiet(bk)}
         ${weeks(bk)}
         ${bk.readers ? `<ol class="bars">${bk.chapters.map((c, i) => `<li><span class="ct">${esc(i + 1)}. ${esc(c.title)}</span>

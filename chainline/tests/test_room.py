@@ -367,10 +367,17 @@ def pages_check(base, slug, b_pages):
         took_line = pg.inner_text("#pulse .pulse")
         check("the desk's pulse says how many finished in the last 30 days and how long first page to last took",
               "finished in the last 30 days · " in took_line and ("took " in took_line or "nobody has finished it" in took_line), took_line[:200])
+        # CL49 in the browser: a reader with a "Finish by" day in the next 7 days is listed under Finishing soon
+        soon_line = " ".join(pg.inner_text("#pulse .soon").split()) if pg.query_selector("#pulse .soon") else ""
+        if SHOTS and pg.query_selector("#pulse .soon"):
+            pg.locator("#pulse .soon").first.screenshot(path=str(Path(SHOTS) / "desk-finishing-soon.png"))
+        check("the desk's Pulse lists a reader finishing soon: their day, the minutes a day, and whether today is on track",
+              "finish by" in soon_line and "(3 days)" in soon_line and "a day" in soon_line
+              and ("on track today" in soon_line or "more today to stay on track" in soon_line), soon_line[:200])
         # CL38 in the browser: a reader gone quiet is listed, and "See" opens them in One reader
         qline = " ".join(pg.inner_text("#pulse .quiet").split()) if pg.query_selector("#pulse .quiet") else ""
-        if pg.query_selector("#pulse button[data-oner]"):
-            pg.click("#pulse button[data-oner]")
+        if pg.query_selector("#pulse .quiet button[data-oner]"):
+            pg.click("#pulse .quiet button[data-oner]")
             pg.wait_for_function("document.querySelector('#rdetail').textContent.includes('Gone Quiet Reader')")
         foc = pg.evaluate("document.activeElement && document.activeElement.id")
         answers_txt = pg.inner_text("#answers") if pg.query_selector("#answers") else ""
@@ -530,8 +537,9 @@ def pages_check(base, slug, b_pages):
         gp.click(f"form[data-goal='{slug}'] button[data-goalclear]")
         gp.wait_for_function(f"!document.querySelector(\"form[data-goal='{slug}'] button[data-goalclear]\")")
         g_after = gp.inner_text(f"form[data-goal='{slug}'] .goalline")
-        check("Your room sets 'Finish by' on a book being read: minutes a day to that day, then Clear (axe clean, no sideways scroll at 375px)",
-              "a day to finish by" in g_line and "(3 days, today counts)" in g_line and g_focus == "date" and not res_g and g_over <= 0 and g_after.strip() == "",
+        check("Your room sets 'Finish by' on a book being read: minutes a day to that day and whether today is on track (CL48), then Clear (axe clean, no sideways scroll at 375px)",
+              "a day to finish by" in g_line and "(3 days, today counts)." in g_line
+              and ("On track today." in g_line or "more today to stay on track." in g_line) and g_focus == "date" and not res_g and g_over <= 0 and g_after.strip() == "",
               f"{g_line!r} focus {g_focus} axe {res_g} overflow {g_over} after {g_after!r}")
         browser.close()
 
@@ -1349,13 +1357,36 @@ def main():
         day3 = (today + _dt.timedelta(days=2)).isoformat()
         call(mr, "/api/room/goal", {"book": slug, "date": day3})
         tr = open_page(mr, slug, at_pg).get("track") or {}
-        left_now = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug]["left_min"]
+        room_now = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug]
+        left_now, tr_room = room_now["left_min"], room_now.get("track", "missing")
         gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8"))
         gl[mr_id][slug] = (today - _dt.timedelta(days=1)).isoformat()  # a day that has since passed
         (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
         tr_passed = open_page(mr, slug, at_pg).get("track", "missing")
+        tr_room_passed = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug].get("track", "missing")
         call(mr, "/api/room/goal", {"book": slug, "date": ""})
         tr_none = open_page(mr, slug, at_pg).get("track", "missing")
+        tr_room_none = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug].get("track", "missing")
+        # CL49: the desk's Pulse lists readers whose "Finish by" day falls in the next 7 days, with today's verdict
+        call(mr, "/api/room/goal", {"book": slug, "date": day3})
+        call(qr, "/api/room/goal", {"book": slug, "date": (today + _dt.timedelta(days=10)).isoformat()})  # too far off to list
+        st_p_anon, _ = call(anon, "/api/desk/pulse")
+        soon_list = {x["slug"]: x for x in call(desk, "/api/desk/pulse")[1]["books"]}[slug].get("finishing", [])
+        tr_again = open_page(mr, slug, at_pg).get("track") or {}
+        soon_mr = [x for x in soon_list if x["reader"] == mr_id]
+        call(mr, "/api/room/goal", {"book": slug, "date": ""})
+        call(qr, "/api/room/goal", {"book": slug, "date": ""})
+        soon_after = {x["slug"]: x for x in call(desk, "/api/desk/pulse")[1]["books"]}[slug].get("finishing", [])
+        check("the desk's Pulse lists readers with a 'Finish by' day in the next 7 days, with the minutes a day and whether today is on track; not a day further off, not once cleared",
+              st_p_anon == 401 and len(soon_list) == 1 and len(soon_mr) == 1 and soon_mr[0]["name"] == "Minutes Reader"
+              and soon_mr[0]["date"] == day3 and soon_mr[0]["days"] == 3 and soon_mr[0]["per_day"] == -(-left_now // 3)
+              and soon_mr[0]["on_track"] == tr_again.get("on_track") and soon_mr[0]["more_min"] == tr_again.get("more_min")
+              and not [x for x in soon_after if x["reader"] == mr_id],
+              f"{st_p_anon} {soon_list} page {tr_again} after {soon_after}")
+        # CL48: Your room says the same about today as the reading page
+        check("Your room's 'Finish by' line says whether today is on track, with the reading page's own figures; nothing for a passed day or no day",
+              tr and tr_room == tr and tr_room_passed is None and tr_room_none is None,
+              f"room {tr_room} page {tr} | passed {tr_room_passed} | none {tr_room_none}")
         check("with a 'Finish by' day, a page says whether today's reading is on track: today's share = (time left + read today) over the days left; nothing for a passed day or no day",
               tr.get("date") == day3 and tr["read_min"] >= 1 and tr["share_min"] == -(-(left_now + tr["read_min"]) // 3)
               and tr["on_track"] == (tr["read_min"] >= tr["share_min"]) and tr["more_min"] == max(0, tr["share_min"] - tr["read_min"])
@@ -1476,6 +1507,7 @@ def main():
         try:
             pages_check(base, slug, b["pages"])
         except Exception as e:  # a broken page shows as a failure, not a crash
+            import traceback; traceback.print_exc()
             check("page checks ran", False, f"{type(e).__name__}: {str(e)[:300]}")
         srv.terminate()
         srv.wait()
