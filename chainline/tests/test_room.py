@@ -1321,6 +1321,30 @@ def main():
               len(rd["days"]) == 14 and rd["days"][-1]["pages"] == 3 == rd["pages"] and rd["minutes"] == max(1, -(-words3 // 230))
               and rq0["pages"] == 0 and rq0["minutes"] == 0 and len(rq0["days"]) == 14, f"{rd['pages']} pages, {rd['minutes']} min; {rq0['pages']}")
 
+        # CL47: the reading page says whether today's reading keeps the reader on track for their "Finish by" day
+        def open_page(cl, bk, n):
+            for _ in range(6):
+                st_x, x = call(cl, f"/api/page?book={bk}&n={n}")
+                if st_x == 200:
+                    return x
+                time.sleep(min(10, max(1, int((x or {}).get("retry", 2)))))
+            return {}
+        at_pg = call(mr, "/api/progress")[1][slug]["page"]
+        day3 = (today + _dt.timedelta(days=2)).isoformat()
+        call(mr, "/api/room/goal", {"book": slug, "date": day3})
+        tr = open_page(mr, slug, at_pg).get("track") or {}
+        left_now = {x["slug"]: x for x in call(mr, "/api/room")[1]["books"]}[slug]["left_min"]
+        gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8"))
+        gl[mr_id][slug] = (today - _dt.timedelta(days=1)).isoformat()  # a day that has since passed
+        (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
+        tr_passed = open_page(mr, slug, at_pg).get("track", "missing")
+        call(mr, "/api/room/goal", {"book": slug, "date": ""})
+        tr_none = open_page(mr, slug, at_pg).get("track", "missing")
+        check("with a 'Finish by' day, a page says whether today's reading is on track: today's share = (time left + read today) over the days left; nothing for a passed day or no day",
+              tr.get("date") == day3 and tr["read_min"] >= 1 and tr["share_min"] == -(-(left_now + tr["read_min"]) // 3)
+              and tr["on_track"] == (tr["read_min"] >= tr["share_min"]) and tr["more_min"] == max(0, tr["share_min"] - tr["read_min"])
+              and tr_passed is None and tr_none is None, f"{tr} left {left_now} | passed {tr_passed} | none {tr_none}")
+
         # CL24: the Finished shelf: books read to the last page, with the day
         rid2 = two["id"]
         st_last, _ = call(r2, f"/api/page?book={slug}&n={b['pages'] - 1}")

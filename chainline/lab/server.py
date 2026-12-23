@@ -1370,12 +1370,16 @@ class Handler(BaseHTTPRequestHandler):
         paras = ROOM.scramble(paras, font)
         gloss = [{"word": ROOM.scramble_text(w, font), "meaning": ROOM.scramble_text(m, font)} for w, m in used]
         log("page", reader=rid or "public", book=slug, page=n)
+        track = None
         if rid:
             save_place(rid, slug, n)
             note_read(rid)
+            day = load("goals.json", {}).get(rid, {}).get(slug)
+            if day:  # CL47: on track today for the "Finish by" day?
+                track = on_track(day, slug, n, today_pages(rid, slug))
         return self.send(200, {"n": n, "total": meta["pages"], "chapter": page["chapter"], "paras": paras, "gloss": gloss,
                                "lines": marks.chain_gaps(code), "code": f"{code:04d}", "accessible": every,
-                               "left_min": chapter_minutes_left(slug, n)})
+                               "left_min": chapter_minutes_left(slug, n), "track": track})
 
 
 def invite_key(token):
@@ -1571,6 +1575,35 @@ def goal_view(day, slug, page, today=None):
     left = book_minutes_left(slug, min(max(0, page), ROOM.metas[slug]["pages"] - 1))
     return {"date": day, "days": max(0, days), "passed": days < 1, "left_min": left,
             "per_day": -(-left // days) if days >= 1 else None}
+
+
+def today_pages(rid, slug, today=None):
+    """CL47: the distinct pages of one book a reader has opened today (from room.log)."""
+    today, seen = today or time.strftime("%Y-%m-%d"), set()
+    p = DATA / "room.log"
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if not line.startswith('{"t": "' + today) or rid not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("event") == "page" and e.get("reader") == rid and e.get("book") == slug and isinstance(e.get("page"), int):
+                seen.add(e["page"])
+    return seen
+
+
+def on_track(day, slug, page, pages_today, today=None):
+    """CL47: today's share of a "Finish by" day is (time left now + time read today) over the days left, today
+    counting, so it holds still while the reader reads. On track once today's reading reaches it."""
+    g = goal_view(day, slug, page, today)
+    if g["passed"]:
+        return None
+    w = page_words(slug)
+    read = minutes(sum(w[k] for k in pages_today if 0 <= k < len(w))) if pages_today else 0
+    share = -(-(g["left_min"] + read) // g["days"])
+    return {"date": day, "on_track": read >= share, "more_min": max(0, share - read), "share_min": share, "read_min": read}
 
 
 def chapter_minutes_left(slug, n):
