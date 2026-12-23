@@ -1499,6 +1499,16 @@ def main():
               and sr_desk[ttl]["finished_by"] == want and sr_desk[other_bk["title"]]["finished_by"] == late_want
               and nd_room[slug]["finished"] and nd_room[slug]["finished_by"] is None and nd_desk[ttl]["finished"] and nd_desk[ttl]["finished_by"] is None,
               f"room {sr_room[slug].get('finished_by')} {sr_room[other_bk['slug']].get('finished_by')} desk {sr_desk[ttl].get('finished_by')} none {nd_room[slug].get('finished_by')} {nd_desk[ttl].get('finished_by')}")
+        # CL55: the desk's Pulse counts "Finish by" days met and missed in the last 30 days
+        from server import goal_tally  # noqa: E402
+        gt = goal_tally({"a": {"b1": {"date": "2026-12-20", "on": "2026-12-19", "days_before": 1}, "b2": {"date": "2026-12-01", "on": "2026-12-02", "days_before": -1}},
+                         "b": {"b1": {"date": "2026-12-10", "on": "2026-12-10", "days_before": 0}, "b3": {"date": "2026-10-01", "on": "2026-10-01", "days_before": 0}}},
+                        {"c": {"b1": "2026-12-22", "b2": "2026-12-23", "b3": "2026-11-01"}}, "2026-12-23")
+        pl55 = {x["slug"]: x for x in call(desk, "/api/desk/pulse")[1]["books"]}
+        check("the desk's Pulse counts 'Finish by' days met and missed in the last 30 days: kept results by the day finished, a passed day not finished as missed; not today's day, not older ones",
+              gt == {"b1": {"met": 2, "missed": 1}, "b2": {"met": 0, "missed": 1}}
+              and pl55[slug]["finish_by_30"]["met"] >= 1 and pl55[other_bk["slug"]]["finish_by_30"]["missed"] >= 1,
+              f"{gt} live {pl55[slug].get('finish_by_30')} {pl55[other_bk['slug']].get('finish_by_30')}")
 
         # CL24: the Finished shelf: books read to the last page, with the day
         rid2 = two["id"]

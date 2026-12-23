@@ -1854,6 +1854,33 @@ def finishing_soon(timed, people, today):
     return out
 
 
+def goal_tally(results, goals, today, days=30):
+    """CL55: per book, the "Finish by" days readers met and missed in the last `days` days (today included).
+    A kept result (CL52) counts by the day the book was finished: met when on or before the day, missed after it.
+    A day still set and not finished counts as missed once it has passed (within the same window)."""
+    t0 = datetime.date.fromisoformat(today)
+    out = {}
+    ago = lambda d: (t0 - datetime.date.fromisoformat(d)).days
+    for mine in results.values():
+        for slug, r in mine.items():
+            try:
+                if not 0 <= ago(r["on"]) < days:
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+            b = out.setdefault(slug, {"met": 0, "missed": 0})
+            b["met" if r.get("days_before", -1) >= 0 else "missed"] += 1
+    for mine in goals.values():
+        for slug, day in mine.items():
+            try:
+                if not 1 <= ago(day) <= days:  # passed (yesterday or before), within the window
+                    continue
+            except (TypeError, ValueError):
+                continue
+            out.setdefault(slug, {"met": 0, "missed": 0})["missed"] += 1
+    return out
+
+
 def pulse():
     """Where signed-in readers stop: each reader's furthest page per book (from room.log),
     counted by chapter; and (CL31) who is reading now and pages per week.
@@ -1882,6 +1909,7 @@ def pulse():
     returns = back_after_notes(qnotes, timed)
     people = load("readers.json", {})
     finishing = finishing_soon(timed, people, time.strftime("%Y-%m-%d"))
+    tally = goal_tally(load("goal_results.json", {}), load("goals.json", {}), time.strftime("%Y-%m-%d"))  # CL55
     out = []
     for b in ROOM.shelf:
         slug, last = b["slug"], b["pages"] - 1
@@ -1909,6 +1937,7 @@ def pulse():
                                "last": q["last"], "days": q["days"]}
                               for q in quiet.get(slug, []) if q["reader"] in people],
                     "finishing": finishing.get(slug, []),
+                    "finish_by_30": tally.get(slug, {"met": 0, "missed": 0}),
                     "chapters": [{"title": t, "stopped": stopped[i], "reached": reached[i]} for i, t in enumerate(titles)]})
     return {"books": out, "active7": now["active7"], "active30": now["active30"], "week_starts": now["week_starts"]}
 
