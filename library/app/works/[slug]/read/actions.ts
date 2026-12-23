@@ -1,6 +1,6 @@
 "use server";
 
-import { addHighlight, addNote, removeAnnotation, saveBookmark } from "@/lib/readingRoom";
+import { addHighlight, addNote, findInLoan, removeAnnotation, saveBookmark, type FindReply } from "@/lib/readingRoom";
 import type { Highlight, MarginNote } from "@/lib/reader";
 
 export async function bookmarkAction(slug: string, position: number, wordOffset: number): Promise<boolean> {
@@ -18,4 +18,10 @@ export async function highlightAction(slug: string, position: number, start: num
 export async function removeAction(kind: "notes" | "highlights", id: string): Promise<boolean> {
   if (kind !== "notes" && kind !== "highlights") return false;
   return removeAnnotation(kind, id);
+}
+
+/** L27: find words in the work on loan (or, for the Keeper, the proof copy). */
+export async function findAction(slug: string, query: string, proof: boolean): Promise<FindReply> {
+  if (typeof slug !== "string" || typeof query !== "string") return { ok: false, error: "Write a word or a short phrase, 2 to 60 characters." };
+  return findInLoan(slug, query, proof === true);
 }

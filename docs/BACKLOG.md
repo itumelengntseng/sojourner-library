@@ -175,8 +175,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 36 (23 Dec; each adds something a reader or Itu can use)
 - [x] CL63 (23 Dec) Find across the shelf: from the front room, a signed-in reader finds a word in every book they may open, by book, each opening that book's own results. Acceptance: CL62's rules and its hourly limit, shared; closed books are searched in their free pages only.
 - [x] CL64 (23 Dec) The desk finds a word or phrase across all the books, with the sentence around it (the desk may read everything), so Itu can check how a word is used from one book to the next. Acceptance: desk-only; read-only; page, chapter and book on each line.
-- [ ] L27 Find in this work: the Library's reading room finds words in the work on loan and jumps to the paragraph. Acceptance: only while the loan is open (the Keeper's proof copy always); the same word rules as CL62; unit tests; QA step.
-- [ ] QA104 QA pass across both houses after CL63, CL64 and L27.
+- [x] L27 (23 Dec) Find in this work: the Library's reading room finds words in the work on loan and jumps to the paragraph. Acceptance: only while the loan is open (the Keeper's proof copy always); the same word rules as CL62; unit tests; QA step.
+- [x] QA104 (23 Dec) QA pass across both houses after CL63, CL64 and L27.
+
+### Ideas for run 37 (not started; each adds something a reader or Itu can use)
+- L28 The Writer's Room finds a word or phrase across all of Itu's works (drafts included), with the sentence around each place and a link to that chapter in the proof copy, so he can check how a word is used from one work to the next, as CL64 does in Chainline. Acceptance: owner-only; read-only; the same word rules as L27; unit tests; QA step.
+- CL65 The desk's "Find across the books" downloads its lines as a spreadsheet file (book, page, chapter, sentence), for Itu's own notes. Acceptance: desk-only; the same lines as on screen plus the full count; no reader data in it.
+- CL66 "Find in this book" and "Find in your books" offer the reader's last five searches on that device as taps (kept only in the browser, cleared with one button), so a reader can look again without typing. Acceptance: never sent to the room or logged; a clear button; axe clean at 375px.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

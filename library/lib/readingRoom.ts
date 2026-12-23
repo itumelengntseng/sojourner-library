@@ -12,6 +12,7 @@ import { cleanNote, locateBookmark, normaliseSelection, HIGHLIGHT_COLOURS, type 
 import { supabaseServer } from "./supabase/server";
 import { ownerClient } from "./writersRoom";
 import { withAuthor } from "./catalogueRows";
+import { findInChapters, findQuery, type FindResult } from "./engine/find";
 
 export interface ChapterInfo { position: number; title: string; words: number }
 
@@ -216,4 +217,50 @@ export async function loadProof(slug: string, position: number): Promise<{ ok: t
       chapters: list.map((c) => ({ position: c.position, title: c.title, words: c.word_count })),
     },
   };
+}
+
+export type FindReply = { ok: true; result: FindResult } | { ok: false; error: string };
+
+type ChapterRow = { id: string; position: number; title: string };
+async function chapterBodies(supabase: Sb, workId: string) {
+  const { data: rows } = await supabase.from("chapters").select("id, position, title").eq("work_id", workId).is("archived_at", null).order("position");
+  const list = (rows ?? []) as ChapterRow[];
+  if (!list.length) return [];
+  const { data: texts } = await supabase.from("chapter_texts").select("chapter_id, body_md").in("chapter_id", list.map((c) => c.id));
+  const body = new Map(((texts ?? []) as { chapter_id: string; body_md: string }[]).map((t) => [t.chapter_id, t.body_md ?? ""]));
+  return list.map((c) => ({ position: c.position, title: c.title, body: body.get(c.id) ?? "" }));
+}
+
+/**
+ * L27: find words in a work from the reading room — only while the reader's loan is open (RLS gives chapter text
+ * only then), or in the Keeper's proof copy. Answers with chapters and paragraph numbers, never text. Nothing is kept.
+ */
+export async function findInLoan(slug: string, query: string, proof: boolean): Promise<FindReply> {
+  const want = findQuery(query);
+  if (!want) return { ok: false, error: "Write a word or a short phrase, 2 to 60 characters." };
+  const closed = { ok: false as const, error: "This work isn't on loan to you any more. Borrow it at the loan desk to find words in it." };
+  if (proof) {
+    const { supabase, reason } = await ownerClient();
+    if (reason === "preview") {
+      const work = getWork(slug);
+      return work ? { ok: true, result: findInChapters(work.chapters, want) } : { ok: false, error: "No such work." };
+    }
+    if (!supabase) return { ok: false, error: "Proof copies are for the Keeper." };
+    const { data: work } = await supabase.from("works").select("id").eq("slug", slug).is("archived_at", null).maybeSingle();
+    if (!work) return { ok: false, error: "No such work." };
+    return { ok: true, result: findInChapters(await chapterBodies(supabase as Sb, work.id as string), want) };
+  }
+  const lib = await library();
+  if (!lib) {
+    const work = getWork(slug);
+    if (!work) return { ok: false, error: "No such work." };
+    const loans = settleExpired(parsePreviewLoans((await cookies()).get(PREVIEW_COOKIE)?.value), Date.now());
+    if (!openLoan(loans, slug, PREVIEW_READER, Date.now())) return closed;
+    return { ok: true, result: findInChapters(work.chapters, want) };
+  }
+  if (!lib.user) return closed;
+  const found = await libraryLoan(lib.supabase, slug, lib.user.id);
+  if (!found) return { ok: false, error: "No such work." };
+  if (!found.loan) return closed;
+  return { ok: true, result: findInChapters(await chapterBodies(lib.supabase, found.work.id as string), want) };
 }

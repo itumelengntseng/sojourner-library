@@ -717,7 +717,7 @@ for (const width of WIDTHS) {
         // QA63 (C197): from that book's second chapter, Contents says chapter 1 holds the note (the same book, so the Continue card is unchanged).
         await page.goto(`${BASE}/works/${slug}/read?ch=2`);
         await page.locator("summary", { hasText: "Contents" }).click();
-        const drawerLine = page.getByRole("navigation", { name: "Contents" }).locator("p").first();
+        const drawerLine = page.getByRole("navigation", { name: "Contents" }).locator(":scope > p").first();  // L27: past the find form
         const lineText = (await drawerLine.textContent()) ?? "";
         if (last ? !/ · notes in \d+ chapters$/.test(lineText) : / · notes in /.test(lineText) && !/ · notes in \d+ chapters$/.test(lineText)) { failures++; console.log(`✗ ${width}px reading room Contents line '${lineText}'`); }
         else console.log(`✓ ${width}px reading room Contents line ('${lineText}')`);
@@ -1320,6 +1320,28 @@ await axeCheck("375px reading room gate just returned");
   const inProof = await p21.getByRole("button", { name: "Can I finish it before it's due?" }).count();
   if (!/^(Yes|Not in the time left)\. About .+ before it's due\./.test(said26) || (said26.startsWith("Not") && !said26.includes(renewLine.split(": ")[0])) || !askThere || inProof || bad26.length) { failures++; console.log(`✗ Reading room librarian, before it's due: "${said26}" vs "${said25}" proof ${askThere}/${inProof} axe ${bad26.map((v) => v.id).join(",")}`); }
   else console.log(`✓ The reading room's librarian answers it from the page the reader is on ("${said26.slice(0, 60)}…"); the proof copy doesn't offer it`);
+  // L27: "Find in this work" at the top of the reading room's Contents; a hit in another chapter opens it at the paragraph
+  await p21.goto(`${BASE}/works/placeholder-work-two/read?ch=1`);
+  await p21.getByText("Contents", { exact: true }).first().click();
+  await p21.getByRole("searchbox", { name: "Find in this work" }).fill("Manuscript  ARRIVES");
+  await p21.getByRole("searchbox", { name: "Find in this work" }).press("Enter");
+  await p21.locator("[data-find-hits] li").first().waitFor();
+  const said27 = ((await p21.locator("[data-find-said]").textContent()) ?? "").trim();
+  const hits27 = await p21.locator("[data-find-hits] li").count();
+  await p21.evaluate(axeSource);
+  const bad27 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over27 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p21.locator("[data-find-hits] a", { hasText: "Chapter 3 · paragraph 5" }).click();
+  await p21.waitForURL(/ch=3&para=4/);
+  await p21.waitForFunction(() => document.activeElement?.getAttribute("data-para") === "4");
+  const h27 = ((await p21.locator("h1").first().textContent()) ?? "").trim();
+  await p21.goto(`${BASE}/works/placeholder-work-three/proof`);
+  await p21.getByText("Contents", { exact: true }).first().click();
+  await p21.getByRole("searchbox", { name: "Find in this work" }).fill("zebra");
+  await p21.getByRole("searchbox", { name: "Find in this work" }).press("Enter");
+  await p21.locator("[data-find-said]", { hasText: "isn't in this work" }).waitFor();
+  if (said27 !== "“Manuscript ARRIVES” is in 40 paragraphs across 4 chapters." || hits27 !== 40 || !h27.includes("Chapter 3") || bad27.length || over27 > 0) { failures++; console.log(`✗ Find in this work: "${said27}" ${hits27} hits, heading "${h27}" axe ${bad27.map((v) => v.id).join(",")} overflow ${over27}`); }
+  else console.log(`✓ Find in this work: "${said27}"; a hit opens chapter 3 at paragraph 5 with focus there; the proof copy finds too (axe clean, no sideways scroll at 375px)`);
   // L24: the card's On loan now says the same under that loan
   await p21.goto(`${BASE}/card`);
   const onCard24 = p21.locator("section[aria-labelledby='on-loan'] li", { hasText: "Placeholder Work Two" }).locator("[data-renew-finish]");

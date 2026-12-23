@@ -22,6 +22,7 @@ import { ChapterProgress } from "./ChapterProgress";
 import { DueWithinHour } from "./DueWithinHour";
 import { JustBorrowedLine } from "./JustBorrowedLine";
 import { stampDate } from "@/lib/loanDesk";
+import { FindInWork } from "./FindInWork";
 
 const SETTINGS_KEY = "soj:reader-settings";
 const annKey = (slug: string, pos: number) => `soj:ann:${slug}:${pos}`;
@@ -109,6 +110,22 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     }
   }, [data.bookmark, chapter.position, paras, settings.layout]);
   useEffect(() => { showBookmark(); }, [showBookmark]);
+
+  // L27: jump to a paragraph found by "Find in this work" (here, or opened with ?para=N), and move focus to it.
+  const showParagraph = useCallback((idx: number) => {
+    const box = textRef.current;
+    const target = box?.querySelector<HTMLElement>(`[data-para="${idx}"]`);
+    if (!box || !target) return;
+    if (settings.layout === "paged") box.scrollLeft = Math.floor(target.offsetLeft / box.clientWidth) * box.clientWidth;
+    else target.scrollIntoView({ block: "start" });
+    target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  }, [settings.layout]);
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("para");
+    const idx = raw === null ? NaN : Number.parseInt(raw, 10);
+    if (Number.isInteger(idx) && idx >= 0 && idx < paras.length) showParagraph(idx);
+  }, [showParagraph, paras.length]);
 
   /** First paragraph whose top edge is on screen (or page, when paged). */
   const currentParagraph = useCallback(() => {
@@ -275,6 +292,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
           <details ref={contentsRef} onToggle={(e) => { if (!e.currentTarget.open) contentsOpener.current = null; }} className="font-sans text-xs">
             <summary className={`${btn} cursor-pointer list-none border border-sandstone/40 text-paper`}>Contents</summary>
             <nav aria-label="Contents" className="absolute inset-x-3 top-full z-30 mt-1 max-h-[60dvh] overflow-auto sm:inset-x-auto sm:w-80 rounded-sm border border-timber-dark bg-stone-wall p-2 shadow-lg">
+              <FindInWork slug={slug} proof={proof} base={base} here={chapter.position}
+                onHere={(idx) => { if (contentsRef.current) contentsRef.current.open = false; showParagraph(idx); }} />
               {/* C202: "· notes in 2 chapters" once own notes sit in more than one chapter (live, from the counts below). */}
               {!proof && <p className="mb-1 px-2 py-1 text-sandstone">{bookLeft > 0 ? `About ${formatDuration(bookLeft)} left in this book` : "You're at the end of this book"}{notesInChaptersLine(notedChapters.length)}</p>}
               {/* C112: the loan's due stamp, under the time left in the book. */}
