@@ -832,6 +832,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not my_goals:
                     goals.pop(s["reader"], None)
                 save("goals.json", goals)
+        my_results = load("goal_results.json", {}).get(s["reader"], {})
         books = []
         for b in ROOM.shelf:
             p = mine.get(b["slug"])
@@ -843,6 +844,8 @@ class Handler(BaseHTTPRequestHandler):
                           "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"},
                           "asked": asked.get(b["slug"]), "new_chapters": new_chapters(mine.get(b["slug"]), b["slug"]),
                           "finished": done.get(b["slug"]),
+                          # CL54: for a book finished with a "Finish by" day, how it went (CL52's result)
+                          "finished_by": my_results.get(b["slug"]) if done.get(b["slug"]) else None,
                           # CL43: partway through (opened, not finished): about how long is left in the book
                           "left_min": book_minutes_left(b["slug"], p["page"]) if p and not done.get(b["slug"]) else None,
                           "goal": goal_view(my_goals[b["slug"]], b["slug"], p["page"] if p else 0) if b["slug"] in my_goals else None,
@@ -1023,6 +1026,7 @@ class Handler(BaseHTTPRequestHandler):
         days, per_day, refused, _ = reading_days(rid)
         mine = progress_of(rid)
         done, goals = finished_at(rid, mine), load("goals.json", {}).get(rid, {})
+        results = load("goal_results.json", {}).get(rid, {})  # CL53: how each "Finish by" day went
         books = []
         for b in ROOM.shelf:
             pr = mine.get(b["slug"])
@@ -1030,6 +1034,7 @@ class Handler(BaseHTTPRequestHandler):
             going = pr is not None and not done.get(b["slug"])  # CL46: begun, not finished
             books.append({"title": b["title"], "holding": holding(r, b["slug"])["label"],
                           "finished": bool(done.get(b["slug"])),
+                          "finished_by": results.get(b["slug"]) if done.get(b["slug"]) else None,
                           "left_min": book_minutes_left(b["slug"], at) if going else None,
                           "goal": goal_view(goals[b["slug"]], b["slug"], at) if going and b["slug"] in goals else None,
                           # CL50: and whether today is on track, with the reader's own figures (CL47/CL48)

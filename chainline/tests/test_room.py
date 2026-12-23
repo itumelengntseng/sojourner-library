@@ -345,6 +345,16 @@ def pages_check(base, slug, b_pages):
               bool(fb_day) and fin_txt.startswith("Finished 2 days before ") and not res_e, f"{fin_txt!r} axe {res_e}")
         if SHOTS:
             pg.screenshot(path=str(Path(SHOTS) / "end-of-book.png"))
+        # QA99: the Finished shelf in Your room says the same (CL54)
+        pg.goto(base + "/room", wait_until="networkidle")
+        pg.wait_for_selector("#finished")
+        by_txt = pg.inner_text("#finished .byday") if pg.locator("#finished .byday").count() else ""
+        if SHOTS:
+            pg.locator("#finished").screenshot(path=str(Path(SHOTS) / "your-room-finished-by-your-day.png"))
+        pg.add_script_tag(content=axe)
+        res_by = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        check("Your room's Finished shelf says the book was finished 2 days before the reader's day (axe clean)",
+              by_txt.strip().startswith("· 2 days before your day, ") and not res_by, f"{by_txt!r} axe {res_by}")
         pg.goto(base + f"/read?book={slug}", wait_until="networkidle")
         pg.wait_for_selector(".text p:nth-child(2)")
         pg.click("#quote")
@@ -1476,6 +1486,19 @@ def main():
               and fin_exp.get(slug) == want and fin_late == {"date": (today - _dt.timedelta(days=1)).isoformat(), "on": today.isoformat(), "days_before": -1}
               and no_goal is None,
               f"{fin.get('finished_by')} kept {gl_after} again {fin_again.get('finished_by')} export {fin_exp} late {fin_late} none {no_goal}")
+        # CL53, CL54: the desk's One reader and the reader's Finished shelf carry the same result
+        sr_room = {x["slug"]: x for x in call(sr_, "/api/room")[1]["books"]}
+        st_dr_anon, _ = call(anon, f"/api/desk/reader?id={sr_id}")
+        sr_desk = {x["title"]: x for x in call(desk, f"/api/desk/reader?id={sr_id}")[1]["books"]}
+        nd_id = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "No Day Reader")["id"]
+        nd_room = {x["slug"]: x for x in call(nd, "/api/room")[1]["books"]}
+        nd_desk = {x["title"]: x for x in call(desk, f"/api/desk/reader?id={nd_id}")[1]["books"]}
+        late_want = {"date": (today - _dt.timedelta(days=1)).isoformat(), "on": today.isoformat(), "days_before": -1}
+        check("the reader's Finished shelf and the desk's One reader say how each 'Finish by' day went, with the end-of-book card's figures; nothing for a book finished without a day",
+              st_dr_anon == 401 and sr_room[slug]["finished_by"] == want and sr_room[other_bk["slug"]]["finished_by"] == late_want
+              and sr_desk[ttl]["finished_by"] == want and sr_desk[other_bk["title"]]["finished_by"] == late_want
+              and nd_room[slug]["finished"] and nd_room[slug]["finished_by"] is None and nd_desk[ttl]["finished"] and nd_desk[ttl]["finished_by"] is None,
+              f"room {sr_room[slug].get('finished_by')} {sr_room[other_bk['slug']].get('finished_by')} desk {sr_desk[ttl].get('finished_by')} none {nd_room[slug].get('finished_by')} {nd_desk[ttl].get('finished_by')}")
 
         # CL24: the Finished shelf: books read to the last page, with the day
         rid2 = two["id"]
