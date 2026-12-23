@@ -140,7 +140,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL52 (23 Dec) The reading page's end-of-book card, for a reader who had a "Finish by" day, says whether they finished by it ("Finished 2 days before Dec 25") before the day is cleared. Acceptance: the room keeps the day until the card is shown once; in "Download my data".
 - [x] L21 (23 Dec) The ledger's Hours per book marks open loans that won't finish before they're due at the reader's usual pace (L19's verdict), linked to the work's loan desk to renew. Acceptance: same verdict as the slip; unit tests; QA step.
 
-- [ ] QA98 QA pass across both houses after CL51, CL52 and L21.
+- [x] QA98 (23 Dec) QA pass across both houses after CL51, CL52 and L21.
+
+### Proposals, run 31b (23 Dec, after QA98; each adds something a reader or Itu can use)
+- [ ] CL53 The desk's One reader lists the reader's "Finish by" results (CL52: the day, the day they finished, days before or after), so Itu sees who made their day. Acceptance: desk-only; from `goal_results.json`; nothing for a reader without one.
+- [ ] CL54 Your room's Finished shelf says, for a book finished with a "Finish by" day, "2 days before your day" (or on it / after it), from the same result as the end-of-book card. Acceptance: same figures as CL52; nothing for a book finished without a day.
+- [ ] L22 The ledger's "On loan" tile says how many open loans won't finish before they're due at the reader's usual pace (L21's verdict), leading down to Hours per book. Acceptance: same verdict as the slip; nothing when every loan fits; unit test; QA step.
+- [ ] QA99 QA pass across both houses after CL53, CL54 and L22.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

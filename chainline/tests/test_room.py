@@ -337,6 +337,12 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_selector(".next", timeout=10000)
         nxt = pg.inner_text(".next")
         check("the last page opens the next book in the chosen order", "Placeholder Edition Two" in nxt, nxt.replace("\n", " / "))
+        # QA98: this reader had a "Finish by" day two days off, so the end-of-book card says they made it (CL52)
+        fin_txt = pg.inner_text(".next .finby") if pg.locator(".next .finby").count() else ""
+        pg.add_script_tag(content=axe)
+        res_e = pg.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        check("the end-of-book card says the reader finished 2 days before their 'Finish by' day (axe clean)",
+              bool(fb_day) and fin_txt.startswith("Finished 2 days before ") and not res_e, f"{fin_txt!r} axe {res_e}")
         if SHOTS:
             pg.screenshot(path=str(Path(SHOTS) / "end-of-book.png"))
         pg.goto(base + f"/read?book={slug}", wait_until="networkidle")
@@ -535,6 +541,23 @@ def pages_check(base, slug, b_pages):
         gp.add_script_tag(content=axe)
         res_g = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         g_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        # QA98: with the day set, Your reading marks today under the strip and says how many days met the share (CL51)
+        gp.goto(base + "/room", wait_until="networkidle")
+        gp.wait_for_selector("#reading .strip-met")
+        met_n = gp.evaluate("document.querySelectorAll('#reading .strip-met span').length")
+        met_today = gp.evaluate("document.querySelector('#reading .strip-met span:last-child').textContent")
+        met_line = gp.inner_text("#goalmet")
+        met_sr = gp.evaluate("document.querySelector('#reading ol.days li:last-child').textContent")
+        if SHOTS:
+            gp.locator("#reading").screenshot(path=str(Path(SHOTS) / "your-reading-finish-by-marks.png"))
+        gp.add_script_tag(content=axe)
+        res_m = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        m_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        check("Your reading marks today under the strip with the 'Finish by' share met or not, and says so in words and to screen readers (axe clean, no sideways scroll at 375px)",
+              met_n == 14 and met_today in ("●", "○") and met_line.startswith("● met · ○ not met: Your “Finish by” share met on ") and " of 1 day" in met_line
+              and "“Finish by” share" in met_sr and ((met_today == "●") == met_sr.endswith("share met")) and not res_m and m_over <= 0,
+              f"{met_n} {met_today!r} {met_line!r} {met_sr!r} axe {res_m} overflow {m_over}")
+        gp.wait_for_selector(f"form[data-goal='{slug}'] button[data-goalclear]")
         gp.click(f"form[data-goal='{slug}'] button[data-goalclear]")
         gp.wait_for_function(f"!document.querySelector(\"form[data-goal='{slug}'] button[data-goalclear]\")")
         g_after = gp.inner_text(f"form[data-goal='{slug}'] .goalline")

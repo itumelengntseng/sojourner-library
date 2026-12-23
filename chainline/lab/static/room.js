@@ -430,7 +430,7 @@ if (page === "room") {
         <div class="strip" aria-hidden="true">${data.reading.days.map(x => `<span title="${esc(dayName(x.day))}: ${esc(x.pages)}"><i style="height:${x.pages ? Math.max(6, 100 * x.pages / topDay) : 0}%"></i></span>`).join("")}</div>
         ${goalRun ? `<div class="strip-met" aria-hidden="true">${data.reading.days.map(x => `<span>${!x.goal ? "" : !x.goal.missed.length ? "<b title=\"Share met\">●</b>" : "<b class=\"no\">○</b>"}</span>`).join("")}</div>` : ""}
         <p class="strip-ends" aria-hidden="true"><span>${esc(dayName(data.reading.days[0].day))}</span><span>Today</span></p>
-        ${goalRun ? `<p class="facts" id="goalmet">● Your “Finish by” share met on ${esc(data.reading.goal_met_days)} of ${esc(data.reading.goal_run_days)} day${data.reading.goal_run_days === 1 ? "" : "s"}${data.reading.goal_streak > 1 ? ` · ${esc(data.reading.goal_streak)} days in a row` : ""}.</p>` : ""}
+        ${goalRun ? `<p class="facts" id="goalmet"><span aria-hidden="true">● met · ○ not met: </span>Your “Finish by” share met on ${esc(data.reading.goal_met_days)} of ${esc(data.reading.goal_run_days)} day${data.reading.goal_run_days === 1 ? "" : "s"}${data.reading.goal_streak > 1 ? ` · ${esc(data.reading.goal_streak)} days in a row` : ""}.</p>` : ""}
         <ol class="days sr">${data.reading.days.map(x => `<li>${esc(dayName(x.day))}: ${esc(x.pages)} page${x.pages === 1 ? "" : "s"}${!x.goal ? "" : x.goal.missed.length ? `; “Finish by” share not met for ${esc(x.goal.missed.join(", "))}` : "; “Finish by” share met"}</li>`).join("")}</ol>`
         : "<p>No pages read in the last 14 days.</p>"}</section>
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
