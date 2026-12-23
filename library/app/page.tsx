@@ -16,6 +16,9 @@ import { JustBorrowedNote } from "@/components/JustBorrowedNote";
 import { DueSoonSlip } from "@/components/DueSoonSlip";
 import { myBookLeft } from "@/lib/bookLeftStore";
 import { ContinueReading } from "@/components/ContinueReading";
+import { NextInYourSeries } from "@/components/NextInYourSeries";
+import { myYourSeries } from "@/lib/yourSeriesStore";
+import { nextUnbegun } from "@/lib/yourSeries";
 import { FrontHallSearch } from "@/components/FrontHallSearch";
 import { myPace } from "@/lib/sessionStore";
 import { myContinueReading } from "@/lib/continueStore";
@@ -42,6 +45,8 @@ export default async function FrontHall({ searchParams }: { searchParams: Promis
   const { onCard, onSlip } = splitDueSoon(dueBackSoon(open, now), cont?.slug);
   // C95 + C80: time left in the book for the Continue reading card and the due-soon slip (own loans only).
   const bookLeft = cont || onSlip.length ? await myBookLeft(open) : {};
+  // L16: a series with a work read to the end and the next one not begun.
+  const seriesNext = nextUnbegun(await myYourSeries(pace.wpm));
   return (
     <main id="main" className="mx-auto max-w-5xl px-4 pt-16 sm:pt-24">
       <header className="flex flex-col items-center text-center">
@@ -55,6 +60,7 @@ export default async function FrontHall({ searchParams }: { searchParams: Promis
       {!cont && <JustReturnedNote items={returned} now={now} />}
       {/* C143: nothing to continue, nothing just handed back — a book borrowed within the hour, not yet opened. */}
       {!cont && !returned.some((r) => justReturned(r, now)) && <JustBorrowedNote loans={open} now={now} />}
+      <NextInYourSeries item={seriesNext} />
 
       <section aria-labelledby="on-the-wall" className="mt-12">
         <h2 id="on-the-wall" className="sr-only">On the wall</h2>

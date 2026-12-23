@@ -56,3 +56,9 @@ export function yourSeries(works: SeriesWorkProgress[], wpm: number): YourSeries
   }
   return rows;
 }
+
+/** L16: for the front hall — the first series (catalogue order) with a work finished whose next work isn't begun. */
+export function nextUnbegun(rows: YourSeriesRow[]): { series: string; next: NextInSeries } | null {
+  const r = rows.find((x) => x.finished > 0 && x.next && !x.next.started);
+  return r && r.next ? { series: r.series, next: r.next } : null;
+}

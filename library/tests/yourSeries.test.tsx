@@ -41,3 +41,27 @@ describe("Your series on the ledger (L14)", () => {
     expect(renderToStaticMarkup(<YourSeries rows={[]} />)).toBe("");
   });
 });
+
+import { nextUnbegun } from "@/lib/yourSeries";
+import { NextInYourSeries } from "@/components/NextInYourSeries";
+
+describe("Next in your series on the front hall (L16)", () => {
+  it("names the next work of the first series with a work finished and the next not begun", () => {
+    const rows = yourSeries([
+      w("a", "Begun only", 1000, 200), w("b", "Begun only", 1000),                 // nothing finished: no line
+      w("c", "Started next", 1000, 0, true), w("d", "Started next", 1000, 10),     // next already begun: no line
+      w("e", "Waiting", 1000, 0, true), w("f", "Waiting", 2300), w("g", "Waiting", 500),
+    ], 230);
+    expect(nextUnbegun(rows)).toEqual({ series: "Waiting", next: { slug: "f", title: "Title f", minutesLeft: 10, started: false } });
+  });
+  it("nothing when every series is read through or none is begun", () => {
+    expect(nextUnbegun(yourSeries([w("a", "S", 10, 0, true), w("b", "S", 10, 0, true)], 230))).toBeNull();
+    expect(nextUnbegun([])).toBeNull();
+  });
+  it("the line links the next work with its time at the reader's pace; nothing without one", () => {
+    const html = renderToStaticMarkup(<NextInYourSeries item={{ series: "Placeholder Series", next: { slug: "b", title: "Title b", minutesLeft: 62, started: false } }} />);
+    expect(html).toContain("Next in your series");
+    expect(html).toMatch(/Placeholder Series<\/span>:.*<a [^>]*href="\/works\/b"[^>]*>Title b<\/a> · about 1 h 2 min at your pace/);
+    expect(renderToStaticMarkup(<NextInYourSeries item={null} />)).toBe("");
+  });
+});

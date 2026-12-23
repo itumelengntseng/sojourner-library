@@ -23,7 +23,7 @@ export async function mySeriesProgress(wpm?: number): Promise<{ works: SeriesWor
   return { works, wpm: pace.wpm };
 }
 
-export async function myYourSeries(): Promise<YourSeriesRow[]> {
-  const { works, wpm } = await mySeriesProgress();
+export async function myYourSeries(knownWpm?: number): Promise<YourSeriesRow[]> {
+  const { works, wpm } = await mySeriesProgress(knownWpm);
   return yourSeries(works, wpm);
 }

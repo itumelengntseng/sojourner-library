@@ -110,7 +110,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 27 (23 Dec; each adds something a reader or Itu can use)
 - [x] CL43 (23 Dec) Your room says, for each book a reader is partway through, about how long is left in the book at the room's reading pace (from their place to the end, using the CL25 chapter minutes). Acceptance: the sum matches the contents' minutes from the place on; nothing for a finished or unstarted book.
 - [x] CL44 (23 Dec) The desk's Pulse says, per book, how many readers came back after a "Gone quiet" note (read a page of that book after the note was left), so Itu sees whether the notes work. Acceptance: counted from room.log; a reader who read before the note, or another book, doesn't count.
-- [ ] L16 The front hall offers "Next in your series": when the reader has finished a work in a series and not begun the next one, a line naming the next work with its reading time at their pace, linked to it. Acceptance: unit tests; QA step on a local shared-series copy.
+- [x] L16 (23 Dec) The front hall offers "Next in your series": when the reader has finished a work in a series and not begun the next one, a line naming the next work with its reading time at their pace, linked to it. Acceptance: unit tests; QA step on a local shared-series copy.
 - [ ] QA93 QA pass across both houses after CL43, CL44 and L16.
 
 ### Parked (placeholder-only polish; don't start)

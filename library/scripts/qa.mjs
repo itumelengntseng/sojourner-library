@@ -1221,6 +1221,31 @@ await axeCheck("375px reading room gate just returned");
   await ctx15.close();
 }
 
+// L16: with one work of a series read to the end and the next not begun, the front hall names the next work
+{
+  const ctx16 = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const p16 = await ctx16.newPage();
+  await p16.goto(`${BASE}/halls?canon=all`);
+  const hrefs = await p16.locator("[data-series-group] ul > li a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  if (!hrefs.includes("/works/placeholder-work-one")) console.log("– Next in your series on the front hall: Placeholder Work One is in no series on these shelves (covered by unit tests)");
+  else {
+    await p16.goto(`${BASE}/`);
+    const before = await p16.locator("[data-next-in-series]").count();
+    await ctx16.addCookies([{ name: "soj_preview_sessions", value: encodeURIComponent(JSON.stringify([{ id: "qa-l16", slug: "placeholder-work-one", position: 6, wordsRead: 99999, activeMs: 600000, endedAt: Date.now() - 1000 }])), url: BASE }]);
+    await p16.goto(`${BASE}/?canon=all`);
+    const line = p16.locator("[data-next-in-series]");
+    const text = (await line.count()) ? (await line.innerText()).replace(/\s+/g, " ").trim() : "";
+    const to = (await line.count()) ? await line.getByRole("link").getAttribute("href") : null;
+    await p16.evaluate(axeSource);
+    const bad = (await p16.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    const over = await p16.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const ok = before === 0 && /^Next in your series .+: .+ · about .+ at your pace$/.test(text) && to && to !== "/works/placeholder-work-one" && hrefs.includes(to) && !bad.length && over <= 0;
+    if (!ok) { failures++; console.log(`✗ Next in your series on the front hall: before ${before} "${text}" to ${to} axe ${bad.map((v) => v.id).join(",")} overflow ${over}`); }
+    else console.log(`✓ The front hall names the next work in a series begun ("${text}"), axe clean at 375px`);
+  }
+  await ctx16.close();
+}
+
 // L3 (L1): "Send to Chainline" opens, passes axe, and downloads the edition + book.json zip.
 {
   const ctx6 = await browser.newContext({ acceptDownloads: true, viewport: { width: 375, height: 900 } });
