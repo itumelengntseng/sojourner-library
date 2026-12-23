@@ -217,7 +217,8 @@ if (page === "reader") {
     drawFar();
     $("#chapter").textContent = data.chapter || "";
     // CL47: with a "Finish by" day, say whether today's reading keeps the reader on track
-    const track = data.track ? (data.track.on_track ? `On track for ${goalDay(data.track.date)}` : `About ${hm(data.track.more_min)} more today to stay on track for ${goalDay(data.track.date)}`) : "";
+    const keep = t => t.replace(/ /g, "\u00a0");  // a date or a time never breaks across lines
+    const track = data.track ? (data.track.on_track ? `On track for ${keep(goalDay(data.track.date))}` : `About ${keep(hm(data.track.more_min))} more today to stay on track for ${keep(goalDay(data.track.date))}`) : "";
     $("#left").textContent = [data.left_min ? `About ${data.left_min} min left in this chapter` : "", track].filter(Boolean).join(" · ");
     gloss = data.gloss || [];
     quoting(false);

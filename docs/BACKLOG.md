@@ -122,7 +122,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL46 (23 Dec) The desk's One reader view shows, for each book the reader is in, their place, about how long is left (CL43) and their "Finish by" day with the minutes a day it needs (CL45), so Itu sees who is aiming at a date. Acceptance: desk-only; nothing for books not begun.
 - [x] CL47 (23 Dec) With a "Finish by" day set, the reading page's chapter-end line says whether the reader is on track ("On track for Dec 25" when today's reading reached the day's share, else "About N min more today to stay on track"). Acceptance: from the reader's own pages today (CL28) and the CL45 share; nothing without a day.
 - [x] L18 (23 Dec) The work page's series box (L12) adds the reader's own progress in the series ("You've read 1 of 2 · 64% of its words"), linked to the ledger's Your series. Acceptance: nothing for a series not begun; unit test; QA step on a local shared-series copy.
-- [ ] QA95 QA pass across both houses after CL46, CL47 and L18.
+- [x] QA95 (23 Dec) QA pass across both houses after CL46, CL47 and L18.
+
+### Ideas for run 30 (not started; each adds something a reader or Itu can use)
+- CL48 Your room's "Finish by" line (CL45) also says whether today is on track, with the same figures as the reading page (CL47), so a reader sees it before opening the book. Acceptance: the room's line and the page's line agree; nothing without a day or once it has passed.
+- CL49 The desk's Pulse lists, per book, readers whose "Finish by" day falls in the next 7 days, with whether they're on track today, so Itu can see who is about to finish. Acceptance: desk-only; finished books and passed days left out.
+- L19 The Library's due-date slip (checkout) says about how many minutes a day it takes to finish the work before the loan is due, at the reader's own pace, or that it won't fit at their usual pace (offering a renewal). Acceptance: engine unit tests; QA step on a borrowed work.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

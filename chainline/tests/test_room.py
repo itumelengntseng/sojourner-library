@@ -294,9 +294,18 @@ def pages_check(base, slug, b_pages):
         check("a reader writes the bookmark note on the reading page; typing doesn't turn the page; unmarked pages show no note field",
               shown == "Come back to this line" and where1 == where0 and kept2 == "Changed on the page" and hid and not res_r and wide_r <= 0,
               f"{shown!r} {where0}->{where1} {kept2!r} hidden {hid} {res_r} {wide_r}")
+        # QA95: a "Finish by" day for this reader, so the reading page says whether today is on track (CL47)
+        fb_day = pg.evaluate("""async (slug) => { const d = new Date(Date.now() + 2 * 86400000), iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+          const r = await fetch('/api/room/goal', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({book: slug, date: iso})}); return r.status === 200 ? iso : ''; }""", slug)
         # CL40: an earlier page offers one click back to the furthest page reached
         pg.goto(base + f"/read?book={slug}&p={int(target) + 1}", wait_until="networkidle")
         pg.wait_for_selector("#tofar:not([hidden]) button", timeout=10000)
+        pg.wait_for_function("document.querySelector('#left').textContent.includes('on track for') || document.querySelector('#left').textContent.includes('On track for')", timeout=20000)  # after any pace wait
+        track_line = pg.inner_text("#left")
+        if SHOTS:
+            pg.screenshot(path=str(Path(SHOTS) / "reading-page-on-track.png"))
+        check("the reading page's line says whether today's reading is on track for the 'Finish by' day",
+              bool(fb_day) and ("On track for " in track_line or "more today to stay on track for " in track_line), f"{fb_day} {track_line!r}")
         far_txt = pg.inner_text("#tofar")
         if SHOTS:
             pg.screenshot(path=str(Path(SHOTS) / "reading-page-back-to-furthest.png"))
@@ -445,6 +454,13 @@ def pages_check(base, slug, b_pages):
               "hard to read" in loud and "4.2:1" in loud and quiet == "", f"{loud!r} / {quiet!r}")
         # CL32 in the browser: one reader's activity, downloaded or shown alone
         pg.select_option("#lshow", "")
+        # QA95: the desk's One reader books, with a "Finish by" day (CL46)
+        pg.select_option("#rd", label="Minutes Reader")
+        pg.wait_for_function("document.querySelector('#rdetail') && document.querySelector('#rdetail').textContent.includes('Minutes Reader')")
+        fb_line = pg.inner_text("#rdetail .goal") if pg.query_selector("#rdetail .goal") else ""
+        if SHOTS:
+            pg.locator("#rdetail ul.plain").filter(has_text="Finish by").first.screenshot(path=str(Path(SHOTS) / "desk-one-reader-finish-by.png"))
+        check("the desk's One reader shows the reader's 'Finish by' day with the minutes a day", fb_line.startswith("Finish by ") and " a day for " in fb_line, fb_line)
         pg.select_option("#rd", label="Test Reader")
         pg.wait_for_selector("#rdlog")
         href = pg.get_attribute("#rdlog", "href")
@@ -1453,6 +1469,10 @@ def main():
               bad == [400, 400, 400] and st_anon == 401 and any(r[4] == "'=HYPERLINK(1)" for r in rows[1:]), f"{bad} {st_anon}")
 
         call(desk, "/api/desk/reader-note", {"id": two["id"], "text": "Placeholder note for the second reader."})  # CL39, seen in the browser
+        # QA95: a reader partway through with a "Finish by" day, seen at the desk (written directly: their session has ended by now)
+        gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8")) if (room / "data" / "goals.json").exists() else {}
+        gl.setdefault(mr_id, {})[slug] = day3
+        (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
         try:
             pages_check(base, slug, b["pages"])
         except Exception as e:  # a broken page shows as a failure, not a crash
