@@ -61,3 +61,80 @@ export function findSummary(query: string, r: FindResult): string {
   const more = r.found > r.hits.length ? `; the first ${r.hits.length} are below` : "";
   return `${q} is in ${r.found} paragraph${r.found === 1 ? "" : "s"}${r.found > r.hits.length ? "" : ` across ${chapters} chapter${chapters === 1 ? "" : "s"}`}${more}.`;
 }
+
+// ── L28: the Writer's Room finds words across every work, with the sentence around each place ─────────────
+
+export const ROOM_FIND_SHOWN = 200;
+export const SENTENCE_MOST = 280;
+
+/** A paragraph's words as findTokens gives them, each with where it stands in the paragraph. */
+export function findSpans(text: string): { word: string; start: number; end: number }[] {
+  let norm = "";
+  const idx: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const n = text[i].replace("\u00a0", " ").replace(/[\u2018\u2019]/, "'").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
+    for (const c of n) { norm += c; for (let k = 0; k < c.length; k++) idx.push(i); }
+  }
+  const out: { word: string; start: number; end: number }[] = [];
+  for (const m of norm.matchAll(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu)) {
+    const a = m.index ?? 0, z = a + m[0].length;
+    out.push({ word: m[0], start: idx[a], end: idx[z - 1] + 1 });
+  }
+  return out;
+}
+
+const SENTENCE_END = /[.!?\u2026]+["'\u201d\u2019)\]]*(?=\s|$)/g;
+
+/** The sentence of a paragraph holding text[a, z), cut to about `most` characters around it, with where the words stand in it. */
+export function sentenceAround(text: string, a: number, z: number, most = SENTENCE_MOST): { sentence: string; at: [number, number] } {
+  let start = 0, end = text.length;
+  for (const m of text.matchAll(SENTENCE_END)) {
+    const e = (m.index ?? 0) + m[0].length;
+    if (e <= a) start = e;
+    else if ((m.index ?? 0) >= z) { end = e; break; }
+  }
+  while (start < a && /\s/.test(text[start])) start++;
+  while (end > z && /\s/.test(text[end - 1])) end--;
+  let lead = "", tail = "";
+  if (end - start > most) {
+    const room = Math.floor(Math.max(0, most - (z - a)) / 2);
+    if (a - start > room) { const cut = text.lastIndexOf(" ", a - room); start = cut > start ? cut + 1 : a - room; lead = "…"; }
+    if (end - z > room) { const cut = text.indexOf(" ", z + room); if (cut !== -1 && cut < end) { end = cut; tail = "…"; } }
+  }
+  return { sentence: lead + text.slice(start, end) + tail, at: [lead.length + a - start, lead.length + z - start] };
+}
+
+export interface RoomFindLine { slug: string; title: string; position: number; chapter: string; paragraph: number; sentence: string; at: [number, number] }
+export interface RoomFindResult { lines: RoomFindLine[]; found: number; works: number }
+
+/** Every place the words stand in these works, in shelf order then reading order, one line per sentence. */
+export function findSentences(works: { slug: string; title: string; chapters: { position: number; title: string; body: string }[] }[], want: string[], shown = ROOM_FIND_SHOWN): RoomFindResult {
+  const lines: RoomFindLine[] = [];
+  const hitWorks = new Set<string>();
+  let found = 0;
+  const k = want.length;
+  for (const w of works) {
+    for (const c of [...w.chapters].sort((x, y) => x.position - y.position)) {
+      for (const p of splitParagraphs(c.body)) {
+        const spans = findSpans(p.text), words = spans.map((s) => s.word), seen = new Set<string>();
+        for (let i = 0; i + k <= words.length; i++) {
+          if (!countIn(words.slice(i, i + k), want)) continue;
+          found++; hitWorks.add(w.slug);
+          const s = sentenceAround(p.text, spans[i].start, spans[i + k - 1].end);
+          if (seen.has(s.sentence) || lines.length >= shown) continue;
+          seen.add(s.sentence);
+          lines.push({ slug: w.slug, title: w.title, position: c.position, chapter: c.title, paragraph: p.index, ...s });
+        }
+      }
+    }
+  }
+  return { lines, found, works: hitWorks.size };
+}
+
+/** What the Writer's Room says above the lines. */
+export function roomFindSummary(query: string, r: RoomFindResult): string {
+  const q = `“${query.split(/\s+/).filter(Boolean).join(" ")}”`;
+  if (!r.found) return `${q} isn't in any work on the shelves.`;
+  const n = r.lines.length;
+  return `${q} is found ${r.found} time${r.found === 1 ? "" : "s"} in ${r.works} work${r.works === 1 ? "" : "s"}${n < r.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.`;
+}

@@ -2,6 +2,7 @@ import { BackupEverything } from "@/components/BackupEverything";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BackupLinks } from "@/components/BackupLinks";
+import { FindAcrossWorks } from "@/components/FindAcrossWorks";
 import { cleanSeries, filterBySeries, seriesHref, seriesList } from "@/lib/seriesShelf";
 import { SendToChainline } from "@/components/SendToChainline";
 import { ArchiveButton, DescriptionForm, GlossaryForm, HallForm, InviteForm, ManuscriptImport, RevokeInvite, WorkSettings } from "@/components/WritersRoomForms";
@@ -154,6 +155,13 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
           </ul>
         </section>
       )}
+
+      <section aria-labelledby="find-words" className="mt-10 rounded-sm border border-timber-dark bg-stone-floor/60 p-5">
+        <h2 id="find-words" className="text-xl text-paper">Find across your works</h2>
+        <p className="mt-1 font-sans text-xs text-sandstone">A word or phrase in every work on the shelves, drafts included, with the sentence around each place, so you can see how it is used from one work to the next. Capitals, accents and hyphens don&apos;t matter; the last word may be the start of a longer one. Each place opens in the proof copy. Nothing is kept.</p>
+        <div className="threshold my-4 opacity-60" aria-hidden="true" />
+        <FindAcrossWorks />
+      </section>
 
       <section aria-labelledby="halls" className="mt-10 rounded-sm border border-timber-dark bg-stone-floor/60 p-5">
         <h2 id="halls" className="text-xl text-paper">The halls</h2>

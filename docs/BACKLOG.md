@@ -178,10 +178,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L27 (23 Dec) Find in this work: the Library's reading room finds words in the work on loan and jumps to the paragraph. Acceptance: only while the loan is open (the Keeper's proof copy always); the same word rules as CL62; unit tests; QA step.
 - [x] QA104 (23 Dec) QA pass across both houses after CL63, CL64 and L27.
 
-### Ideas for run 37 (not started; each adds something a reader or Itu can use)
-- L28 The Writer's Room finds a word or phrase across all of Itu's works (drafts included), with the sentence around each place and a link to that chapter in the proof copy, so he can check how a word is used from one work to the next, as CL64 does in Chainline. Acceptance: owner-only; read-only; the same word rules as L27; unit tests; QA step.
-- CL65 The desk's "Find across the books" downloads its lines as a spreadsheet file (book, page, chapter, sentence), for Itu's own notes. Acceptance: desk-only; the same lines as on screen plus the full count; no reader data in it.
-- CL66 "Find in this book" and "Find in your books" offer the reader's last five searches on that device as taps (kept only in the browser, cleared with one button), so a reader can look again without typing. Acceptance: never sent to the room or logged; a clear button; axe clean at 375px.
+### Proposals, run 37 (23 Dec; each adds something a reader or Itu can use)
+- [x] L28 (23 Dec) The Writer's Room finds a word or phrase across all of Itu's works (drafts included), with the sentence around each place and a link to that chapter in the proof copy, so he can check how a word is used from one work to the next, as CL64 does in Chainline. Acceptance: owner-only; read-only; the same word rules as L27; unit tests; QA step.
+- [ ] CL65 The desk's "Find across the books" downloads its lines as a spreadsheet file (book, page, chapter, sentence), for Itu's own notes. Acceptance: desk-only; the same lines as on screen plus the full count; no reader data in it.
+- [ ] CL66 "Find in this book" and "Find in your books" offer the reader's last five searches on that device as taps (kept only in the browser, cleared with one button), so a reader can look again without typing. Acceptance: never sent to the room or logged; a clear button; axe clean at 375px.
+- [ ] QA105 QA pass across both houses after L28, CL65 and CL66.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

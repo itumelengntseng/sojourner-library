@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { importedMessage, parseManuscript, slugify } from "@/lib/manuscript";
 import { ownerClient } from "@/lib/writersRoom";
 import { checkHall } from "@/lib/catalogueRows";
+import { findAcrossWorks, type RoomFindReply } from "@/lib/roomFind";
 
 export interface RoomState {
   ok: boolean;
@@ -147,4 +148,9 @@ export async function archiveAction(_: RoomState, form: FormData): Promise<RoomS
   revalidatePath("/writers-room");
   revalidatePath("/", "layout");
   return { ok: true, message: intent === "archive" ? "Set aside — off the shelves, kept safe. Restore it below any time." : "Back on the shelves." };
+}
+
+/** L28: find a word or phrase across every work, with the sentence around each place (owner-only, read-only). */
+export async function findAcrossWorksAction(query: string): Promise<RoomFindReply> {
+  return findAcrossWorks(query);
 }

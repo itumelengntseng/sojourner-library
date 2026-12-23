@@ -1,0 +1,34 @@
+import "server-only";
+// L28: the Writer's Room finds a word or phrase across every work on the shelves (drafts included), with the
+// sentence around each place, so the Keeper can see how a word is used from one work to the next. Owner-only,
+// read-only, nothing kept. Preview mode looks in the placeholder catalogue.
+import { getWorks } from "./catalogue";
+import { findQuery, findSentences, type RoomFindResult } from "./engine/find";
+import { ownerClient } from "./writersRoom";
+
+export type RoomFindReply = { ok: true; result: RoomFindResult } | { ok: false; error: string };
+
+export async function findAcrossWorks(query: unknown): Promise<RoomFindReply> {
+  const want = findQuery(query);
+  const { supabase, reason } = await ownerClient();
+  if (reason !== "preview" && !supabase) return { ok: false, error: "This is kept for the Keeper of the Library." };
+  if (!want) return { ok: false, error: "Write a word or a short phrase, 2 to 60 characters." };
+  if (!supabase) return { ok: true, result: findSentences(getWorks().map((w) => ({ slug: w.slug, title: w.title, chapters: w.chapters })), want) };
+  const { data: works } = await supabase.from("works").select("id, slug, title").is("archived_at", null).order("title");
+  const ws = (works ?? []) as { id: string; slug: string; title: string }[];
+  if (!ws.length) return { ok: true, result: { lines: [], found: 0, works: 0 } };
+  const { data: chapters } = await supabase.from("chapters").select("id, work_id, position, title").in("work_id", ws.map((w) => w.id)).is("archived_at", null).order("position").limit(10000);
+  const cs = (chapters ?? []) as { id: string; work_id: string; position: number; title: string }[];
+  const bodies = new Map<string, string>();
+  for (let i = 0; i < cs.length; i += 200) {
+    const { data: texts } = await supabase.from("chapter_texts").select("chapter_id, body_md").in("chapter_id", cs.slice(i, i + 200).map((c) => c.id));
+    for (const t of (texts ?? []) as { chapter_id: string; body_md: string }[]) bodies.set(t.chapter_id, t.body_md ?? "");
+  }
+  return {
+    ok: true,
+    result: findSentences(ws.map((w) => ({
+      slug: w.slug, title: w.title,
+      chapters: cs.filter((c) => c.work_id === w.id).map((c) => ({ position: c.position, title: c.title, body: bodies.get(c.id) ?? "" })),
+    })), want),
+  };
+}

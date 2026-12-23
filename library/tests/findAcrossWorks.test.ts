@@ -1,0 +1,60 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+
+// L28: the Writer's Room finds a word or phrase across every work, with the sentence around each place.
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => null }));
+
+import { findQuery, findSentences, findSpans, roomFindSummary, sentenceAround } from "@/lib/engine/find";
+import { findAcrossWorks } from "@/lib/roomFind";
+
+const works = [
+  { slug: "b", title: "Work B", chapters: [{ position: 1, title: "One", body: "The road. A road, and a road again!\n\nNothing here." }] },
+  { slug: "a", title: "Work A", chapters: [{ position: 2, title: "Two", body: "He said: \u201cThe Road\u2019s end.\u201d Then he left." }, { position: 1, title: "One", body: "No roads." }] },
+];
+
+describe("finding a phrase across the works, with its sentence (L28)", () => {
+  it("knows where each word stands in the paragraph, accents and curly apostrophes included", () => {
+    expect(findSpans("Ça va, l\u2019homme—well-known")).toEqual([
+      { word: "ca", start: 0, end: 2 }, { word: "va", start: 3, end: 5 }, { word: "l'homme", start: 7, end: 14 },
+      { word: "well", start: 15, end: 19 }, { word: "known", start: 20, end: 25 },
+    ]);
+  });
+  it("gives the sentence around the words, and cuts a long one to about 280 characters around them", () => {
+    const t = "He went. The old man said hello to me! Then left.";
+    expect(sentenceAround(t, 17, 25)).toEqual({ sentence: "The old man said hello to me!", at: [8, 16] });
+    const long = "A " + "long ".repeat(100) + "target " + "tail ".repeat(100) + ".";
+    const s = sentenceAround(long, long.indexOf("target"), long.indexOf("target") + 6);
+    expect(s.sentence.slice(s.at[0], s.at[1])).toBe("target");
+    expect(s.sentence.length).toBeLessThanOrEqual(300);
+    expect(s.sentence.startsWith("…") && s.sentence.endsWith("…")).toBe(true);
+  });
+  it("lists every place in shelf order then reading order, one line per sentence, with chapter and paragraph", () => {
+    const r = findSentences(works, findQuery("ROAD")!);
+    expect(r.lines.map((l) => [l.slug, l.position, l.paragraph, l.sentence, l.sentence.slice(...l.at)])).toEqual([
+      ["b", 1, 0, "The road.", "road"],
+      ["b", 1, 0, "A road, and a road again!", "road"],
+      ["a", 1, 0, "No roads.", "roads"],
+      ["a", 2, 0, "He said: \u201cThe Road\u2019s end.\u201d", "Road\u2019s"],
+    ]);
+    expect(r.found).toBe(5);
+    expect(r.works).toBe(2);
+    expect(findSentences(works, findQuery("road")!, 2).lines).toHaveLength(2);
+    expect(roomFindSummary("road", r)).toBe("“road” is found 5 times in 2 works; 4 sentences below.");
+    expect(roomFindSummary(" zebra ", findSentences(works, ["zebra"]))).toBe("“zebra” isn't in any work on the shelves.");
+  });
+  it("looks in the placeholder works in preview, and refuses a bad query", async () => {
+    const r = await findAcrossWorks("manuscript arrives");
+    expect(r.ok && r.result.works).toBe(3);
+    expect(r.ok && r.result.lines[0]).toMatchObject({ slug: "placeholder-work-one", position: 1, paragraph: 0, sentence: "This passage holds the place of a chapter until the manuscript arrives from the author." });
+    expect(await findAcrossWorks("a")).toEqual({ ok: false, error: "Write a word or a short phrase, 2 to 60 characters." });
+  });
+  it("sits in the Writer's Room, opens each place in the proof copy, and reads every work's chapters (owner-only)", () => {
+    expect(readFileSync("app/writers-room/page.tsx", "utf8")).toContain("<FindAcrossWorks />");
+    expect(readFileSync("components/FindAcrossWorks.tsx", "utf8")).toContain("href={`/works/${l.slug}/proof?ch=${l.position}&para=${l.paragraph}`}");
+    const lib = readFileSync("lib/roomFind.ts", "utf8");
+    expect(lib).toContain("const { supabase, reason } = await ownerClient();");
+    expect(lib).toContain('if (reason !== "preview" && !supabase) return { ok: false, error: "This is kept for the Keeper of the Library." };');
+  });
+});

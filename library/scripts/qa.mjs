@@ -1342,6 +1342,22 @@ await axeCheck("375px reading room gate just returned");
   await p21.locator("[data-find-said]", { hasText: "isn't in this work" }).waitFor();
   if (said27 !== "“Manuscript ARRIVES” is in 40 paragraphs across 4 chapters." || hits27 !== 40 || !h27.includes("Chapter 3") || bad27.length || over27 > 0) { failures++; console.log(`✗ Find in this work: "${said27}" ${hits27} hits, heading "${h27}" axe ${bad27.map((v) => v.id).join(",")} overflow ${over27}`); }
   else console.log(`✓ Find in this work: "${said27}"; a hit opens chapter 3 at paragraph 5 with focus there; the proof copy finds too (axe clean, no sideways scroll at 375px)`);
+  // L28: the Writer's Room finds a phrase across every work, with its sentence; each place opens in the proof copy at the paragraph
+  await p21.goto(`${BASE}/writers-room`);
+  await p21.getByRole("searchbox", { name: "Word or phrase" }).fill("manuscript ARRIVES");
+  await p21.getByRole("searchbox", { name: "Word or phrase" }).press("Enter");
+  await p21.locator("[data-room-find-lines] li").first().waitFor();
+  const said28 = ((await p21.locator("[data-room-find-said]").textContent()) ?? "").trim();
+  const first28 = ((await p21.locator("[data-room-find-lines] li").first().innerText()) ?? "").trim();
+  const marked28 = ((await p21.locator("[data-room-find-lines] mark").first().textContent()) ?? "").trim();
+  await p21.evaluate(axeSource);
+  const bad28 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over28 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p21.locator("[data-room-find-lines] a").first().click();
+  await p21.waitForURL(/\/works\/placeholder-work-one\/proof\?ch=1&para=0/);
+  await p21.waitForFunction(() => document.activeElement?.getAttribute("data-para") === "0");
+  if (!/^“manuscript ARRIVES” is found \d+ times in 3 works; \d+ sentences below\.$/.test(said28) || !first28.startsWith("Placeholder Work One · Chapter 1 · paragraph 1") || marked28 !== "manuscript arrives" || bad28.length || over28 > 0) { failures++; console.log(`✗ Find across your works: "${said28}" first "${first28.slice(0, 80)}" marked "${marked28}" axe ${bad28.map((v) => v.id).join(",")} overflow ${over28}`); }
+  else console.log(`✓ The Writer's Room finds a phrase across the works ("${said28}"), the words marked in each sentence; a place opens in the proof copy at its paragraph (axe clean, no sideways scroll at 375px)`);
   // L24: the card's On loan now says the same under that loan
   await p21.goto(`${BASE}/card`);
   const onCard24 = p21.locator("section[aria-labelledby='on-loan'] li", { hasText: "Placeholder Work Two" }).locator("[data-renew-finish]");
