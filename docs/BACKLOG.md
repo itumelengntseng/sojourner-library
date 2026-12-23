@@ -190,10 +190,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L30 (23 Dec) When "Find in this work" (L27) opens a paragraph, the found words in it are marked for a moment, so the reader sees where on the page they are. Acceptance: the same word rules; nothing saved (not a highlight); respects reduced motion; unit tests; QA step.
 - [x] QA106 (23 Dec) QA pass across both houses after CL67, L29 and L30.
 
-### Ideas for run 39 (not started; each adds something a reader or Itu can use)
-- CL68 When a reader opens a page from "Find in this book" (CL62) or "Find in your books" (CL63), the found words on that page are marked for a moment, as the Library does (L30). The room's copy is scrambled, so the reply of that one page request carries where the words stand on it. Acceptance: only on pages that reader may open; positions, never text; nothing logged beyond the page; marks and tracing unchanged; axe clean at 375px.
-- L31 The Writer's Room's "Find across your works" can look in one work only (a choice of "Every work" or a title), as Chainline's desk does (CL67). Acceptance: owner-only; the download (L29) follows the choice; the count names the work; unit tests; QA step.
-- L32 The reading room's "Find in this work" offers the reader's last five searches as taps, kept only in that browser, with Clear, as Chainline does (CL66). Acceptance: never sent to the library or saved there; Clear; axe clean at 375px; unit tests; QA step.
+### Proposals, run 39 (23 Dec; each adds something a reader or Itu can use)
+- [x] CL68 (23 Dec) When a reader opens a page from "Find in this book" (CL62) or "Find in your books" (CL63), the found words on that page are marked for a moment, as the Library does (L30). The room's copy is scrambled, so the reply of that one page request carries where the words stand on it. Acceptance: only on pages that reader may open; positions, never text; nothing logged beyond the page; marks and tracing unchanged; axe clean at 375px.
+- [ ] L31 The Writer's Room's "Find across your works" can look in one work only (a choice of "Every work" or a title), as Chainline's desk does (CL67). Acceptance: owner-only; the download (L29) follows the choice; the count names the work; unit tests; QA step.
+- [ ] L32 The reading room's "Find in this work" offers the reader's last five searches as taps, kept only in that browser, with Clear, as Chainline does (CL66). Acceptance: never sent to the library or saved there; Clear; axe clean at 375px; unit tests; QA step.
+- [ ] QA107 QA pass across both houses after CL68, L31 and L32.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

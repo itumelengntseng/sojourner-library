@@ -237,3 +237,5 @@ form.goal .btn{margin-left:0}
 .recent{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0;font-size:13px}
 .recent .btn{font-weight:400;text-transform:none;letter-spacing:normal;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent .clear{background:none;border:0;padding:4px 2px;text-decoration:underline;color:inherit;font:inherit;cursor:pointer}
+/* CL68: the found words on the page a find opens, for a moment */
+mark.findmark{background:rgba(127,127,127,.25);color:inherit;outline:1px solid currentColor;border-radius:2px}

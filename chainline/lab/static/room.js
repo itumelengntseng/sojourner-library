@@ -326,7 +326,28 @@ if (page === "reader") {
     const where = data.free_only ? " in the free pages" : "", many = data.found > data.pages.length;
     say(data.found ? `“${text}” is on ${data.found} page${data.found === 1 ? "" : "s"}${where}${many ? `; the first ${data.pages.length} are below` : ""}.` : `“${text}” isn't ${data.free_only ? "in the free pages" : "in this book"}.`);
     $("#findlist").innerHTML = data.pages.map(h => `<li><button type="button" class="tocitem" data-p="${esc(h.page)}"><span class="tt">Page ${esc(h.page + 1)}</span><span class="tm">${esc(h.chapter)}${h.count > 1 ? ` · ${esc(h.count)} times` : ""}</span></button></li>`).join("");
-    $("#findlist").querySelectorAll("button").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
+    $("#findlist").querySelectorAll("button").forEach(b => b.onclick = async () => { closeContents(); const p = +b.dataset.p; await show(p); markFound(p, text); });
+  }
+  // CL68: on the page a find opens, the found words are marked for a moment. The copy is scrambled, so the room
+  // says where they stand on this reader's own copy (positions only); the marks go after a few seconds
+  let markTimer = 0;
+  async function markFound(p, text) {
+    const {status, data} = await api("/api/find/marks", {book, n: p, text});
+    if (status !== 200 || n !== p || !(data.marks || []).length) return;
+    const ps = [...$("#text").children];
+    for (const [pi, a, z] of [...data.marks].reverse()) {  // from the end, so earlier offsets stay right
+      const el = ps[pi]; if (!el) continue;
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+      let at = 0; for (let t = walk.nextNode(); t; t = walk.nextNode()) { nodes.push([t, at]); at += t.length; }
+      for (const [t, from] of nodes.reverse()) {
+        const s0 = Math.max(a, from) - from, e0 = Math.min(z, from + t.length) - from;
+        if (e0 <= s0) continue;
+        const r = document.createRange(); r.setStart(t, s0); r.setEnd(t, e0);
+        const m = document.createElement("mark"); m.className = "findmark"; r.surroundContents(m);
+      }
+    }
+    clearTimeout(markTimer);
+    markTimer = setTimeout(() => { $("#text").querySelectorAll("mark.findmark").forEach(m => { const par = m.parentNode; m.replaceWith(...m.childNodes); par.normalize(); }); }, 6000);
   }
   // CL63: results handed over from "Find in your books" on the shelf open here, in Contents, without a second search
   async function handedFind() {

@@ -645,6 +645,16 @@ def pages_check(base, slug, b_pages):
         gp.wait_for_selector("#findlist button")
         gp.locator("#findlist button").nth(1).click()
         gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[1][0]) + 1} of')", timeout=20000)
+        gp.wait_for_selector("#text mark.findmark", timeout=10000)  # CL68: the found words, marked for a moment
+        fmk = gp.eval_on_selector_all("#text mark.findmark", "e => e.map(x => x.textContent.length)")
+        gp.add_script_tag(content=axe)
+        res_fmk = gp.evaluate("""async () => (await axe.run('#text', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "find-marks-on-the-page.png"))
+        gp.wait_for_function("!document.querySelector('#text mark.findmark')", timeout=10000)
+        fmk_text_ok = gp.evaluate("[...document.querySelectorAll('#text p')].every(p => p.childNodes.length > 0)")
+        check("the page a find opens marks the found words for a moment, then the marks go and the page is as it was (axe clean)",
+              fmk == [len("paragraph 12 of chapter")] and not res_fmk and fmk_text_ok, f"{fmk} axe {res_fmk}")
         check("Contents has 'Find in this book': it says how many pages, lists each with its chapter, and a tap opens the page (axe clean, no sideways scroll at 375px)",
               f_msg == "“paragraph 12 of chapter” is on 3 pages." and len(f_items) == 3 and "Placeholder chapter 1" in f_items[0][1] and f_none == "“zebra” isn't in this book." and f_left == 0
               and gp.is_hidden("#tocbox") and not res_fd and fd_over <= 0, f"{f_msg!r} {f_items} {f_none!r} axe {res_fd} overflow {fd_over}")
@@ -1705,13 +1715,35 @@ def main():
               st_f == 200 and one["found"] == 1 and hit["chapter"] == "Placeholder chapter 2" and hit["count"] == 1 and "paragraph 12 of chapter 2." in on_page
               and a1 == a2 and a1["found"] > 1 and part == b["pages"] and inner == 0 and curly[0] == curly[1] > 0 and st_none == 200 and none["found"] == 0,
               f"{one} twin {a1.get('found')}/{a2.get('found')} part {part} inner {inner} curly {curly} none {none}")
+        # CL68: where the found words stand on the reader's own copy of a page, so the reading page can mark them
+        fm = lambda body, cl=fr: call(cl, "/api/find/marks", body)
+        log_before = len((room / "data" / "room.log").read_text(encoding="utf-8").splitlines())
+        st_fm, got_fm = fm({"book": slug, "n": hit["page"], "text": "Paragraph 12 of  CHAPTER 2"})
+        log_after = len((room / "data" / "room.log").read_text(encoding="utf-8").splitlines())
+        fm_paras = open_page(fr, slug, hit["page"]).get("paras", [])
+        fm_text = ["".join(r[0] for r in p) for p in fm_paras]
+        fm_slices = [fm_text[pi][a:z].replace("\u00a0", " ") for pi, a, z in got_fm.get("marks", [])]
+        tw_page = next(x["page"] for x in a1["pages"])
+        tw_text = ["".join(r[0] for r in p) for p in open_page(fr, slug, tw_page).get("paras", [])]
+        tw_slices = {tw_text[pi][a:z].replace("\u00a0", " ") for pi, a, z in fm({"book": slug, "n": tw_page, "text": "somebody reading"})[1].get("marks", [])}
+        call(desk, "/api/desk/add", {"name": "No Find Reader", "email": "nofind@example.com", "password": "nofindpass1"})
+        nf = client()
+        call(nf, "/api/login", {"email": "nofind@example.com", "password": "nofindpass1", "device": "nofind-phone"})
+        fm_refused = [fm({"book": slug, "n": 0, "text": "manuscript"}, anon)[0], fm({"book": slug, "n": 0, "text": "manuscript"}, nf)[0],
+                      fm({"book": slug, "n": 0, "text": "a"})[0], fm({"book": slug, "n": 10_000, "text": "manuscript"})[0], fm({"book": slug, "n": "0", "text": "manuscript"})[0]]
+        fm_logged = log_after != log_before
+        check("the room says where the found words stand on the reader's own copy of a page (positions, no text), twins included; sign-in, a recent search of theirs and a real page needed; not logged",
+              st_fm == 200 and fm_slices == ["paragraph 12 of chapter 2"] and "Placeholder" not in json.dumps(got_fm)
+              and tw_slices and tw_slices <= {"somebody reading", "someone reading"} and fm_refused == [401, 403, 400, 404, 404] and not fm_logged,
+              f"{st_fm} {got_fm} {fm_slices} twins {tw_slices} refused {fm_refused} logged {fm_logged}")
         call(desk, "/api/desk/holding", {"id": fr_id, "book": other_slug_g, "kind": "own"})  # now holds only the other book
         shut = find("manuscript")[1]
         free_n = next(x for x in shelf if x["slug"] == slug)["free_pages"]
         later = find("paragraph 12 of chapter 2")[1]
-        check("a reader without the book finds words in its free pages only, and nothing says there is more",
-              shut["free_only"] is True and shut["found"] == free_n and all(x["page"] < free_n for x in shut["pages"]) and later == {"pages": [], "found": 0, "free_only": True},
-              f"{shut['found']} of {free_n} free; later chapter {later}")
+        fm_shut = fm({"book": slug, "n": free_n + 2, "text": "manuscript"})[0]  # CL68: a page closed to them
+        check("a reader without the book finds words in its free pages only, and nothing says there is more; no marks on a closed page",
+              fm_shut == 403 and shut["free_only"] is True and shut["found"] == free_n and all(x["page"] < free_n for x in shut["pages"]) and later == {"pages": [], "found": 0, "free_only": True},
+              f"{shut['found']} of {free_n} free; later chapter {later}; marks on a closed page {fm_shut}")
         # CL63: find across the shelf: book by book, each over the pages that reader may open, one search counted
         shelf_find = lambda text, cl=fr: call(cl, "/api/find", {"shelf": True, "text": text})
         st_sf, sf = shelf_find("Paragraph 12 of chapter")

@@ -51,6 +51,8 @@ PUBLIC_CODE = 0         # mark used for the free first pages
 QUOTE_MAX = 280         # characters in a quote card
 FINDS_AN_HOUR = 40      # "Find in this book" searches per reader per hour
 FIND_SHOWN = 50         # pages listed for one search
+FIND_MARKS_AN_HOUR = 80  # CL68: pages a reader may ask to have found words marked on, an hour
+FIND_MARKS_AFTER = 600   # CL68: ...and only within 10 minutes of one of their searches
 DESK_FIND_SHOWN = 200   # CL64: lines the desk lists for one search across the books
 DESK_FIND_SENTENCE = 280  # CL64: characters of a sentence shown around the words
 QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
@@ -130,6 +132,7 @@ class Room:
         self.buckets = {}    # reader or ip -> [tokens, last time]
         self.hourly = {}     # reader -> list of times
         self.finds = {}      # reader -> list of search times (CL62)
+        self.find_marks = {} # reader -> list of times a found page was marked (CL68)
         self.keys = {}       # book -> page key, derived once
         self.words = {}      # page id -> (words, canon words), kept in memory for tracing
 
@@ -503,6 +506,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.login(b)
         if path == "/api/find":
             return self.find(b)
+        if path == "/api/find/marks":
+            return self.find_marks(b)
         if path == "/api/logout":
             sid, s = self.session()
             if s:
@@ -876,6 +881,43 @@ class Handler(BaseHTTPRequestHandler):
                               "pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole})
         log("find", reader=rid, book="(shelf)", pages=sum(x["found"] for x in books))
         return self.send(200, {"books": books, "searched": len(ROOM.shelf)})
+
+    def find_marks(self, b):
+        """CL68: where the words a reader just searched for stand on one page of their own copy (their word swaps and
+        marks applied, as served), so the reading page can mark them for a moment. Positions only, never text; only on
+        a page that reader may open, within 10 minutes of a search of theirs; not logged."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin"})
+        slug = b.get("book")
+        meta = ROOM.metas.get(slug) if isinstance(slug, str) else None
+        n = b.get("n")
+        if not meta or not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < meta["pages"]:
+            return self.send(404, {"error": "No such page."})
+        text = " ".join(b["text"].split()) if isinstance(b.get("text"), str) else ""
+        want = find_tokens(text)
+        if len(text) > 60 or sum(map(len, want)) < 2:
+            return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
+        rid, now = s["reader"], time.time()
+        me = readers()[rid]
+        if n >= meta.get("free_pages", 0) and not holding(me, slug)["open"]:
+            return self.send(403, {"error": "closed"})
+        with LOCK:
+            if not any(now - t < FIND_MARKS_AFTER for t in ROOM.finds.get(rid, [])):
+                return self.send(403, {"error": "find first"})
+            times = [t for t in ROOM.find_marks.get(rid, []) if now - t < 3600]
+            if len(times) >= FIND_MARKS_AN_HOUR:
+                return self.send(429, {"error": "too many"})
+            ROOM.find_marks[rid] = times + [now]
+        every = bool(me.get("accessible"))
+        paras = marks.mark_page(ROOM.page(slug, n)["paras"], ROOM.mark_key, me["code"], f"{slug}:{n}", ROOM.swaps[slug], every=every)
+        k, at = find_matcher(slug, want)
+        out = []
+        for pi, para in enumerate(paras):
+            spans = find_spans("".join(run[0] for run in para))
+            words = [w for w, _, _ in spans]
+            out += [[pi, spans[i][1], spans[i + k - 1][2]] for i in range(len(words) - k + 1) if at(words, i)]
+        return self.send(200, {"marks": out})
 
     def your_room(self):
         sid, s = self.session()
