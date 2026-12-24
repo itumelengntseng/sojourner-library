@@ -657,6 +657,29 @@ def pages_check(base, slug, b_pages):
             gp.screenshot(path=str(Path(SHOTS) / "find-marks-on-the-page.png"))
         gp.wait_for_function("!document.querySelector('#text mark.findmark')", timeout=10000)
         fmk_text_ok = gp.evaluate("[...document.querySelectorAll('#text p')].every(p => p.childNodes.length > 0)")
+        # CL71: step through the found pages from the reading page, each marked; a page turn outside them ends it
+        fb_at = gp.inner_text("#foundat")
+        gp.click("#foundnext")
+        gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[2][0]) + 1} of')", timeout=20000)
+        gp.wait_for_selector("#text mark.findmark", timeout=10000)
+        fb_next = (gp.inner_text("#foundat"), gp.is_disabled("#foundnext"), gp.locator("#text mark.findmark").count())
+        gp.add_script_tag(content=axe)
+        res_fb = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        fb_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "found-pages-step.png"))
+        gp.click("#foundprev"); gp.wait_for_function("document.querySelector('#foundat').textContent.includes('page 2 of')")
+        gp.click("#foundprev")
+        gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[0][0]) + 1} of')", timeout=20000)
+        fb_first = (gp.inner_text("#foundat"), gp.is_disabled("#foundprev"))
+        gp.wait_for_timeout(1200)
+        gp.click("#text"); gp.keyboard.press("ArrowRight")
+        gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[0][0]) + 2} of')", timeout=20000)
+        fb_gone = gp.is_hidden("#foundbar")
+        check("after a find opens a page, the reading page steps through the found pages (Previous/Next, each marked); a page turn outside them ends it (axe clean, no sideways scroll at 375px)",
+              fb_at == "“paragraph 12 of chapter”: found page 2 of 3" and fb_next == ("“paragraph 12 of chapter”: found page 3 of 3", True, 1)
+              and fb_first == ("“paragraph 12 of chapter”: found page 1 of 3", True) and fb_gone and not res_fb and fb_over <= 0,
+              f"{fb_at!r} {fb_next} {fb_first} gone {fb_gone} axe {res_fb} overflow {fb_over}")
         check("the page a find opens marks the found words for a moment, then the marks go and the page is as it was (axe clean)",
               fmk == [len("paragraph 12 of chapter")] and not res_fmk and fmk_text_ok, f"{fmk} axe {res_fmk}")
         check("Contents has 'Find in this book': it says how many pages, lists each with its chapter, and a tap opens the page (axe clean, no sideways scroll at 375px)",

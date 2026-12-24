@@ -253,6 +253,7 @@ if (page === "reader") {
     }
     if (status !== 200) { toast(data.message || data.error || "That page didn't open."); return; }
     n = data.n; total = data.total; store(key, n);
+    if (foundRun && foundRun.pages[foundRun.i] !== n) dropFound();  // CL71: a page outside the found ones ends the run
     if (furthest >= 0) furthest = Math.max(furthest, n);
     drawFar();
     $("#chapter").textContent = data.chapter || "";
@@ -326,11 +327,30 @@ if (page === "reader") {
     const where = data.free_only ? " in the free pages" : "", many = data.found > data.pages.length;
     say(data.found ? `“${text}” is on ${data.found} page${data.found === 1 ? "" : "s"}${where}${many ? `; the first ${data.pages.length} are below` : ""}.` : `“${text}” isn't ${data.free_only ? "in the free pages" : "in this book"}.`);
     $("#findlist").innerHTML = data.pages.map(h => `<li><button type="button" class="tocitem" data-p="${esc(h.page)}"><span class="tt">Page ${esc(h.page + 1)}</span><span class="tm">${esc(h.chapter)}${h.count > 1 ? ` · ${esc(h.count)} times` : ""}</span></button></li>`).join("");
-    $("#findlist").querySelectorAll("button").forEach(b => b.onclick = async () => { closeContents(); const p = +b.dataset.p; await show(p); markFound(p, text); });
+    $("#findlist").querySelectorAll("button").forEach((b, i) => b.onclick = async () => {
+      closeContents(); const p = +b.dataset.p;
+      foundRun = {text, pages: data.pages.map(h => h.page), i}; drawFound();  // CL71: step through the found pages from here
+      await show(p); markFound(p, text);
+    });
   }
+  // CL71: "Found page 2 of 3 · Previous · Next · Close" under the running head, through the pages that search found
+  function drawFound() {
+    const r = foundRun; $("#foundbar").hidden = !r; if (!r) return;
+    $("#foundat").textContent = `“${r.text}”: found page ${r.i + 1} of ${r.pages.length}`;
+    $("#foundprev").disabled = r.i === 0; $("#foundnext").disabled = r.i >= r.pages.length - 1;
+  }
+  function dropFound() { const had = document.activeElement && document.activeElement.closest("#foundbar"); foundRun = null; drawFound(); if (had) $("#toc").focus(); }
+  async function stepFound(d) {
+    const r = foundRun; if (!r) return;
+    const i = r.i + d; if (i < 0 || i >= r.pages.length) return;
+    r.i = i; drawFound(); await show(r.pages[i]); if (foundRun === r) markFound(r.pages[i], r.text);
+  }
+  $("#foundprev").onclick = () => stepFound(-1);
+  $("#foundnext").onclick = () => stepFound(1);
+  $("#foundclose").onclick = dropFound;
   // CL68: on the page a find opens, the found words are marked for a moment. The copy is scrambled, so the room
   // says where they stand on this reader's own copy (positions only); the marks go after a few seconds
-  let markTimer = 0;
+  let markTimer = 0, foundRun = null;
   async function markFound(p, text) {
     const {status, data} = await api("/api/find/marks", {book, n: p, text});
     if (status !== 200 || n !== p || !(data.marks || []).length) return;
