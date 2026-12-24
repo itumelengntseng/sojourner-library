@@ -489,6 +489,28 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('in Placeholder Edition Two')")
         df_one = (pg.inner_text("#dfmsg"), pg.locator("#dfres tr").count())
         df_per_one = pg.is_hidden("#dfper")
+        # CL75: one chapter of that book, named in the count; the download follows; choosing another book resets it
+        dfc_shown = pg.is_visible("#dfc")
+        pg.select_option("#dfc", "1")
+        pg.fill("#dft", "manuscript")
+        pg.click("#dff button[type=submit]")
+        pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('Placeholder Edition Two, Placeholder chapter 2')")
+        dfc_msg, dfc_rows = pg.inner_text("#dfmsg"), pg.eval_on_selector_all("#dfres tr", "e => e.map(r => r.cells[0].innerText)")
+        pg.add_script_tag(content=axe)
+        res_dfc = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        dfc_over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        with pg.expect_download() as dl_c:
+            pg.click("#dfcsv")
+        dfc_file = Path(dl_c.value.path()).read_text(encoding="utf-8-sig").splitlines()
+        pg.select_option("#dfb", "placeholder-edition")
+        dfc_reset = pg.input_value("#dfc")
+        pg.select_option("#dfb", "")
+        dfc_gone = pg.is_hidden("#dfc")
+        pg.fill("#dft", "paragraph 12 of chapter 2")
+        check("the desk's find, with one book chosen, looks in one chapter of it: named in the count, only that chapter's lines, the download follows; another book resets it; every book hides it (axe clean, no sideways scroll at 375px)",
+              dfc_shown and dfc_msg.startswith("“manuscript” is found ") and " in Placeholder Edition Two, Placeholder chapter 2" in dfc_msg
+              and dfc_rows and all("Placeholder chapter 2" in r for r in dfc_rows) and "Placeholder Edition Two, Placeholder chapter 2;" in dfc_file[-1]
+              and dfc_reset == "" and dfc_gone and not res_dfc and dfc_over <= 0, f"{dfc_shown} {dfc_msg!r} {dfc_rows[:2]} {dfc_file[-1:]} reset {dfc_reset!r} gone {dfc_gone} axe {res_dfc} overflow {dfc_over}")
         pg.select_option("#dfb", "")
         check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked, and downloads the lines (axe clean)",
               df_msg.startswith("“paragraph 12 of chapter 2” is found 2 times in 2 books") and len(df_rows) == 2
@@ -754,7 +776,7 @@ def pages_check(base, slug, b_pages):
         sf_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         if SHOTS:
             gp.screenshot(path=str(Path(SHOTS) / "find-in-your-books.png"))
-        gp.locator("#sflist a").first.click()
+        gp.locator("#sflist a.btn").first.click()
         gp.wait_for_selector("#tocbox:not([hidden]) #findlist button", timeout=20000)
         sf_hand, sf_hand_n = gp.inner_text("#findmsg"), gp.locator("#findlist button").count()
         sf_focus, sf_left = gp.evaluate("document.activeElement.closest('#findlist') !== null"), gp.evaluate("sessionStorage.getItem('chainline.find')")
@@ -764,9 +786,30 @@ def pages_check(base, slug, b_pages):
         gp.wait_for_function("document.querySelector('#tocbox').hidden")
         check("the front room's 'Find in your books' lists each book with how many pages and the first chapters where the words stand, and 'Open the pages' opens that book's Contents with its results (axe clean, no sideways scroll at 375px)",
               sf_msg.startswith("“paragraph 12 of chapter” is in ") and len(sf_items) >= 1 and all("Itumeleng Ntseng" in x and "on " in x and "Open the pages" in x for x in sf_items)
-              and all("\nin Placeholder chapter 1, Placeholder chapter 2" in x for x in sf_items)
+              and all(x.index("in Placeholder chapter 1") < x.index(", Placeholder chapter 2") < x.index(" and 1 more chapter") for x in sf_items)
               and sf_hand.startswith("“paragraph 12 of chapter” is on ") and sf_hand_n >= 1 and sf_focus and sf_left is None and sf_typed == "paragraph 12 of chapter"
               and not res_sf and sf_over <= 0, f"{sf_msg!r} {sf_items} hand {sf_hand!r} {sf_hand_n} focus {sf_focus} left {sf_left} axe {res_sf} overflow {sf_over}")
+        # CL74: a chapter named under a book opens that book at the first found page in it, with the found-pages bar
+        gp.goto(base + "/", wait_until="networkidle")
+        gp.wait_for_selector("#sff:not([hidden])")
+        gp.fill("#sft", "paragraph 12 of chapter")
+        gp.keyboard.press("Enter")
+        gp.wait_for_selector("#sflist a[data-at]")
+        ch_links = gp.eval_on_selector_all("#sflist li:first-child a[data-at]", "e => e.map(x => [x.textContent, x.getAttribute('href')])")
+        gp.add_script_tag(content=axe)
+        res_cl = gp.evaluate("""async () => (await axe.run('#sflist', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        gp.locator("#sflist li:first-child a[data-at]").nth(1).click()
+        gp.wait_for_selector("#foundbar:not([hidden])", timeout=20000)
+        gp.wait_for_selector("#text mark.findmark", timeout=10000)
+        cl_bar, cl_where, cl_url = gp.inner_text("#foundat"), gp.inner_text("#chapter"), gp.url
+        cl_toc, cl_left = gp.is_hidden("#tocbox"), gp.evaluate("sessionStorage.getItem('chainline.find')")
+        cl_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        gp.click("#foundnext")
+        gp.wait_for_function("document.querySelector('#foundat').textContent.includes('page 3 of 3')", timeout=20000)
+        check("a chapter named under a book in 'Find in your books' opens that book at the first found page in it, with the found-pages bar running from there and the words marked; the words stay out of the address (axe clean, no sideways scroll at 375px)",
+              [x[0] for x in ch_links] == ["Placeholder chapter 1 in Placeholder Edition", "Placeholder chapter 2 in Placeholder Edition"] and all("&p=" in x[1] and "paragraph" not in x[1] for x in ch_links)
+              and cl_bar == "“paragraph 12 of chapter”: found page 2 of 3" and cl_where == "Placeholder chapter 2" and "paragraph" not in cl_url and cl_toc and cl_left is None
+              and not res_cl and cl_over <= 0, f"{ch_links} bar {cl_bar!r} chapter {cl_where!r} {cl_url} toc hidden {cl_toc} left {cl_left} axe {res_cl} overflow {cl_over}")
         # CL66: the reader's last five searches, kept only in the browser, offered as taps; Clear removes them
         sent = []
         gp.on("request", lambda r: sent.append((r.url, r.post_data or "")))
@@ -1910,6 +1953,21 @@ def main():
               and many_rows[-2][0].startswith(f"“manuscript” found {many['found']} times") and st_csv_anon == 401 and st_csv_rd == 401 and st_csv_bad == 400
               and len(one_csv) == 4 and one_csv[1][0] == other_title and one_csv[-1] == [f"“paragraph 12 of chapter 2” found 1 time in {other_title}; 1 sentence listed"],
               f"{st_csv} {csv_rows[:2]} last {csv_rows[-1:]} {csv_h.get('Content-Disposition')} many {len(many_rows)} {many_rows[-1:]} {st_csv_anon} {st_csv_rd} {st_csv_bad}")
+        # CL75: the desk's find in one chapter of one book; the count and the download name it; bad chapters refused
+        other_chs = next(x for x in shelf if x["slug"] == other_slug_g)["chapters"]
+        st_c1, c1 = call(desk, "/api/desk/find", {"text": "manuscript", "book": other_slug_g, "chapter": 1})
+        st_c0, c0 = call(desk, "/api/desk/find", {"text": "manuscript", "book": other_slug_g, "chapter": "0"})
+        st_call, call_ = call(desk, "/api/desk/find", {"text": "manuscript", "book": other_slug_g, "chapter": ""})
+        c_bad = [call(desk, "/api/desk/find", {"text": "manuscript", "book": bk_, "chapter": c})[0]
+                 for bk_, c in ((None, 1), (other_slug_g, len(other_chs)), (other_slug_g, -1), (other_slug_g, 1.5), (other_slug_g, True), (other_slug_g, "x"), (other_slug_g, [1]))]
+        c1_csv = list(csv.reader(io.StringIO(raw_post(desk, "/api/desk/find.csv", {"text": "paragraph 12 of chapter 2", "book": other_slug_g, "chapter": 1})[1])))
+        c_rd = call(fr, "/api/desk/find", {"text": "manuscript", "book": other_slug_g, "chapter": 1})[0]
+        check("the desk can find in one chapter of one book: only that chapter's lines, named in the count and the download; every chapter when none; a chapter without a book, or one it doesn't have, is refused; desk-only",
+              st_c1 == 200 and c1["chapter"] == other_chs[1] and c1["book"] == other_title and c1["lines"] and all(l["chapter"] == other_chs[1] for l in c1["lines"])
+              and st_c0 == 200 and c0["chapter"] == other_chs[0] and all(l["chapter"] == other_chs[0] for l in c0["lines"]) and 0 < c1["found"] < call_["found"]
+              and st_call == 200 and call_["chapter"] is None and c_bad == [404] * 7 and c_rd == 401
+              and c1_csv[-1] == [f"“paragraph 12 of chapter 2” found 1 time in {other_title}, {other_chs[1]}; 1 sentence listed"],
+              f"{st_c1} {c1.get('chapter')} {c1.get('found')} of {call_.get('found')} c0 {c0.get('chapter')} bad {c_bad} rd {c_rd} csv {c1_csv[-1:]}")
         codes = []
         while len(codes) < 45 and 429 not in codes:
             codes.append(find("manuscript")[0])

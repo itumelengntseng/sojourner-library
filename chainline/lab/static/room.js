@@ -98,10 +98,15 @@ if (page === "front") {
 // answered book by book; "Open the pages" hands that book's own results to its Contents, so nothing is searched twice
 // and the words never go into a web address
 // CL73: under each book, the first two chapters where the words stand ("in Chapter 1, Chapter 3 and 2 more chapters")
-function chaptersLine(b) {
+// CL74: each chapter named is a link to the first found page in it (when that page is among the pages listed)
+function chaptersLine(b, i) {
   const cs = b.chapters || [], more = (b.chapter_count || cs.length) - cs.length;
   if (!cs.length) return "";
-  return `<br><span class="facts sfch">in ${cs.map(esc).join(", ")}${more > 0 ? ` and ${more} more chapter${more === 1 ? "" : "s"}` : ""}</span>`;
+  const one = c => {
+    const at = (b.pages || []).findIndex(h => h.chapter === c);
+    return at < 0 ? esc(c) : `<a href="/read?book=${encodeURIComponent(b.book)}&p=${b.pages[at].page + 1}" data-i="${i}" data-at="${at}">${esc(c)}<span class="sr"> in ${esc(b.title)}</span></a>`;
+  };
+  return `<br><span class="facts sfch">in ${cs.map(one).join(", ")}${more > 0 ? ` and ${more} more chapter${more === 1 ? "" : "s"}` : ""}</span>`;
 }
 if (page === "front") {
   $("#sff").onsubmit = async e => {
@@ -113,10 +118,11 @@ if (page === "front") {
     keepFind(text); drawRecent($("#sfrecent"), $("#sft"), $("#sff"));
     const n = data.books.length;
     say(n ? `“${text}” is in ${n} book${n === 1 ? "" : "s"}.` : `“${text}” isn't in any book you can open.`);
-    $("#sflist").innerHTML = data.books.map((b, i) => `<li><span><b>${esc(b.title)}</b> · ${esc(b.author)}<br><span class="facts">on ${esc(b.found)} page${b.found === 1 ? "" : "s"}${b.free_only ? " of its free pages" : ""}</span>${chaptersLine(b)}</span>
+    $("#sflist").innerHTML = data.books.map((b, i) => `<li><span><b>${esc(b.title)}</b> · ${esc(b.author)}<br><span class="facts">on ${esc(b.found)} page${b.found === 1 ? "" : "s"}${b.free_only ? " of its free pages" : ""}</span>${chaptersLine(b, i)}</span>
       <a class="btn small" data-i="${i}" href="/read?book=${encodeURIComponent(b.book)}">Open the pages<span class="sr"> in ${esc(b.title)}</span></a></li>`).join("");
     $("#sflist").querySelectorAll("a[data-i]").forEach(a => a.onclick = () => {
-      try { sessionStorage.setItem("chainline.find", JSON.stringify({text, ...data.books[+a.dataset.i]})); } catch (err) {}
+      const at = a.dataset.at === undefined ? {} : {at: +a.dataset.at};  // CL74: open at that found page
+      try { sessionStorage.setItem("chainline.find", JSON.stringify({text, ...data.books[+a.dataset.i], ...at})); } catch (err) {}
     });
   };
 }
@@ -281,7 +287,10 @@ if (page === "reader") {
     $("#mark").textContent = `Reader mark ${data.code}`;
     lines(data.lines);
     window.scrollTo(0, 0);
+    shownPage = n;
+    if (pendingMark && pendingMark.p === n) { const m = pendingMark; pendingMark = null; markFound(m.p, m.text); }  // CL74
   }
+  let shownPage = -1, pendingMark = null;
   // bookmarks: kept by the room, so they follow a signed-in reader to any device
   let marks = [], marknotes = {};
   const drawMark = () => {
@@ -388,6 +397,14 @@ if (page === "reader") {
   async function handedFind() {
     let h = null; try { h = JSON.parse(sessionStorage.getItem("chainline.find") || "null"); sessionStorage.removeItem("chainline.find"); } catch (err) {}
     if (!h || h.book !== book || !Array.isArray(h.pages)) return;
+    if (Number.isInteger(h.at) && h.pages[h.at]) {
+      // CL74: a chapter tapped on the shelf: the page opens at that found page (its number is in the address, the
+      // words are not), with the found-pages bar running from there
+      const p = h.pages[h.at].page;
+      foundRun = {text: h.text, pages: h.pages.map(x => x.page), i: h.at}; drawFound();
+      if (shownPage === p) markFound(p, h.text); else pendingMark = {p, text: h.text};  // marked once the page shows
+      return;
+    }
     await openContents();
     $("#findt").value = h.text; drawFind(h.text, h); drawRecent($("#findrecent"), $("#findt"), $("#findf"));
     ($("#findlist button") || $("#findt")).focus();
@@ -739,6 +756,14 @@ if (page === "desk") {
     const dfb = $("#dfb"), keepFindBook = dfb.value;
     dfb.innerHTML = `<option value="">Every book</option>` + sh.map(b => `<option value="${esc(b.slug)}">${esc(b.title)}</option>`).join("");
     if (sh.some(b => b.slug === keepFindBook)) dfb.value = keepFindBook;
+    // CL75: with one book chosen, its chapters (every chapter, or one)
+    const fillDfc = keep => {
+      const b = sh.find(x => x.slug === dfb.value), cs = (b && b.chapters) || [], dfc = $("#dfc");
+      $("#dfcw").hidden = cs.length < 2;
+      dfc.innerHTML = `<option value="">Every chapter</option>` + cs.map((c, i) => `<option value="${i}">${esc(c)}</option>`).join("");
+      if (keep !== undefined && keep !== "" && +keep < cs.length && cs.length > 1) dfc.value = keep;
+    };
+    fillDfc($("#dfc").value); dfb.onchange = () => fillDfc();
     const fillCard = () => { const b = sh.find(x => x.slug === cb.value); if (!b) return;
       $("#cc").value = colourOf(b); $("#cs").value = b.subtitle || ""; $("#cbl").value = b.blurb || ""; $("#cf").value = b.free_chapters || 1; $("#cf").max = b.chapters.length; };
     const warnCard = () => { $("#ccwarn").textContent = subtitleWarning($("#cc").value, $("#cs").value); };
@@ -877,22 +902,23 @@ if (page === "desk") {
   $("#dff").onsubmit = async e => {
     e.preventDefault();
     const text = $("#dft").value.trim(); $("#dfres").innerHTML = ""; $("#dfper").hidden = true; $("#dfmsg").textContent = "Looking…"; $("#dfcsv").hidden = true;
-    const one = $("#dfb").value, r = await api("/api/desk/find", {text, book: one});
+    const one = $("#dfb").value, ch = one && !$("#dfcw").hidden ? $("#dfc").value : "", r = await api("/api/desk/find", {text, book: one, chapter: ch});
     if (r.status !== 200) { $("#dfmsg").textContent = r.data.error || "That search didn't work."; return; }
     const d = r.data, n = d.lines.length;
-    const where = d.book || `${d.books} book${d.books === 1 ? "" : "s"}`;
-    $("#dfmsg").textContent = d.found ? `“${text}” is found ${d.found} time${d.found === 1 ? "" : "s"} in ${where}${n < d.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.` : `“${text}” isn't in ${d.book || "any book"}.`;
+    const one_ = d.book && d.chapter ? `${d.book}, ${d.chapter}` : d.book;  // CL75: a book, or one chapter of it
+    const where = one_ || `${d.books} book${d.books === 1 ? "" : "s"}`;
+    $("#dfmsg").textContent = d.found ? `“${text}” is found ${d.found} time${d.found === 1 ? "" : "s"} in ${where}${n < d.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.` : `“${text}” isn't in ${one_ || "any book"}.`;
     // CL70: how many times in each book with a hit (from the full count, not the lines below), in shelf order
     const per = d.book ? [] : d.per_book || [];
     $("#dfper").hidden = per.length < 1;
     $("#dfper").innerHTML = per.length ? `<span class="sr">By book: </span>` + per.map(b => `<span class="dfbk">${esc(b.title)} <b>${esc(b.found)}</b></span>`).join('<span aria-hidden="true"> · </span>') : "";
     $("#dfres").innerHTML = d.lines.map(l => { const [a, z] = l.at, t = l.sentence;
       return `<tr><td><b>${esc(l.title)}</b><br><span class="by">page ${esc(l.page + 1)} · ${esc(l.chapter)}</span></td><td>${esc(t.slice(0, a))}<mark>${esc(t.slice(a, z))}</mark>${esc(t.slice(z))}</td></tr>`; }).join("");
-    $("#dfcsv").hidden = !n; $("#dfcsv").dataset.text = text; $("#dfcsv").dataset.book = one;
+    $("#dfcsv").hidden = !n; $("#dfcsv").dataset.text = text; $("#dfcsv").dataset.book = one; $("#dfcsv").dataset.chapter = ch;
   };
   // CL65: the same lines as a spreadsheet file (book, page, chapter, sentence, then the full count)
   $("#dfcsv").onclick = async () => {
-    const r = await fetch("/api/desk/find.csv", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: $("#dfcsv").dataset.text || "", book: $("#dfcsv").dataset.book || ""})});
+    const r = await fetch("/api/desk/find.csv", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: $("#dfcsv").dataset.text || "", book: $("#dfcsv").dataset.book || "", chapter: $("#dfcsv").dataset.chapter || ""})});
     if (r.status !== 200) { $("#dfmsg").textContent = (await r.json().catch(() => ({}))).error || "The lines couldn't be downloaded."; return; }
     const rows = r.headers.get("X-Rows") || "0", name = (/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "") || [])[1] || "chainline-find.csv";
     const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.append(a); a.click(); a.remove();

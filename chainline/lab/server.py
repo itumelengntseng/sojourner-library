@@ -724,7 +724,10 @@ class Handler(BaseHTTPRequestHandler):
             one = b.get("book") or None
             if one is not None and (not isinstance(one, str) or one not in ROOM.metas):
                 return self.send(404, {"error": "No such book."})
-            got = desk_find(b.get("text"), one)
+            ch = desk_find_chapter(one, b.get("chapter"))
+            if ch is False:
+                return self.send(404, {"error": "No such chapter."})
+            got = desk_find(b.get("text"), one, ch)
             if got is None:
                 return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
             return self.send(200, got)
@@ -732,7 +735,10 @@ class Handler(BaseHTTPRequestHandler):
             one = b.get("book") or None
             if one is not None and (not isinstance(one, str) or one not in ROOM.metas):
                 return self.send(404, {"error": "No such book."})
-            got = desk_find(b.get("text"), one)
+            ch = desk_find_chapter(one, b.get("chapter"))
+            if ch is False:
+                return self.send(404, {"error": "No such chapter."})
+            got = desk_find(b.get("text"), one, ch)
             if got is None:
                 return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
             body, name = desk_find_csv(b["text"], got)
@@ -1705,6 +1711,8 @@ def desk_find_csv(text, got):
     words = " ".join(text.split())
     w.writerow([])
     where = got["book"] if got.get("book") else f"{got['books']} book{'' if got['books'] == 1 else 's'}"
+    if got.get("book") and got.get("chapter"):  # CL75: and the one chapter
+        where += f", {got['chapter']}"
     w.writerow([csv_cell(f"\u201c{words}\u201d found {got['found']} time{'' if got['found'] == 1 else 's'} in {where}; "
                          f"{len(got['lines'])} sentence{'' if len(got['lines']) == 1 else 's'} listed")])
     if not got.get("book") and got.get("per_book"):  # CL70: and how many times in each book
@@ -1718,7 +1726,21 @@ def per_book_line(per_book):
     return " \u00b7 ".join(f"{b['title']} {b['found']}" for b in per_book)
 
 
-def desk_find(text, book=None):
+def desk_find_chapter(book, chapter):
+    """CL75: the one chapter of a book the desk's find looks in: None (every chapter), its index (0 = the first),
+    or False when it can't be (no book chosen, not a whole number, or a chapter the book doesn't have)."""
+    if chapter is None or chapter == "":
+        return None
+    if not book or isinstance(chapter, bool) or not isinstance(chapter, (int, str)):
+        return False
+    try:
+        c = int(chapter)
+    except ValueError:
+        return False
+    return c if 0 <= c < len(set(chapter_pages(book))) and str(c) == str(chapter).strip() else False
+
+
+def desk_find(text, book=None, chapter=None):
     """CL64: the desk finds a word or phrase in every book (the desk may read everything), with the sentence around
     each place, so the author can see how a word is used from one book to the next. Read-only, not logged."""
     want = find_tokens(" ".join(text.split()) if isinstance(text, str) else "")
@@ -1735,7 +1757,9 @@ def desk_find(text, book=None):
         order = {c: i for i, c in enumerate(sorted(set(raw)))}
         for n, _ in find_pages(slug, want, bk["pages"]):
             ch = order[raw[n]]
-            chapter = bk["chapters"][ch] if ch < len(bk["chapters"]) else f"Chapter {ch + 1}"
+            if chapter is not None and ch != chapter:  # CL75: one chapter of that book only
+                continue
+            chapter_name = bk["chapters"][ch] if ch < len(bk["chapters"]) else f"Chapter {ch + 1}"
             for para in ROOM.page(slug, n)["paras"]:
                 ptext = "".join(run[0] for run in para).replace(marks.NBSP, " ")
                 spans = find_spans(ptext)
@@ -1748,12 +1772,16 @@ def desk_find(text, book=None):
                     if sent in seen or len(lines) >= DESK_FIND_SHOWN:
                         continue
                     seen.add(sent)
-                    lines.append({"book": slug, "title": bk["title"], "page": n, "chapter": chapter,
+                    lines.append({"book": slug, "title": bk["title"], "page": n, "chapter": chapter_name,
                                   "sentence": sent, "at": [ma, mz]})
         if found > before:  # CL70: how many times in each book, from the full count, in shelf order
             per_book.append({"book": slug, "title": bk["title"], "found": found - before})
+    named = None
+    if book and chapter is not None:  # CL75: the chapter looked in, by its name
+        names = ROOM.metas[book]["chapters"]
+        named = names[chapter] if chapter < len(names) else f"Chapter {chapter + 1}"
     return {"lines": lines, "found": found, "books": len(per_book), "per_book": per_book,
-            "book": ROOM.metas[book]["title"] if book else None}
+            "book": ROOM.metas[book]["title"] if book else None, "chapter": named}
 
 
 def find_for(reader, slug, want):
