@@ -258,7 +258,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 51 (24 Dec; each adds something a reader or Itu can use)
 - [x] CL83 (24 Dec) The desk's "Find across the books" keeps the last five searches in this browser as one-tap chips under the box (like the reader's recent searches, CL66), so Itu can go back to a word he checked a moment ago. Acceptance: desk-only; kept in this browser only, with Clear; never sent to the server or the log; axe clean at 375px.
 - [x] L45 (24 Dec) The Writer's Room's "Find across your works" keeps the last five searches in this browser as one-tap chips, with Clear, as the desk does (CL83). Acceptance: owner-only; this browser only, nothing saved on the server; unit tests; QA step.
-- [ ] QA119 QA pass across both houses after CL83 and L45.
+- [x] QA119 (24 Dec) QA pass across both houses after CL83 and L45.
+
+### Ideas for run 52 (not started; each adds something a reader or Itu can use)
+- CL84 The desk's "Find across the books" can leave out the free first chapters ("Paid chapters only"), so Itu can see how a word is used where only holders read. Acceptance: desk-only; the count says so; the download follows; axe clean at 375px.
+- L46 The Writer's Room's "Find across your works" can be narrowed to the works shared with readers ("Shared works only"), leaving out drafts kept for Itu alone, so he can check what readers can actually meet. Acceptance: owner-only; the count says so; the download follows; unit tests; QA step.
+- QA120 QA pass across both houses after CL84 and L46.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
