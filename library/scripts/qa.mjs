@@ -1423,6 +1423,28 @@ await axeCheck("375px reading room gate just returned");
   else console.log(`✓ "/" opens the contents with the cursor in Find in this work, a "/" in the box is typed, Esc closes back to Contents, and the Keys card lists it (axe clean)`);
   if (said27 !== "“Manuscript ARRIVES” is in 40 paragraphs across 4 chapters." || hits27 !== 40 || !h27.includes("Chapter 3") || bad27.length || over27 > 0) { failures++; console.log(`✗ Find in this work: "${said27}" ${hits27} hits, heading "${h27}" axe ${bad27.map((v) => v.id).join(",")} overflow ${over27}`); }
   else console.log(`✓ Find in this work: "${said27}"; a hit opens chapter 3 at paragraph 5 with focus there; the proof copy finds too (axe clean, no sideways scroll at 375px)`);
+  // L39: "This chapter only" looks just in the chapter open in the reading room, and the count names it; the proof copy too
+  await p21.goto(`${BASE}/works/placeholder-work-two/read?ch=2`);
+  await p21.getByText("Contents", { exact: true }).first().click();
+  await p21.getByLabel("This chapter only").check();
+  await p21.getByRole("searchbox", { name: "Find in this work" }).fill("manuscript arrives");
+  await p21.getByRole("searchbox", { name: "Find in this work" }).press("Enter");
+  await p21.locator("[data-find-said]", { hasText: "paragraphs of" }).waitFor();
+  const said39 = ((await p21.locator("[data-find-said]").textContent()) ?? "").trim();
+  const items39 = await p21.locator("[data-find-hits] li").allTextContents();
+  const links39 = await p21.locator("[data-find-hits] a").count();
+  await p21.evaluate(axeSource);
+  const bad39 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over39 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p21.goto(`${BASE}/works/placeholder-work-three/proof?ch=1`);
+  await p21.getByText("Contents", { exact: true }).first().click();
+  await p21.getByLabel("This chapter only").check();
+  await p21.getByRole("searchbox", { name: "Find in this work" }).fill("zebra");
+  await p21.getByRole("searchbox", { name: "Find in this work" }).press("Enter");
+  await p21.locator("[data-find-said]", { hasText: "isn't in" }).waitFor();
+  const proof39 = ((await p21.locator("[data-find-said]").textContent()) ?? "").trim();
+  if (said39 !== "“manuscript arrives” is in 10 paragraphs of Chapter 2." || items39.length !== 10 || !items39.every((t) => t.startsWith("Chapter 2 · ") && t.includes("this chapter")) || links39 || !/^“zebra” isn't in .+\.$/.test(proof39) || proof39.includes("this work") || bad39.length || over39 > 0) { failures++; console.log(`✗ Find in this work, this chapter only: "${said39}" ${items39.length} (${links39} links) proof "${proof39}" axe ${bad39.map((v) => v.id).join(",")} overflow ${over39}`); }
+  else console.log(`✓ Find in this work, this chapter only: "${said39}", every place in that chapter; the proof copy says "${proof39}" (axe clean, no sideways scroll at 375px)`);
   // L28: the Writer's Room finds a phrase across every work, with its sentence; each place opens in the proof copy at the paragraph
   await p21.goto(`${BASE}/writers-room`);
   await p21.getByRole("searchbox", { name: "Word or phrase" }).fill("manuscript ARRIVES");

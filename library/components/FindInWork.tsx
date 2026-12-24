@@ -16,6 +16,8 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
   const [said, setSaid] = useState("");
   const [hits, setHits] = useState<FindHit[]>([]);
   const [asked, setAsked] = useState("");
+  // L39: "This chapter only" looks just in the chapter open in the reading room (nothing saved)
+  const [onlyHere, setOnlyHere] = useState(false);
   // L32: the reader's last five searches, kept only in this browser (never sent to the library)
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => { setRecent(readRecent()); }, []);
@@ -26,7 +28,7 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
   const saveRun = (i: number) => { try { const r = makeFindRun(slug, asked, hits, i); if (r) window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(r)); } catch { /* private mode: no stepping */ } };
   const search = async (words: string) => {
     setBusy(true); setHits([]); setSaid("Looking…");
-    const r = await findAction(slug, words, proof).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
+    const r = await findAction(slug, words, proof, onlyHere ? here : undefined).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
     setBusy(false);
     if (!r.ok) { setSaid(r.error); return; }
     setSaid(findSummary(words, r.result)); setHits(r.result.hits); setAsked(words);
@@ -43,6 +45,10 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
           className="min-w-0 flex-1 rounded border border-sandstone/40 bg-ink/40 px-2 py-1 text-paper" />
         <button type="submit" disabled={busy} className="rounded border border-lamplight/50 px-2 py-1 uppercase tracking-wider text-lamplight hover:bg-timber/40">Find</button>
       </span>
+      <label className="mt-1 flex items-center gap-2 text-sandstone">
+        <input type="checkbox" data-find-only-here checked={onlyHere} onChange={(e) => setOnlyHere(e.target.checked)} className="h-4 w-4 accent-lamplight" />
+        This chapter only
+      </label>
       {recent.length > 0 && (
         <p data-find-recent className="mt-1 flex flex-wrap items-center gap-1 text-sandstone">
           <span>Recent:</span>

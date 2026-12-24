@@ -38,7 +38,7 @@ export function countIn(words: string[], want: string[]): number {
 }
 
 export interface FindHit { position: number; chapter: string; paragraph: number; count: number }
-export interface FindResult { hits: FindHit[]; found: number; times: number }
+export interface FindResult { hits: FindHit[]; found: number; times: number; /** L39: the one chapter looked in, by title (none: the whole work) */ chapter?: string }
 
 /** Every paragraph of the work holding the words: chapter, paragraph index (as the reading room splits it) and times. */
 export function findInChapters(chapters: { position: number; title: string; body: string }[], want: string[], shown = FIND_SHOWN): FindResult {
@@ -53,9 +53,27 @@ export function findInChapters(chapters: { position: number; title: string; body
   return { hits: all.slice(0, shown), found: all.length, times };
 }
 
+/** L39: only the chapter at this position (for "This chapter only"), or null when the work has no such chapter. */
+export function oneChapter<C extends { position: number; title: string }>(chapters: C[], position: unknown): C[] | null {
+  if (typeof position !== "number" || !Number.isInteger(position)) return null;
+  const c = chapters.find((x) => x.position === position);
+  return c ? [c] : null;
+}
+
+/** L39: find in one chapter of the work; the result names the chapter. */
+export function findInOneChapter(chapters: { position: number; title: string; body: string }[], position: unknown, want: string[], shown = FIND_SHOWN): FindResult | null {
+  const only = oneChapter(chapters, position);
+  return only ? { ...findInChapters(only, want, shown), chapter: only[0].title } : null;
+}
+
 /** What the reading room says above the results. */
 export function findSummary(query: string, r: FindResult): string {
   const q = `“${query.split(/\s+/).filter(Boolean).join(" ")}”`;
+  if (r.chapter !== undefined) {
+    if (!r.found) return `${q} isn't in ${r.chapter}.`;
+    const more = r.found > r.hits.length ? `; the first ${r.hits.length} are below` : "";
+    return `${q} is in ${r.found} paragraph${r.found === 1 ? "" : "s"} of ${r.chapter}${more}.`;
+  }
   if (!r.found) return `${q} isn't in this work.`;
   const chapters = new Set(r.hits.map((h) => h.position)).size;
   const more = r.found > r.hits.length ? `; the first ${r.hits.length} are below` : "";

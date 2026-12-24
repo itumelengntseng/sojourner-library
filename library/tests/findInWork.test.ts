@@ -7,7 +7,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: (k: string) => (k in jar ? { value: jar[k] } : undefined) }) }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => null }));
 
-import { countIn, findInChapters, findQuery, findSummary, findTokens } from "@/lib/engine/find";
+import { countIn, findInChapters, findInOneChapter, findQuery, findSummary, findTokens, oneChapter } from "@/lib/engine/find";
 import { findInLoan } from "@/lib/readingRoom";
 import { PREVIEW_COOKIE, PREVIEW_READER, serializePreviewLoans } from "@/lib/loanDesk";
 import { splitParagraphs } from "@/lib/reader";
@@ -76,5 +76,41 @@ describe("find in this work — only while the loan is open (L27)", () => {
     const find = readFileSync("components/FindInWork.tsx", "utf8");
     expect(find).toContain("href={`${base}?ch=${h.position}&para=${h.paragraph}`}");
     expect(readFileSync("lib/readingRoom.ts", "utf8")).toContain('.select("chapter_id, body_md").in("chapter_id", list.map((c) => c.id))');
+  });
+});
+
+describe("find in this work — this chapter only (L39, as Chainline's CL76)", () => {
+  it("looks only in the chapter at that position, names it, and refuses a chapter the work hasn't got", () => {
+    const r = findInOneChapter(chapters, 2, findQuery("road")!)!;
+    expect(r.hits).toEqual([
+      { position: 2, chapter: "Two", paragraph: 0, count: 1 },
+      { position: 2, chapter: "Two", paragraph: 2, count: 2 },
+    ]);
+    expect(r).toMatchObject({ found: 2, times: 3, chapter: "Two" });
+    expect(findSummary("road", r)).toBe("“road” is in 2 paragraphs of Two.");
+    expect(findSummary("road", findInOneChapter(chapters, 1, ["road"])!)).toBe("“road” is in 1 paragraph of One.");
+    expect(findSummary("road", findInOneChapter(chapters, 2, ["road"], 1)!)).toBe("“road” is in 2 paragraphs of Two; the first 1 are below.");
+    expect(findSummary("zebra", findInOneChapter(chapters, 1, ["zebra"])!)).toBe("“zebra” isn't in One.");
+    for (const bad of [3, 0, 1.5, "1", null, undefined, NaN]) expect(findInOneChapter(chapters, bad, ["road"])).toBeNull();
+    expect(oneChapter(chapters, 1)).toEqual([chapters[1]]);
+    // the whole-work reply keeps its shape: no chapter key
+    expect("chapter" in findInChapters(chapters, ["road"])).toBe(false);
+  });
+  it("follows the loan rules, refuses an unknown chapter, and says nothing but chapters and numbers", async () => {
+    const one = await findInLoan("placeholder-work-two", "manuscript arrives", false, 3);
+    expect(one.ok && one.result).toMatchObject({ found: 10, chapter: "Chapter 3" });
+    expect(one.ok && one.result.hits.every((h) => h.position === 3)).toBe(true);
+    expect(JSON.stringify(one)).not.toMatch(/placeholder text/i);
+    expect(await findInLoan("placeholder-work-two", "manuscript arrives", false, 99)).toEqual({ ok: false, error: "No such chapter." });
+    expect(await findInLoan("placeholder-work-one", "manuscript", false, 1)).toMatchObject({ ok: false, error: expect.stringContaining("isn't on loan") });
+    expect(await findInLoan("placeholder-work-one", "manuscript", true, 1)).toMatchObject({ ok: true, result: { chapter: expect.any(String) } });
+    const whole = await findInLoan("placeholder-work-two", "manuscript arrives", false);
+    expect(whole.ok && "chapter" in whole.result).toBe(false);
+  });
+  it("has the box in the reading room's Find, sending the chapter open there", () => {
+    const find = readFileSync("components/FindInWork.tsx", "utf8");
+    expect(find).toContain("This chapter only");
+    expect(find).toContain("findAction(slug, words, proof, onlyHere ? here : undefined)");
+    expect(readFileSync("app/works/[slug]/read/actions.ts", "utf8")).toContain('return { ok: false, error: "No such chapter." }');
   });
 });

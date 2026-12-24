@@ -22,7 +22,7 @@ describe("recent searches in the reading room (L32)", () => {
     const find = readFileSync("components/FindInWork.tsx", "utf8");
     expect(find).toContain("window.localStorage.setItem(RECENT_FINDS_KEY");
     expect(find).toContain("window.localStorage.removeItem(RECENT_FINDS_KEY)");
-    expect(find).toContain("findAction(slug, words, proof)");
+    expect(find).toContain("findAction(slug, words, proof, onlyHere ? here : undefined)"); // L39: the chapter, never the recent list
     expect(find).toContain('Clear<span className="sr-only"> recent searches</span>');
     expect(readFileSync("app/works/[slug]/read/actions.ts", "utf8")).not.toContain("recent");
   });

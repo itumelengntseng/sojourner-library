@@ -21,7 +21,8 @@ export async function removeAction(kind: "notes" | "highlights", id: string): Pr
 }
 
 /** L27: find words in the work on loan (or, for the Keeper, the proof copy). */
-export async function findAction(slug: string, query: string, proof: boolean): Promise<FindReply> {
+export async function findAction(slug: string, query: string, proof: boolean, only?: number): Promise<FindReply> {
   if (typeof slug !== "string" || typeof query !== "string") return { ok: false, error: "Write a word or a short phrase, 2 to 60 characters." };
-  return findInLoan(slug, query, proof === true);
+  if (only !== undefined && (typeof only !== "number" || !Number.isInteger(only))) return { ok: false, error: "No such chapter." };
+  return findInLoan(slug, query, proof === true, only);
 }
