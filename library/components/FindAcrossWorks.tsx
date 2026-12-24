@@ -16,6 +16,7 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
   const [work, setWork] = useState("");
   const [chapter, setChapter] = useState("");  // L36: one chapter of the chosen work ("": every chapter)
   const chapters = works.find((w) => w.slug === work)?.chapters ?? [];
+  const [shared, setShared] = useState(false);  // L46: only the works readers can meet, when looking in every work
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const [found, setFound] = useState<{ query: string; result: RoomFindResult } | null>(null);
@@ -27,7 +28,7 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
   useEffect(() => { setRecent(readRecent()); }, []);
   const search = async (q: string, inWork: string, inChapter: string) => {
     setBusy(true); setFound(null); setSaid("Looking…");
-    const r = await findAcrossWorksAction(q, inWork, inChapter === "" ? "" : Number(inChapter)).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
+    const r = await findAcrossWorksAction(q, inWork, inChapter === "" ? "" : Number(inChapter), shared && !inWork).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
     setBusy(false);
     if (!r.ok) { setSaid(r.error); return; }
     setSaid(roomFindSummary(q, r.result)); setFound({ query: q, result: r.result });
@@ -80,6 +81,13 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
           </>
         )}
       </span>
+      {/* L46: leave out drafts kept for the Keeper alone */}
+      {work === "" && (
+        <label className="mb-3 flex items-center gap-2 text-sandstone">
+          <input type="checkbox" data-room-find-shared checked={shared} onChange={(e) => setShared(e.target.checked)} className="h-4 w-4 accent-lamplight" />
+          Only works shared with readers
+        </label>
+      )}
       <label htmlFor="find-across" className="block text-xs uppercase tracking-wider text-sandstone">Word or phrase</label>
       <span className="mt-1 flex gap-2">
         <input ref={inputRef} id="find-across" type="search" value={text} maxLength={FIND_MAX_CHARS} autoComplete="off" onChange={(e) => setText(e.target.value)}

@@ -727,7 +727,7 @@ class Handler(BaseHTTPRequestHandler):
             ch = desk_find_chapter(one, b.get("chapter"))
             if ch is False:
                 return self.send(404, {"error": "No such chapter."})
-            got = desk_find(b.get("text"), one, ch)
+            got = desk_find(b.get("text"), one, ch, b.get("paid") is True)
             if got is None:
                 return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
             return self.send(200, got)
@@ -738,7 +738,7 @@ class Handler(BaseHTTPRequestHandler):
             ch = desk_find_chapter(one, b.get("chapter"))
             if ch is False:
                 return self.send(404, {"error": "No such chapter."})
-            got = desk_find(b.get("text"), one, ch)
+            got = desk_find(b.get("text"), one, ch, b.get("paid") is True)
             if got is None:
                 return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
             body, name = desk_find_csv(b["text"], got)
@@ -1736,6 +1736,8 @@ def desk_find_csv(text, got):
     where = got["book"] if got.get("book") else f"{got['books']} book{'' if got['books'] == 1 else 's'}"
     if got.get("book") and got.get("chapter"):  # CL75: and the one chapter
         where += f", {got['chapter']}"
+    if got.get("paid"):  # CL84
+        where = f"the paid chapters of {where}"
     w.writerow([csv_cell(f"\u201c{words}\u201d found {got['found']} time{'' if got['found'] == 1 else 's'} in {where}; "
                          f"{len(got['lines'])} sentence{'' if len(got['lines']) == 1 else 's'} listed")])
     if not got.get("book") and got.get("per_book"):  # CL70: and how many times in each book
@@ -1763,7 +1765,7 @@ def desk_find_chapter(book, chapter):
     return c if 0 <= c < len(set(chapter_pages(book))) and str(c) == str(chapter).strip() else False
 
 
-def desk_find(text, book=None, chapter=None):
+def desk_find(text, book=None, chapter=None, paid=False):
     """CL64: the desk finds a word or phrase in every book (the desk may read everything), with the sentence around
     each place, so the author can see how a word is used from one book to the next. Read-only, not logged."""
     want = find_tokens(" ".join(text.split()) if isinstance(text, str) else "")
@@ -1782,6 +1784,8 @@ def desk_find(text, book=None, chapter=None):
         for n, _ in find_pages(slug, want, bk["pages"]):
             ch = order[raw[n]]
             if chapter is not None and ch != chapter:  # CL75: one chapter of that book only
+                continue
+            if paid and n < bk.get("free_pages", 0):  # CL84: leave out the pages anyone may read
                 continue
             chapter_name = bk["chapters"][ch] if ch < len(bk["chapters"]) else f"Chapter {ch + 1}"
             for para in ROOM.page(slug, n)["paras"]:
@@ -1807,7 +1811,7 @@ def desk_find(text, book=None, chapter=None):
         names = ROOM.metas[book]["chapters"]
         named = names[chapter] if chapter < len(names) else f"Chapter {chapter + 1}"
     return {"lines": lines, "found": found, "books": len(per_book), "per_book": per_book,
-            "book": ROOM.metas[book]["title"] if book else None, "chapter": named}
+            "book": ROOM.metas[book]["title"] if book else None, "chapter": named, "paid": bool(paid)}
 
 
 def find_for(reader, slug, want):

@@ -260,10 +260,16 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L45 (24 Dec) The Writer's Room's "Find across your works" keeps the last five searches in this browser as one-tap chips, with Clear, as the desk does (CL83). Acceptance: owner-only; this browser only, nothing saved on the server; unit tests; QA step.
 - [x] QA119 (24 Dec) QA pass across both houses after CL83 and L45.
 
-### Ideas for run 52 (not started; each adds something a reader or Itu can use)
-- CL84 The desk's "Find across the books" can leave out the free first chapters ("Paid chapters only"), so Itu can see how a word is used where only holders read. Acceptance: desk-only; the count says so; the download follows; axe clean at 375px.
-- L46 The Writer's Room's "Find across your works" can be narrowed to the works shared with readers ("Shared works only"), leaving out drafts kept for Itu alone, so he can check what readers can actually meet. Acceptance: owner-only; the count says so; the download follows; unit tests; QA step.
-- QA120 QA pass across both houses after CL84 and L46.
+### Proposals, run 52 (24 Dec; each adds something a reader or Itu can use)
+- [x] CL84 (24 Dec) The desk's "Find across the books" can leave out the free first chapters ("Paid chapters only"), so Itu can see how a word is used where only holders read. Acceptance: desk-only; the count says so; the download follows; axe clean at 375px.
+- [x] L46 (24 Dec) The Writer's Room's "Find across your works" can be narrowed to the works shared with readers ("Shared works only"), leaving out drafts kept for Itu alone, so he can check what readers can actually meet. Acceptance: owner-only; the count says so; the download follows; unit tests; QA step.
+- [x] QA120 (24 Dec) QA pass across both houses after CL84 and L46.
+
+### Ideas for run 53 (not started; chosen away from search, which runs 36–52 have covered well)
+- CL85 Before an edition replaces a book, `import_books.py edition <file> <books> --check` says what would change and writes nothing: chapters added, removed, renamed or reworded (with word counts), and whether the free chapters move. Acceptance: no file touched; a new book says so; no book text printed; tests on placeholder editions.
+- CL86 `server.py check-backup <zip>` proves a backup can be restored: opens it in a temporary folder and says how many readers, places and log lines it holds, and whether the key is in it. Acceptance: the live `data/` is never touched; a damaged zip is refused plainly; DEPLOY.md's restore drill uses it; tests.
+- L47 (hardening) Migration 0016: a fixed `search_path` on the 7 helper functions Supabase's security check names, and no direct calls to the trigger function `guard_reader_role()`. Acceptance: behaviour unchanged (PGlite tests for loans, invites and the role guard); written only, applying it goes under NEEDS ITU.
+- QA121 QA pass across both houses after CL85, CL86 and L47.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

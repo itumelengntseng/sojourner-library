@@ -1538,6 +1538,22 @@ await axeCheck("375px reading room gate just returned");
   if (!text44.startsWith("Chapter 2 · ") || name44 !== `${text44}: find in Placeholder Work Three, Chapter 2 only` || !said44.startsWith(`“manuscript ARRIVES” is found ${n44} time`) || pick44.join() !== "placeholder-work-three,2" || !lines44.length || !lines44.every((t) => t.startsWith("Placeholder Work Three · Chapter 2 ·")) || !focus44 || !/ in Placeholder Work Three, Chapter 2; \d+ sentences? listed"$/.test(csv44[csv44.length - 1]) || bad44.length) { failures++; console.log(`✗ A chapter count searching again: "${text44}" (${name44}) said "${said44}" pickers ${pick44} ${lines44.length} lines focus ${focus44} download ends ${csv44[csv44.length - 1]} axe ${bad44.map((v) => v.id).join(",")}`); }
   else console.log(`✓ A chapter count in Find across your works ("${text44}") searches again in just that work and chapter by keyboard ("${said44}"), both pickers set, the download follows (axe clean)`);
   await p21.getByRole("combobox", { name: "Chapter" }).selectOption("");
+  // L46: only works shared with readers (none in the preview); not offered once a work is chosen
+  const box46 = p21.getByRole("checkbox", { name: "Only works shared with readers" });
+  const off46 = await box46.count();
+  await p21.getByRole("combobox", { name: "Look in" }).selectOption("");
+  await box46.check();
+  await p21.getByRole("search", { name: "Find across your works" }).getByRole("button", { name: "Find", exact: true }).click();
+  await p21.locator("[data-room-find-said]", { hasText: "shared with readers" }).waitFor();
+  const said46 = ((await p21.locator("[data-room-find-said]").textContent()) ?? "").trim();
+  const lines46 = await p21.locator("[data-room-find-lines] li").count();
+  await p21.evaluate(axeSource);
+  const bad46 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over46 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await box46.uncheck();
+  await p21.getByRole("combobox", { name: "Look in" }).selectOption("placeholder-work-three");
+  if (off46 !== 0 || said46 !== "“manuscript ARRIVES” isn't in any work shared with readers." || lines46 !== 0 || bad46.length || over46 > 0) { failures++; console.log(`✗ Find across your works, shared only: box with a work chosen ${off46} said "${said46}" ${lines46} lines axe ${bad46.map((v) => v.id).join(",")} overflow ${over46}`); }
+  else console.log(`✓ Find across your works can look only in works shared with readers ("${said46}"); not offered once a work is chosen (axe clean, no sideways scroll at 375px)`);
   // L45: the last five searches, kept in this browser only, as taps that search again, with Clear
   const chips45 = await p21.locator("[data-room-find-recent] button:not(:has-text('Clear'))").allTextContents();
   await p21.getByRole("searchbox", { name: "Word or phrase" }).fill("placeholder");

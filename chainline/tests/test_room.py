@@ -575,6 +575,32 @@ def pages_check(base, slug, b_pages):
               and len(gb_ch) == 1 and gb_ch[0].startswith("Placeholder Edition Two:") and gb_focus == "dfmsg"
               and "in Placeholder Edition Two;" in gb_file[-1] and not res_gb and gb_over <= 0,
               f"{gb_text!r} {gb_name!r} {gb_msg!r} {gb_sel} {gb_rows[:2]} ch {gb_ch} focus {gb_focus} {gb_file[-1:]} axe {res_gb} overflow {gb_over}")
+        # CL84: "Paid chapters only" leaves out the free chapters; the count says so, the download follows
+        pg.select_option("#dfb", "placeholder-edition")
+        pg.check("#dfpaid")
+        pg.fill("#dft", "manuscript")
+        pg.click("#dff button[type=submit]")
+        pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('in the paid chapters of Placeholder Edition')")
+        pd_msg, pd_ch = pg.inner_text("#dfmsg"), pg.eval_on_selector_all("#dfch button", "e => e.map(x => x.textContent)")
+        pg.add_script_tag(content=axe)
+        res_pd = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        pd_over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            pg.locator("#dff label.findhere").scroll_into_view_if_needed()
+            pg.screenshot(path=str(Path(SHOTS) / "desk-find-paid-only.png"))
+        with pg.expect_download() as dl_pd:
+            pg.click("#dfcsv")
+        pd_file = Path(dl_pd.value.path()).read_text(encoding="utf-8-sig").splitlines()
+        pg.locator("#dfch button").first.click()  # one chapter: the choice steps aside
+        pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('in Placeholder Edition, ')")
+        pd_aside = pg.is_hidden("#dfpaidw")
+        pg.select_option("#dfc", "")
+        pd_back = pg.is_visible("#dfpaidw") and pg.is_checked("#dfpaid")
+        pg.uncheck("#dfpaid")
+        pg.evaluate("localStorage.setItem('chainline.desk-recent-finds', JSON.stringify(['manuscript', 'paragraph 12 of chapter 2']))")
+        check("the desk's 'Paid chapters only' leaves out the free chapters: the count says so, the download follows, and it steps aside for one chapter (CL84; axe clean, no sideways scroll at 375px)",
+              pd_ch and not any(x.startswith("Placeholder chapter 1 ") for x in pd_ch) and "in the paid chapters of Placeholder Edition;" in pd_file[-1]
+              and pd_aside and pd_back and not res_pd and pd_over <= 0, f"{pd_msg!r} {pd_ch} {pd_file[-1:]} aside {pd_aside} back {pd_back} axe {res_pd} overflow {pd_over}")
         # CL83: the desk's last five searches, kept in this browser only, as taps under the box, with Clear
         rc_chips = pg.eval_on_selector_all("#dfrecent button[data-i]", "e => e.map(x => x.textContent)")
         rc_store = pg.evaluate("[localStorage.getItem('chainline.desk-recent-finds'), localStorage.getItem('chainline.recent-finds')]")
@@ -2096,6 +2122,16 @@ def main():
               per and sum(x["found"] for x in per) == many["found"] and [x["book"] for x in per] == [x for x in shelf_order if x in {y["book"] for y in per}]
               and many["books"] == len(per) == len(shelf) and all(x["found"] > 0 and x["title"] for x in per)
               and [x["found"] for x in df["per_book"]] == [1] * len(shelf), f"{per} books {many.get('books')} found {many.get('found')} lines {len(many.get('lines', []))}")
+        # CL84: paid chapters only: exactly the places past each book's free pages
+        paid_all = call(desk, "/api/desk/find", {"text": "manuscript", "paid": True})[1]
+        free_of = {x["slug"]: x["free_pages"] for x in shelf}
+        ch_free = {x["slug"]: x["free_chapters"] if x.get("free_chapters") else 1 for x in shelf}
+        want_paid = {x["book"]: sum(c["found"] for c in x["chapters"] if c["index"] >= ch_free[x["book"]]) for x in many["per_book"]}
+        paid_none = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 1", "paid": True})[1]
+        check("paid chapters only counts just the places past each book's free pages; without it nothing changes",
+              paid_all["paid"] and {x["book"]: x["found"] for x in paid_all["per_book"]} == want_paid and 0 < paid_all["found"] < many["found"]
+              and all(l["page"] >= free_of[l["book"]] for l in paid_all["lines"]) and paid_none["found"] == 0 and many["paid"] is False,
+              f"{ {x['book']: x['found'] for x in paid_all['per_book']} } want {want_paid} of {many['found']} none {paid_none['found']}")
         # CL80: per book, the times in each chapter, from the full count, in reading order
         check("the desk's find counts the times in each chapter of each book, from the full count, in reading order",
               all(sum(c["found"] for c in x["chapters"]) == x["found"] and [c["chapter"] for c in x["chapters"]] == sorted((c["chapter"] for c in x["chapters"]), key=lambda t: int(t.split()[-1])) for x in per)

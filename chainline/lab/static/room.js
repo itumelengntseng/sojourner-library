@@ -778,7 +778,9 @@ if (page === "desk") {
       dfc.innerHTML = `<option value="">Every chapter</option>` + cs.map((c, i) => `<option value="${i}">${esc(c)}</option>`).join("");
       if (keep !== undefined && keep !== "" && +keep < cs.length && cs.length > 1) dfc.value = keep;
     };
-    fillDfc($("#dfc").value); dfb.onchange = () => fillDfc();
+    // CL84: "Paid chapters only" is for whole books: it steps aside when one chapter is chosen
+    const paidToo = () => { $("#dfpaidw").hidden = !$("#dfcw").hidden && $("#dfc").value !== ""; };
+    fillDfc($("#dfc").value); paidToo(); dfb.onchange = () => { fillDfc(); paidToo(); }; $("#dfc").onchange = paidToo;
     drawRecent($("#dfrecent"), $("#dft"), $("#dff"), DESK_RECENT_KEY);  // CL83
     const fillCard = () => { const b = sh.find(x => x.slug === cb.value); if (!b) return;
       $("#cc").value = colourOf(b); $("#cs").value = b.subtitle || ""; $("#cbl").value = b.blurb || ""; $("#cf").value = b.free_chapters || 1; $("#cf").max = b.chapters.length; };
@@ -918,13 +920,15 @@ if (page === "desk") {
   $("#dff").onsubmit = async e => {
     e.preventDefault();
     const text = $("#dft").value.trim(); $("#dfres").innerHTML = ""; $("#dfper").hidden = true; $("#dfch").hidden = true; $("#dfmsg").textContent = "Looking…"; $("#dfcsv").hidden = true;
-    const one = $("#dfb").value, ch = one && !$("#dfcw").hidden ? $("#dfc").value : "", r = await api("/api/desk/find", {text, book: one, chapter: ch});
+    const one = $("#dfb").value, ch = one && !$("#dfcw").hidden ? $("#dfc").value : "", paid = $("#dfpaid").checked && ch === "";
+    $("#dfpaidw").hidden = ch !== "";  // a chapter count's tap chooses a chapter too
+    const r = await api("/api/desk/find", {text, book: one, chapter: ch, paid});
     if (r.status !== 200) { $("#dfmsg").textContent = r.data.error || "That search didn't work."; return; }
     keepFind(text, DESK_RECENT_KEY); drawRecent($("#dfrecent"), $("#dft"), $("#dff"), DESK_RECENT_KEY);  // CL83
     const d = r.data, n = d.lines.length;
     const one_ = d.book && d.chapter ? `${d.book}, ${d.chapter}` : d.book;  // CL75: a book, or one chapter of it
-    const where = one_ || `${d.books} book${d.books === 1 ? "" : "s"}`;
-    $("#dfmsg").textContent = d.found ? `“${text}” is found ${d.found} time${d.found === 1 ? "" : "s"} in ${where}${n < d.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.` : `“${text}” isn't in ${one_ || "any book"}.`;
+    const where = (d.paid ? "the paid chapters of " : "") + (one_ || `${d.books} book${d.books === 1 ? "" : "s"}`);  // CL84
+    $("#dfmsg").textContent = d.found ? `“${text}” is found ${d.found} time${d.found === 1 ? "" : "s"} in ${where}${n < d.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.` : `“${text}” isn't in ${d.paid ? "the paid chapters of " : ""}${one_ || "any book"}.`;
     // CL70: how many times in each book with a hit (from the full count, not the lines below), in shelf order
     const per = d.book ? [] : d.per_book || [];
     $("#dfper").hidden = per.length < 1;
@@ -950,11 +954,11 @@ if (page === "desk") {
     });
     $("#dfres").innerHTML = d.lines.map(l => { const [a, z] = l.at, t = l.sentence;
       return `<tr><td><b>${esc(l.title)}</b><br><span class="by">page ${esc(l.page + 1)} · ${esc(l.chapter)}</span></td><td>${esc(t.slice(0, a))}<mark>${esc(t.slice(a, z))}</mark>${esc(t.slice(z))}</td></tr>`; }).join("");
-    $("#dfcsv").hidden = !n; $("#dfcsv").dataset.text = text; $("#dfcsv").dataset.book = one; $("#dfcsv").dataset.chapter = ch;
+    $("#dfcsv").hidden = !n; $("#dfcsv").dataset.text = text; $("#dfcsv").dataset.book = one; $("#dfcsv").dataset.chapter = ch; $("#dfcsv").dataset.paid = paid ? "1" : "";
   };
   // CL65: the same lines as a spreadsheet file (book, page, chapter, sentence, then the full count)
   $("#dfcsv").onclick = async () => {
-    const r = await fetch("/api/desk/find.csv", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: $("#dfcsv").dataset.text || "", book: $("#dfcsv").dataset.book || "", chapter: $("#dfcsv").dataset.chapter || ""})});
+    const r = await fetch("/api/desk/find.csv", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: $("#dfcsv").dataset.text || "", book: $("#dfcsv").dataset.book || "", chapter: $("#dfcsv").dataset.chapter || "", paid: $("#dfcsv").dataset.paid === "1"})});
     if (r.status !== 200) { $("#dfmsg").textContent = (await r.json().catch(() => ({}))).error || "The lines couldn't be downloaded."; return; }
     const rows = r.headers.get("X-Rows") || "0", name = (/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "") || [])[1] || "chainline-find.csv";
     const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.append(a); a.click(); a.remove();
