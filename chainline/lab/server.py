@@ -888,7 +888,7 @@ class Handler(BaseHTTPRequestHandler):
                 at = sorted(set(raw)).index(raw[near])
                 here = meta["chapters"][at] if at < len(meta["chapters"]) else f"Chapter {at + 1}"
             log("find", reader=rid, book=slug, pages=len(hits))
-            got = {"pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole}
+            got = {"pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole, "by_chapter": find_by_chapter(hits)}
             return self.send(200, got | ({"chapter": here} if here else {}))
         books = []
         for bk in ROOM.shelf:
@@ -897,7 +897,7 @@ class Handler(BaseHTTPRequestHandler):
                 chs = list(dict.fromkeys(h["chapter"] for h in hits))  # CL73: where the words stand, in reading order
                 books.append({"book": bk["slug"], "title": bk["title"], "author": bk["author"],
                               "pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole,
-                              "chapters": chs[:2], "chapter_count": len(chs)})
+                              "chapters": chs[:2], "chapter_count": len(chs), "by_chapter": find_by_chapter(hits)})
         log("find", reader=rid, book="(shelf)", pages=sum(x["found"] for x in books))
         return self.send(200, {"books": books, "searched": len(ROOM.shelf)})
 
@@ -1647,6 +1647,18 @@ def find_matcher(slug, want):
     ends = lambda w: twin(w) == twin(tail) or (len(tail) >= 3 and w.startswith(tail))
     k = len(want)
     return k, lambda p, i: ends(p[i + k - 1]) and all(twin(p[i + j]) == head[j] for j in range(k - 1))
+
+
+def find_by_chapter(hits):
+    """CL77: the found pages counted chapter by chapter, in reading order, from every page found (not only those listed):
+    [{"chapter": title, "pages": n}]. A chapter is a run of pages under one title."""
+    out = []
+    for h in hits:
+        if out and out[-1]["chapter"] == h["chapter"]:
+            out[-1]["pages"] += 1
+        else:
+            out.append({"chapter": h["chapter"], "pages": 1})
+    return out
 
 
 def find_pages(slug, want, upto):

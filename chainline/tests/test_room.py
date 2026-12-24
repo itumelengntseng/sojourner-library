@@ -659,6 +659,15 @@ def pages_check(base, slug, b_pages):
         gp.keyboard.press("Enter")
         gp.wait_for_selector("#findlist button")
         f_msg, f_items = gp.inner_text("#findmsg"), gp.eval_on_selector_all("#findlist button", "e => e.map(x => [x.dataset.p, x.innerText])")
+        # CL77: the pages stand under their chapters, each heading with its count; the buttons keep reading order
+        f_groups = gp.eval_on_selector_all("#findlist > li.findgroup", "e => e.map(g => [g.querySelector('h3').textContent, g.querySelectorAll('button').length, g.querySelector('ol').getAttribute('aria-labelledby') === g.querySelector('h3').id])")
+        f_names = gp.eval_on_selector_all("#findlist button", "e => e.map(x => x.textContent)")
+        gp.focus("#findt")
+        f_tabs = []
+        for _ in range(len(f_items) + 12):
+            gp.keyboard.press("Tab")
+            f_tabs.append(gp.evaluate("document.activeElement.closest('#findlist') ? document.activeElement.dataset.p : (document.activeElement.id || document.activeElement.tagName)"))
+        f_tab_pages = [x for x in f_tabs if x.isdigit()]
         gp.add_script_tag(content=axe)
         res_fd = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         fd_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
@@ -680,6 +689,11 @@ def pages_check(base, slug, b_pages):
         if SHOTS:
             gp.screenshot(path=str(Path(SHOTS) / "find-this-chapter-only.png"))
         gp.uncheck("#findhere")
+        check("Find in this book groups its pages under their chapters ('Placeholder chapter 1 · 1 page'), each page named with its chapter for screen readers, reachable by keyboard in reading order (axe clean, no sideways scroll at 375px)",
+              [g[0] for g in f_groups] == [f"Placeholder chapter {i} · 1 page" for i in (1, 2, 3)] and all(g[1] == 1 and g[2] for g in f_groups)
+              and all(f"Page {int(p) + 1}, Placeholder chapter {i + 1}" == f_names[i] for i, (p, _) in enumerate(f_items))
+              and f_tab_pages == [p for p, _ in f_items] and sorted(map(int, f_tab_pages)) == list(map(int, f_tab_pages)) and not res_fd and fd_over <= 0,
+              f"{f_groups} {f_names} tabs {f_tabs}")
         check("Contents' 'This chapter only' finds in the chapter of the page the reader is on, and the count names it (axe clean, no sideways scroll at 375px)",
               fh_msg == "“paragraph 12 of chapter” is on 1 page in Placeholder chapter 1." and len(fh_items) == 1 and "Placeholder chapter 1" in fh_items[0]
               and not res_fh and fh_over <= 0, f"{fh_msg!r} {fh_items} axe {res_fh} overflow {fh_over}")
@@ -1853,7 +1867,8 @@ def main():
         hit = one["pages"][0] if one.get("pages") else {}
         on_page = " ".join("".join(r[0] for r in p) for p in open_page(fr, slug, hit.get("page", 0)).get("paras", [])).replace("\u00a0", " ")
         a1, a2 = find("somebody reading it")[1], find("someone reading it")[1]
-        part, inner = find("manuscr")[1]["found"], find("uscript")[1]["found"]
+        allp = find("manuscr")[1]
+        part, inner = allp["found"], find("uscript")[1]["found"]
         curly = [find(x)[1]["found"] for x in ("author\u2019s desk", "author's desk")]
         st_none, none = find("zebra crossing")
         bad = [find(x)[0] for x in ("a", "", "  ?! ", "x" * 61, None, ["a", "b"])]
@@ -1869,6 +1884,19 @@ def main():
         check("find in this book can look in the chapter of the page the reader is on: only that chapter's pages, named; a page that isn't there is refused",
               st_h == 200 and here_["chapter"] == "Placeholder chapter 2" and here_["found"] == 1 and [x["chapter"] for x in here_["pages"]] == ["Placeholder chapter 2"]
               and h_bad == [400] * 4 and h_shelf == 400 and one.get("chapter") is None, f"{st_h} {here_} bad {h_bad} shelf {h_shelf}")
+        # CL77: the reply counts the found pages chapter by chapter, in reading order, from every page found
+        bc = allp.get("by_chapter", [])
+        bc_runs = []
+        for h in allp.get("pages", []):
+            if bc_runs and bc_runs[-1][0] == h["chapter"]:
+                bc_runs[-1][1] += 1
+            else:
+                bc_runs.append([h["chapter"], 1])
+        check("find in this book counts its pages chapter by chapter, in reading order, from every page found (not only those listed)",
+              len(bc) >= 2 and sum(x["pages"] for x in bc) == allp["found"] and [x["chapter"] for x in bc] == list(dict.fromkeys(x["chapter"] for x in bc))
+              and (allp["found"] > len(allp["pages"]) or [[x["chapter"], x["pages"]] for x in bc] == bc_runs)
+              and here_.get("by_chapter") == [{"chapter": "Placeholder chapter 2", "pages": 1}] and none.get("by_chapter") == [],
+              f"{bc} runs {bc_runs} here {here_.get('by_chapter')} none {none.get('by_chapter')}")
         # CL68: where the found words stand on the reader's own copy of a page, so the reading page can mark them
         fm = lambda body, cl=fr: call(cl, "/api/find/marks", body)
         log_before = len((room / "data" / "room.log").read_text(encoding="utf-8").splitlines())
@@ -1896,7 +1924,7 @@ def main():
         later = find("paragraph 12 of chapter 2")[1]
         fm_shut = fm({"book": slug, "n": free_n + 2, "text": "manuscript"})[0]  # CL68: a page closed to them
         check("a reader without the book finds words in its free pages only, and nothing says there is more; no marks on a closed page",
-              fm_shut == 403 and shut["free_only"] is True and shut["found"] == free_n and all(x["page"] < free_n for x in shut["pages"]) and later == {"pages": [], "found": 0, "free_only": True},
+              fm_shut == 403 and shut["free_only"] is True and shut["found"] == free_n and all(x["page"] < free_n for x in shut["pages"]) and later == {"pages": [], "found": 0, "free_only": True, "by_chapter": []} and sum(x["pages"] for x in shut["by_chapter"]) == free_n,
               f"{shut['found']} of {free_n} free; later chapter {later}; marks on a closed page {fm_shut}")
         # CL63: find across the shelf: book by book, each over the pages that reader may open, one search counted
         shelf_find = lambda text, cl=fr: call(cl, "/api/find", {"shelf": True, "text": text})
