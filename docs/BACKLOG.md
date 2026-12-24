@@ -240,10 +240,15 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L41 (24 Dec) The Library's found-places bar in the reading room (L35) names the chapter of the place it stands on ("found place 3 of 24 · Chapter 2"), as Chainline's does (CL78). Acceptance: chapter titles only; the proof copy too; unit tests; QA step.
 - [x] QA115 (24 Dec) QA pass across both houses after CL79 and L41.
 
-### Ideas for run 48 (not started; each adds something a reader or Itu can use)
-- L42 Each chapter line in the Library's "Find in this work" (L40) carries "Step through these", as Chainline's does (CL79): the found-places bar runs over that chapter's listed places only, from its first. Acceptance: no new search; the run kept in this tab only; the words stay out of the address; unit tests; QA step.
-- CL80 The desk's "Find across the books" (CL64) shows, for each book, how many lines stand in each chapter ("Placeholder chapter 2 · 6"), counted from every line found, so Itu sees where a word gathers before downloading. Acceptance: desk-only; the download unchanged; axe clean at 375px.
-- QA116 QA pass across both houses after L42 and CL80.
+### Proposals, run 48 (24 Dec; each adds something a reader or Itu can use)
+- [x] L42 (24 Dec) Each chapter line in the Library's "Find in this work" (L40) carries "Step through these", as Chainline's does (CL79): the found-places bar runs over that chapter's listed places only, from its first. Acceptance: no new search; the run kept in this tab only; the words stay out of the address; unit tests; QA step.
+- [x] CL80 (24 Dec) The desk's "Find across the books" (CL64) shows, for each book, how many lines stand in each chapter ("Placeholder chapter 2 · 6"), counted from every line found, so Itu sees where a word gathers before downloading. Acceptance: desk-only; the download unchanged; axe clean at 375px.
+- [x] QA116 (24 Dec) QA pass across both houses after L42 and CL80.
+
+### Ideas for run 49 (not started; each adds something a reader or Itu can use)
+- L43 The Writer's Room's "Find across your works" (L28/L34) says, for the work chosen, how many times the words stand in each chapter ("Chapter 2 · 6"), from the full count, as Chainline's desk does (CL80). Acceptance: owner-only; the download unchanged; unit tests; QA step.
+- CL81 Each chapter count on the desk's "Find across the books" (CL80) is a tap that searches again in just that book and chapter (CL75), so Itu can go from "where it gathers" to the lines in one step. Acceptance: desk-only; the count names the chapter; the download follows; axe clean at 375px.
+- QA117 QA pass across both houses after L43 and CL81.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

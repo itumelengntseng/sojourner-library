@@ -1775,6 +1775,7 @@ def desk_find(text, book=None, chapter=None):
         if book and slug != book:  # CL67: one book only
             continue
         before = found
+        by_ch = {}  # CL80: times in each chapter of this book, from the full count, in reading order
         k, at = find_matcher(slug, want)
         raw = chapter_pages(slug)
         order = {c: i for i, c in enumerate(sorted(set(raw)))}
@@ -1791,6 +1792,7 @@ def desk_find(text, book=None, chapter=None):
                     if not at(words, i):
                         continue
                     found += 1
+                    by_ch[chapter_name] = by_ch.get(chapter_name, 0) + 1
                     sent, ma, mz = sentence_around(ptext, spans[i][1], spans[i + k - 1][2])
                     if sent in seen or len(lines) >= DESK_FIND_SHOWN:
                         continue
@@ -1798,7 +1800,8 @@ def desk_find(text, book=None, chapter=None):
                     lines.append({"book": slug, "title": bk["title"], "page": n, "chapter": chapter_name,
                                   "sentence": sent, "at": [ma, mz]})
         if found > before:  # CL70: how many times in each book, from the full count, in shelf order
-            per_book.append({"book": slug, "title": bk["title"], "found": found - before})
+            per_book.append({"book": slug, "title": bk["title"], "found": found - before,
+                             "chapters": [{"chapter": c, "found": n} for c, n in by_ch.items()]})
     named = None
     if book and chapter is not None:  # CL75: the chapter looked in, by its name
         names = ROOM.metas[book]["chapters"]

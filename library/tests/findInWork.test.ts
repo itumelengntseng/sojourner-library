@@ -143,3 +143,16 @@ describe("find in this work — grouped by chapter (L40, as Chainline's CL77)", 
     expect(find).toContain("aria-labelledby={`find-group-${g.position}`}");
   });
 });
+
+describe("find in this work — step through one chapter (L42, as Chainline's CL79)", () => {
+  it("offers the button on a chapter with more than one place, and runs over that chapter's places from its first, with no new search", () => {
+    const find = readFileSync("components/FindInWork.tsx", "utf8");
+    expect(find).toContain("{g.hits.length > 1 && (");
+    expect(find).toContain("stepChapter(g.hits.map((x) => x.hit))");
+    expect(find).toContain("makeFindRun(slug, asked, list, 0)");
+    expect(find).toContain("router.push(`${base}?ch=${first.position}&para=${first.paragraph}`)");
+    const body = find.slice(find.indexOf("const stepChapter"), find.indexOf("const search ="));
+    expect(body).not.toContain("findAction");
+    expect(body).toContain("window.sessionStorage.setItem(FIND_RUN_KEY");
+  });
+});

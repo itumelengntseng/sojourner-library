@@ -473,6 +473,8 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_selector("#dfres tr")
         df_msg = pg.inner_text("#dfmsg")
         df_per = pg.inner_text("#dfper")  # CL70
+        df_ch = pg.eval_on_selector_all("#dfch li", "e => e.map(x => x.innerText)")  # CL80
+        df_ch_over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         df_rows = pg.eval_on_selector_all("#dfres tr", "e => e.map(r => [r.cells[0].innerText, r.cells[1].innerText, r.querySelector('mark').textContent])")
         pg.add_script_tag(content=axe)
         res_df = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
@@ -489,6 +491,7 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('in Placeholder Edition Two')")
         df_one = (pg.inner_text("#dfmsg"), pg.locator("#dfres tr").count())
         df_per_one = pg.is_hidden("#dfper")
+        df_ch_one = pg.eval_on_selector_all("#dfch li", "e => e.map(x => x.innerText)")
         # CL75: one chapter of that book, named in the count; the download follows; choosing another book resets it
         dfc_shown = pg.is_visible("#dfc")
         pg.select_option("#dfc", "1")
@@ -496,6 +499,7 @@ def pages_check(base, slug, b_pages):
         pg.click("#dff button[type=submit]")
         pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('Placeholder Edition Two, Placeholder chapter 2')")
         dfc_msg, dfc_rows = pg.inner_text("#dfmsg"), pg.eval_on_selector_all("#dfres tr", "e => e.map(r => r.cells[0].innerText)")
+        dfc_ch_hidden = pg.is_hidden("#dfch")
         pg.add_script_tag(content=axe)
         res_dfc = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         dfc_over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
@@ -509,6 +513,9 @@ def pages_check(base, slug, b_pages):
         pg.select_option("#dfb", "")
         dfc_gone = pg.is_hidden("#dfc")
         pg.fill("#dft", "paragraph 12 of chapter 2")
+        check("the desk's find says how many times the words stand in each chapter of each book (all books, or the one chosen); hidden when one chapter is chosen (CL80; axe clean, no sideways scroll at 375px)",
+              df_ch and all(x.endswith(": Placeholder chapter 2 · 1") for x in df_ch) and df_ch_one == ["Placeholder Edition Two: Placeholder chapter 2 · 1"]
+              and dfc_ch_hidden and not res_df and df_ch_over <= 0, f"{df_ch} one {df_ch_one} hidden {dfc_ch_hidden} axe {res_df} overflow {df_ch_over}")
         check("the desk's find, with one book chosen, looks in one chapter of it: named in the count, only that chapter's lines, the download follows; another book resets it; every book hides it (axe clean, no sideways scroll at 375px)",
               dfc_shown and dfc_msg.startswith("“manuscript” is found ") and " in Placeholder Edition Two, Placeholder chapter 2" in dfc_msg
               and dfc_rows and all("Placeholder chapter 2" in r for r in dfc_rows) and "Placeholder Edition Two, Placeholder chapter 2;" in dfc_file[-1]
@@ -2010,6 +2017,10 @@ def main():
               per and sum(x["found"] for x in per) == many["found"] and [x["book"] for x in per] == [x for x in shelf_order if x in {y["book"] for y in per}]
               and many["books"] == len(per) == len(shelf) and all(x["found"] > 0 and x["title"] for x in per)
               and [x["found"] for x in df["per_book"]] == [1] * len(shelf), f"{per} books {many.get('books')} found {many.get('found')} lines {len(many.get('lines', []))}")
+        # CL80: per book, the times in each chapter, from the full count, in reading order
+        check("the desk's find counts the times in each chapter of each book, from the full count, in reading order",
+              all(sum(c["found"] for c in x["chapters"]) == x["found"] and [c["chapter"] for c in x["chapters"]] == sorted((c["chapter"] for c in x["chapters"]), key=lambda t: int(t.split()[-1])) for x in per)
+              and all(x["chapters"] == [{"chapter": "Placeholder chapter 2", "found": 1}] for x in df["per_book"]), f"{[x.get('chapters') for x in per][:2]} {df['per_book'][:1]}")
         # CL67: the desk finds in one book only, and its download follows
         st_one, one_bk = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": other_slug_g})
         st_one_none = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": "no-such-book"})[0]

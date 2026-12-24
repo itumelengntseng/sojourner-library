@@ -1459,9 +1459,10 @@ await axeCheck("375px reading room gate just returned");
   const heads40 = await p21.locator("[data-find-group] > p").allTextContents();
   const named40 = await p21.getByRole("link", { name: "Chapter 3 · paragraph 1", exact: false }).count();
   const labelled40 = await p21.locator("[data-find-group] ol[aria-labelledby]").count();
-  await p21.locator("[data-find-hits] button, [data-find-hits] a").first().focus();
-  const order40 = [];
-  for (let k = 0; k < 12; k++) { order40.push(await p21.evaluate(() => document.activeElement?.textContent ?? "")); await p21.keyboard.press("Tab"); }
+  await p21.locator("[data-find-hits] li button, [data-find-hits] li a").first().focus();
+  const tabbed40 = [];
+  for (let k = 0; k < 14; k++) { tabbed40.push(await p21.evaluate(() => document.activeElement?.textContent ?? "")); await p21.keyboard.press("Tab"); }
+  const order40 = tabbed40.filter((t) => !t.startsWith("Step through these")); // L42: a chapter's step button stands before its places
   await p21.evaluate(axeSource);
   const bad40 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
   const over40 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -1469,6 +1470,22 @@ await axeCheck("375px reading room gate just returned");
   const inOrder40 = order40.slice(0, 10).every((t, k) => t.startsWith(`Chapter 1 · paragraph ${k + 1}`)) && order40[10].startsWith("Chapter 2 · paragraph 1");
   if (JSON.stringify(heads40) !== JSON.stringify(want40) || named40 < 1 || labelled40 !== 4 || !inOrder40 || bad40.length || over40 > 0) { failures++; console.log(`✗ Find in this work by chapter: ${JSON.stringify(heads40)} named ${named40} labelled ${labelled40} order ${JSON.stringify(order40)} axe ${bad40.map((v) => v.id).join(",")} overflow ${over40}`); }
   else console.log(`✓ Find in this work groups its places under their chapters (${heads40.join(" / ")}), each line names its chapter to screen readers, and Tab keeps reading order (axe clean, no sideways scroll at 375px)`);
+  // L42: a chapter's "Step through these" runs the found places over that chapter only, from its first, with no new search
+  const sent42 = [];
+  const listen42 = (r) => { if (r.method() === "POST" && (r.postData() ?? "").includes("manuscript arrives")) sent42.push(r.url()); };
+  p21.on("request", listen42);
+  await p21.locator("[data-find-group]").nth(1).getByRole("button", { name: /Step through these/ }).click();
+  await p21.waitForURL(/ch=2&para=0/);
+  await p21.locator("[data-find-run-at]", { hasText: "found place 1 of 10 · Chapter 2" }).waitFor({ timeout: 8000 }).catch(() => {});
+  const bar42 = ((await p21.locator("[data-find-run-at]").textContent()) ?? "").trim();
+  await p21.locator("[data-find-run]").getByRole("button", { name: "Next" }).click();
+  await p21.locator("[data-find-run-at]", { hasText: "found place 2 of 10" }).waitFor({ timeout: 8000 }).catch(() => {});
+  const bar42b = ((await p21.locator("[data-find-run-at]").textContent()) ?? "").trim();
+  p21.off("request", listen42);
+  await p21.evaluate(axeSource);
+  const bad42 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  if (!bar42.endsWith("found place 1 of 10 · Chapter 2") || !bar42b.endsWith("found place 2 of 10 · Chapter 2") || sent42.length || /manuscript/i.test(p21.url()) || bad42.length) { failures++; console.log(`✗ Step through one chapter: "${bar42}" then "${bar42b}" sent ${sent42.length} url ${p21.url()} axe ${bad42.map((v) => v.id).join(",")}`); }
+  else console.log(`✓ A chapter's "Step through these" runs the found places over that chapter only ("${bar42}"), Next steps within it; no new search, the words stay out of the address (axe clean)`);
   // L28: the Writer's Room finds a phrase across every work, with its sentence; each place opens in the proof copy at the paragraph
   await p21.goto(`${BASE}/writers-room`);
   await p21.getByRole("searchbox", { name: "Word or phrase" }).fill("manuscript ARRIVES");

@@ -3,6 +3,7 @@
 // L27: "Find in this work", at the top of the reading room's Contents. The library answers with chapters and
 // paragraph numbers (never text), only while the loan is open, or in the Keeper's proof copy. A tap jumps to the paragraph.
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { findAction } from "@/app/works/[slug]/read/actions";
 import { findSummary, groupFindHits, keepRecentFind, makeFindRun, parseRecentFinds, FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, RECENT_FINDS_KEY, type FindHit, type FindResult } from "@/lib/engine/find";
@@ -23,10 +24,19 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => { setRecent(readRecent()); }, []);
   const input = useRef<HTMLInputElement>(null);
+  const router = useRouter();
   // L30: the chapter a hit opens marks the words in that paragraph; the words go by this tab's session store, not the address
   const handOver = (h: FindHit) => { try { window.sessionStorage.setItem(FIND_MARK_KEY, JSON.stringify({ slug, position: h.position, paragraph: h.paragraph, query: asked })); } catch { /* private mode: no mark */ } };
   // L35: the run of found places, so the reading room can step Previous / Next through them (this tab only)
   const saveRun = (i: number) => { try { const r = makeFindRun(slug, asked, hits, i); if (r) window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(r)); } catch { /* private mode: no stepping */ } };
+  // L42: "Step through these" runs the found places over one chapter's listed places, from its first (no new search)
+  const stepChapter = (list: FindHit[]) => {
+    const first = list[0];
+    try { const r = makeFindRun(slug, asked, list, 0); if (r) window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(r)); } catch { /* private mode: no stepping */ }
+    if (first.position === here) { onHere(first.paragraph, asked); return; }
+    handOver(first);
+    router.push(`${base}?ch=${first.position}&para=${first.paragraph}`);
+  };
   const search = async (words: string) => {
     setBusy(true); setHits([]); setByChapter([]); setSaid("Looking…");
     const r = await findAction(slug, words, proof, onlyHere ? here : undefined).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
@@ -66,6 +76,11 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
           {groupFindHits({ hits, byChapter }).map((g) => (
             <div key={g.position} data-find-group>
               <p id={`find-group-${g.position}`} className="mt-1 px-2 font-mono text-[0.7rem] uppercase tracking-wider text-sandstone">{g.chapter} · {g.paragraphs} paragraph{g.paragraphs === 1 ? "" : "s"}</p>
+              {g.hits.length > 1 && (
+                <button type="button" data-find-step onClick={() => stepChapter(g.hits.map((x) => x.hit))} className="mx-2 mt-1 rounded border border-lamplight/50 px-2 py-0.5 text-lamplight hover:bg-timber/40">
+                  Step through these<span className="sr-only"> {g.hits.length} places in {g.chapter}</span>
+                </button>
+              )}
               <ol aria-labelledby={`find-group-${g.position}`}>
                 {g.hits.map(({ hit: h, index: i }) => (
                   <li key={`${h.position}:${h.paragraph}`}>
