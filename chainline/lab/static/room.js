@@ -924,7 +924,14 @@ if (page === "desk") {
     // CL70: how many times in each book with a hit (from the full count, not the lines below), in shelf order
     const per = d.book ? [] : d.per_book || [];
     $("#dfper").hidden = per.length < 1;
-    $("#dfper").innerHTML = per.length ? `<span class="sr">By book: </span>` + per.map(b => `<span class="dfbk">${esc(b.title)} <b>${esc(b.found)}</b></span>`).join('<span aria-hidden="true"> · </span>') : "";
+    // CL82: each book's count is a tap that looks again in just that book
+    $("#dfper").innerHTML = per.length ? `<span class="sr">By book: </span>` + per.map(b => `<button type="button" class="dfbk dfgo" data-dfbook="${esc(b.book)}" aria-label="${esc(b.title)} ${esc(b.found)}: find in ${esc(b.title)} only">${esc(b.title)} <b>${esc(b.found)}</b></button>`).join('<span aria-hidden="true"> · </span>') : "";
+    document.querySelectorAll("#dfper button[data-dfbook]").forEach(bt => bt.onclick = () => {
+      const dfb = $("#dfb");
+      if (![...dfb.options].some(o => o.value === bt.dataset.dfbook)) return;
+      dfb.value = bt.dataset.dfbook; dfb.onchange();
+      $("#dff").requestSubmit(); $("#dfmsg").setAttribute("tabindex", "-1"); $("#dfmsg").focus();
+    });
     // CL80: how many times in each chapter of each book with a hit (from the full count), not when one chapter was chosen
     const chs = d.chapter ? [] : (d.per_book || []).filter(b => (b.chapters || []).length);
     $("#dfch").hidden = !chs.length;

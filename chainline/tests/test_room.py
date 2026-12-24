@@ -547,6 +547,34 @@ def pages_check(base, slug, b_pages):
               and go_rows and all("Placeholder chapter 3" in r and r.startswith("Placeholder Edition Two") for r in go_rows)
               and go_focus == "dfmsg" and "in Placeholder Edition Two, Placeholder chapter 3;" in go_file[-1] and not res_go and go_over <= 0,
               f"{go_text!r} {go_name!r} {go_msg!r} {go_sel} {go_rows[:2]} focus {go_focus} {go_file[-1:]} axe {res_go} overflow {go_over}")
+        # CL82: a book's count is a tap that looks again in just that book
+        pg.select_option("#dfb", "")
+        pg.click("#dff button[type=submit]")
+        pg.wait_for_selector("#dfper button[data-dfbook='placeholder-edition-two']")
+        gb = pg.locator("#dfper button[data-dfbook='placeholder-edition-two']")
+        gb_name, gb_text = gb.get_attribute("aria-label"), gb.inner_text()
+        gb_n = int(gb_text.rsplit(" ", 1)[1])
+        gb.focus()
+        pg.keyboard.press("Enter")
+        pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('in Placeholder Edition Two') && !document.querySelector('#dfmsg').textContent.includes('chapter')")
+        gb_msg = pg.inner_text("#dfmsg")
+        gb_sel = (pg.input_value("#dfb"), pg.input_value("#dfc"))
+        gb_rows = pg.eval_on_selector_all("#dfres tr", "e => e.map(r => r.cells[0].innerText)")
+        gb_ch = pg.eval_on_selector_all("#dfch li", "e => e.map(x => x.innerText)")
+        gb_focus = pg.evaluate("document.activeElement && document.activeElement.id")
+        pg.add_script_tag(content=axe)
+        res_gb = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        gb_over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        with pg.expect_download() as dl_gb:
+            pg.click("#dfcsv")
+        gb_file = Path(dl_gb.value.path()).read_text(encoding="utf-8-sig").splitlines()
+        check("each book's count on the desk's find is a tap that looks again in just that book: the count names it, its chapters listed, the download follows (CL82; keyboard, axe clean, no sideways scroll at 375px)",
+              gb_text.startswith("Placeholder Edition Two ") and gb_name == f"{gb_text}: find in Placeholder Edition Two only"
+              and gb_msg.startswith(f"“manuscript” is found {gb_n} time") and (" in Placeholder Edition Two;" in gb_msg or gb_msg.endswith(" in Placeholder Edition Two."))
+              and gb_sel == ("placeholder-edition-two", "") and gb_rows and all(r.startswith("Placeholder Edition Two") for r in gb_rows)
+              and len(gb_ch) == 1 and gb_ch[0].startswith("Placeholder Edition Two:") and gb_focus == "dfmsg"
+              and "in Placeholder Edition Two;" in gb_file[-1] and not res_gb and gb_over <= 0,
+              f"{gb_text!r} {gb_name!r} {gb_msg!r} {gb_sel} {gb_rows[:2]} ch {gb_ch} focus {gb_focus} {gb_file[-1:]} axe {res_gb} overflow {gb_over}")
         pg.fill("#dft", "paragraph 12 of chapter 2")
         pg.select_option("#dfb", "")
         check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked, and downloads the lines (axe clean)",
