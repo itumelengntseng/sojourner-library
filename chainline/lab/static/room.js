@@ -291,7 +291,7 @@ if (page === "reader") {
     if (r.status === 200) { marknotes = r.data.notes || {}; $("#bmtext").value = r.data.note; $("#bmmsg").textContent = r.data.note ? "Note saved." : "Note cleared."; }
     else $("#bmmsg").textContent = r.data.error || "That didn't save.";
   };
-  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; $("#findf").hidden = false; drawRecent($("#findrecent"), $("#findt"), $("#findf")); handedFind(); marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
+  api(`/api/bookmarks?book=${encodeURIComponent(book)}`).then(({data}) => { if (!data.signed_in) return; $("#findf").hidden = false; $("#toc").setAttribute("aria-keyshortcuts", "/"); drawRecent($("#findrecent"), $("#findt"), $("#findf")); handedFind(); marks = data.pages; marknotes = data.notes || {}; $("#bm").hidden = false; drawMark(); });
   $("#bm").onclick = async () => {
     const r = await api("/api/bookmarks", {book, n, on: !marks.includes(n)});
     if (r.status === 200) { marks = r.data.pages; marknotes = r.data.notes || {}; drawMark(); } else toast(r.data.message || r.data.error || "That didn't save.");
@@ -361,6 +361,17 @@ if (page === "reader") {
   $("#toc").onclick = openContents;
   $("#tocclose").onclick = closeContents;
   addEventListener("keydown", e => { if (e.key === "Escape" && !$("#tocbox").hidden) closeContents(); });
+  // CL69: "/" opens Contents with the cursor in "Find in this book" (signed-in readers), but not while typing
+  // in a field, making a quote, or with the meaning or quote card open
+  addEventListener("keydown", async e => {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if ($("#findf").hidden || !box.hidden || !$("#qcard").hidden || document.body.classList.contains("quoting")) return;
+    e.preventDefault();
+    if ($("#tocbox").hidden) await openContents();
+    if ($("#tocbox").hidden) return;
+    $("#findt").focus(); $("#findt").select();
+  });
 
   // the last page opens the next book in the reader's chosen order
   // CL52: for a reader who had a "Finish by" day, whether they finished by it

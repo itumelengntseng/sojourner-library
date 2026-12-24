@@ -658,6 +658,40 @@ def pages_check(base, slug, b_pages):
         check("Contents has 'Find in this book': it says how many pages, lists each with its chapter, and a tap opens the page (axe clean, no sideways scroll at 375px)",
               f_msg == "“paragraph 12 of chapter” is on 3 pages." and len(f_items) == 3 and "Placeholder chapter 1" in f_items[0][1] and f_none == "“zebra” isn't in this book." and f_left == 0
               and gp.is_hidden("#tocbox") and not res_fd and fd_over <= 0, f"{f_msg!r} {f_items} {f_none!r} axe {res_fd} overflow {fd_over}")
+        # CL69: "/" opens Contents with the cursor in "Find in this book"; not while typing, not while quoting; Esc closes
+        gp.goto(base + f"/read?book={slug}&p=1", wait_until="networkidle")
+        gp.wait_for_selector(".text p:nth-child(2)", timeout=20000)
+        gp.wait_for_selector("#findf:not([hidden])", state="attached")
+        gp.click("#text")
+        gp.keyboard.press("/")
+        gp.wait_for_selector("#tocbox:not([hidden])")
+        gp.wait_for_function("document.activeElement && document.activeElement.id === 'findt'")
+        sl_typed0 = gp.input_value("#findt")
+        gp.keyboard.type("ab/")
+        sl_typed, sl_open = gp.input_value("#findt"), gp.is_visible("#tocbox")
+        sl_keys, sl_short = gp.inner_text("#findkey"), gp.get_attribute("#toc", "aria-keyshortcuts")
+        gp.add_script_tag(content=axe)
+        res_sl = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        gp.keyboard.press("Escape")
+        sl_closed, sl_back = gp.is_hidden("#tocbox"), gp.evaluate("document.activeElement.id")
+        gp.click("#quote")
+        gp.click("#text")
+        gp.keyboard.press("/")
+        gp.wait_for_timeout(400)
+        sl_quoting = gp.is_hidden("#tocbox")
+        gp.click("#qcancel")
+        vp = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True).new_page()
+        vp.goto(base + f"/read?book={slug}&p=0", wait_until="networkidle")
+        vp.wait_for_selector(".text p:nth-child(2)", timeout=20000)
+        vp.click("#text")
+        vp.keyboard.press("/")
+        vp.wait_for_timeout(400)
+        sl_visitor = (vp.is_hidden("#tocbox"), vp.get_attribute("#toc", "aria-keyshortcuts"))
+        vp.context.close()
+        check("'/' on the reading page opens Contents with the cursor in 'Find in this book' for a signed-in reader; typing '/' in the box types it; Esc closes; not while quoting, nor for a visitor; the key help says so (axe clean)",
+              sl_typed0 == "" and sl_typed == "ab/" and sl_open and "press / on the page" in sl_keys and sl_short == "/" and not res_sl
+              and sl_closed and sl_back == "toc" and sl_quoting and sl_visitor == (True, None),
+              f"{sl_typed0!r} {sl_typed!r} open {sl_open} {sl_keys!r} {sl_short} axe {res_sl} closed {sl_closed} back {sl_back} quoting {sl_quoting} visitor {sl_visitor}")
         # CL63 in the browser: find across the shelf from the front room; "Open the pages" hands that book's results to its Contents
         gp.goto(base + "/", wait_until="networkidle")
         gp.wait_for_selector("#sff:not([hidden])")
