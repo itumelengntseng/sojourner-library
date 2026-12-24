@@ -105,21 +105,26 @@ export function sentenceAround(text: string, a: number, z: number, most = SENTEN
 }
 
 export interface RoomFindLine { slug: string; title: string; position: number; chapter: string; paragraph: number; sentence: string; at: [number, number] }
-export interface RoomFindResult { lines: RoomFindLine[]; found: number; works: number; /** L31: the one work looked in, by title (none: every work) */ work?: string }
+export interface RoomFindResult {
+  lines: RoomFindLine[]; found: number; works: number;
+  /** L31: the one work looked in, by title (none: every work) */ work?: string;
+  /** L34: how many times in each work with a hit, from the full count, in the order searched */ perWork?: { slug: string; title: string; found: number }[];
+}
 
 /** Every place the words stand in these works, in shelf order then reading order, one line per sentence. */
 export function findSentences(works: { slug: string; title: string; chapters: { position: number; title: string; body: string }[] }[], want: string[], shown = ROOM_FIND_SHOWN): RoomFindResult {
   const lines: RoomFindLine[] = [];
-  const hitWorks = new Set<string>();
+  const perWork: { slug: string; title: string; found: number }[] = [];
   let found = 0;
   const k = want.length;
   for (const w of works) {
+    const before = found;
     for (const c of [...w.chapters].sort((x, y) => x.position - y.position)) {
       for (const p of splitParagraphs(c.body)) {
         const spans = findSpans(p.text), words = spans.map((s) => s.word), seen = new Set<string>();
         for (let i = 0; i + k <= words.length; i++) {
           if (!countIn(words.slice(i, i + k), want)) continue;
-          found++; hitWorks.add(w.slug);
+          found++;
           const s = sentenceAround(p.text, spans[i].start, spans[i + k - 1].end);
           if (seen.has(s.sentence) || lines.length >= shown) continue;
           seen.add(s.sentence);
@@ -127,8 +132,15 @@ export function findSentences(works: { slug: string; title: string; chapters: { 
         }
       }
     }
+    if (found > before) perWork.push({ slug: w.slug, title: w.title, found: found - before });
   }
-  return { lines, found, works: hitWorks.size };
+  return { lines, found, works: perWork.length, perWork };
+}
+
+/** L34: "Work One 40 · Work Three 12": the times the words stand in each work with a hit (empty for one work, or none). */
+export function roomFindPerWork(r: RoomFindResult): string {
+  if (r.work || !r.perWork?.length) return "";
+  return r.perWork.map((w) => `${w.title} ${w.found}`).join(" · ");
 }
 
 /** What the Writer's Room says above the lines. */
@@ -153,7 +165,8 @@ export function roomFindCsv(query: string, r: RoomFindResult): string {
   const rows = [["work", "chapter", "paragraph", "sentence"], ...r.lines.map((l) => [l.title, l.chapter, l.paragraph + 1, l.sentence])];
   const q = query.split(/\s+/).filter(Boolean).join(" "), n = r.lines.length;
   const count = `“${q}” found ${r.found} time${r.found === 1 ? "" : "s"} in ${r.work ?? `${r.works} work${r.works === 1 ? "" : "s"}`}; ${n} sentence${n === 1 ? "" : "s"} listed`;
-  return "\ufeff" + [...rows.map((row) => row.map(csvCell).join(",")), "", csvCell(count)].join("\r\n") + "\r\n";
+  const per = roomFindPerWork(r);  // L34: and how many times in each work
+  return "\ufeff" + [...rows.map((row) => row.map(csvCell).join(",")), "", csvCell(count), ...(per ? [csvCell(per)] : [])].join("\r\n") + "\r\n";
 }
 
 /** writers-room-find-<words>-<day>.csv */

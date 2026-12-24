@@ -3,9 +3,9 @@
 // L28: the Writer's Room's "Find across your works": every place a word or phrase stands, with its sentence,
 // each opening that chapter at the paragraph in the proof copy.
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { findAcrossWorksAction } from "@/app/writers-room/actions";
-import { FIND_MAX_CHARS, roomFindCsv, roomFindFilename, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
+import { FIND_MAX_CHARS, roomFindCsv, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
 
 export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title: string }[] }) {
   const [text, setText] = useState("");
@@ -45,6 +45,15 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
         <button type="submit" disabled={busy} className="rounded bg-lamplight px-3 py-1.5 font-semibold text-ink hover:bg-ember">Find</button>
       </span>
       <p aria-live="polite" data-room-find-said className="mt-2 text-sandstone">{said}</p>
+      {/* L34: how many times in each work with a hit, from the full count (not the lines below) */}
+      {found && found.result.perWork && !found.result.work && found.result.perWork.length > 0 && (
+        <p data-room-find-per-work className="mt-1 text-xs text-sandstone">
+          <span className="sr-only">By work: </span>
+          {found.result.perWork.map((w, i) => (
+            <Fragment key={w.slug}>{i > 0 && <span aria-hidden="true"> · </span>}<span className="whitespace-nowrap">{w.title} <b className="text-paper">{w.found}</b></span></Fragment>
+          ))}
+        </p>
+      )}
       {lines.length > 0 && (
         <button type="button" onClick={download} data-room-find-csv className="mt-1 rounded border border-lamplight/50 px-2 py-1 text-xs uppercase tracking-wider text-lamplight hover:bg-timber/40">Download these lines</button>
       )}

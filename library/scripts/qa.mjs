@@ -1399,11 +1399,15 @@ await axeCheck("375px reading room gate just returned");
   await p21.evaluate(axeSource);
   const bad28 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
   const over28 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // L34: how many times in each work, under the count
+  const per34 = ((await p21.locator("[data-room-find-per-work]").innerText()) ?? "").replace(/\s+/g, " ").trim();
+  const total34 = Number((/is found (\d+) times/.exec(said28) ?? [])[1] ?? -1);
+  const sum34 = [...per34.matchAll(/ (\d+)(?= ·|$)/g)].reduce((n, m) => n + Number(m[1]), 0);
   // L29: the lines on screen download as a spreadsheet file
   const [dl29] = await Promise.all([p21.waitForEvent("download"), p21.locator("[data-room-find-csv]").click()]);
   const csv29 = readFileSync(await dl29.path(), "utf8").replace(/^\ufeff/, "").trimEnd().split("\r\n");
   const lines29 = await p21.locator("[data-room-find-lines] li").count();
-  if (!/^writers-room-find-manuscript-arrives-\d{4}-\d{2}-\d{2}\.csv$/.test(dl29.suggestedFilename()) || csv29[0] !== "work,chapter,paragraph,sentence" || csv29.length !== lines29 + 3 || !csv29[1].startsWith("Placeholder Work One,Chapter 1,1,") || !/ found \d+ times in 3 works; \d+ sentences listed$/.test(csv29[csv29.length - 1])) { failures++; console.log(`✗ Find across your works download: ${dl29.suggestedFilename()} ${csv29.length} rows for ${lines29} lines; ${csv29[1]} … ${csv29[csv29.length - 1]}`); }
+  if (!/^writers-room-find-manuscript-arrives-\d{4}-\d{2}-\d{2}\.csv$/.test(dl29.suggestedFilename()) || csv29[0] !== "work,chapter,paragraph,sentence" || csv29.length !== lines29 + 4 || !csv29[1].startsWith("Placeholder Work One,Chapter 1,1,") || !/ found \d+ times in 3 works; \d+ sentences listed$/.test(csv29[csv29.length - 2]) || csv29[csv29.length - 1] !== per34.replace(/^By work: /, "")) { failures++; console.log(`✗ Find across your works download: ${dl29.suggestedFilename()} ${csv29.length} rows for ${lines29} lines; ${csv29[1]} … ${csv29[csv29.length - 1]}`); }
   else console.log(`✓ Find across your works downloads its ${lines29} lines as ${dl29.suggestedFilename()}, then the full count`);
   // L31: one work only, named in the count
   await p21.getByRole("combobox", { name: "Look in" }).selectOption("placeholder-work-three");
@@ -1411,6 +1415,9 @@ await axeCheck("375px reading room gate just returned");
   await p21.locator("[data-room-find-said]", { hasText: "in Placeholder Work Three" }).waitFor();
   const said31 = ((await p21.locator("[data-room-find-said]").textContent()) ?? "").trim();
   const only31 = await p21.locator("[data-room-find-lines] a").allTextContents();
+  const per34one = await p21.locator("[data-room-find-per-work]").count();
+  if (!/^(By work: )?Placeholder Work One \d+ · Placeholder Work Two \d+ · Placeholder Work Three \d+$/.test(per34) || sum34 !== total34 || per34one !== 0) { failures++; console.log(`✗ Find across your works, by work: "${per34}" sums ${sum34} of ${total34}; one work shows it ${per34one}`); }
+  else console.log(`✓ Find across your works says how many times in each work ("${per34}"), summing to the full count; not when looking in one work`);
   if (!/^“manuscript ARRIVES” is found \d+ times in Placeholder Work Three(; \d+ sentences below)?\.$/.test(said31) || !only31.length || !only31.every((t) => t.startsWith("Placeholder Work Three"))) { failures++; console.log(`✗ Find across your works, one work: "${said31}" ${only31.length} lines`); }
   else console.log(`✓ Find across your works looks in one work only ("${said31}")`);
   await p21.locator("[data-room-find-lines] a").first().click();

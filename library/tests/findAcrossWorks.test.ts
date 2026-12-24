@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => null }));
 
-import { csvCell, findQuery, findSentences, findSpans, roomFindCsv, roomFindFilename, roomFindSummary, sentenceAround } from "@/lib/engine/find";
+import { csvCell, findQuery, findSentences, findSpans, roomFindCsv, roomFindFilename, roomFindPerWork, roomFindSummary, sentenceAround } from "@/lib/engine/find";
 import { findAcrossWorks } from "@/lib/roomFind";
 
 const works = [
@@ -70,6 +70,7 @@ describe("finding a phrase across the works, with its sentence (L28)", () => {
       "Work A,Two,1,He said: \u201cThe Road\u2019s end.\u201d",
       "",
       "“road” found 5 times in 2 works; 4 sentences listed",
+      "Work B 3 · Work A 2",
     ]);
     expect(csvCell("=SUM(A1)")).toBe("'=SUM(A1)");
     expect(csvCell("-1, then")).toBe("\"'-1, then\"");
@@ -92,5 +93,35 @@ describe("finding a phrase across the works, with its sentence (L28)", () => {
     expect(roomFindSummary("road", r)).toBe("“road” is found 5 times in Work B; 4 sentences below.");
     expect(roomFindSummary("zebra", { lines: [], found: 0, works: 0, work: "Work B" })).toBe("“zebra” isn't in Work B.");
     expect(roomFindCsv("road", r).trimEnd().split("\r\n").at(-1)).toBe("“road” found 5 times in Work B; 4 sentences listed");
+  });
+});
+
+describe("L34 how many times in each work", () => {
+  const works = [
+    { slug: "b", title: "Work B", chapters: [{ position: 1, title: "One", body: "The road.\n\nA road, and a road again!" }] },
+    { slug: "c", title: "Work C", chapters: [{ position: 1, title: "One", body: "Nothing here." }] },
+    { slug: "a", title: "Work A", chapters: [{ position: 2, title: "Two", body: "He said: \u201cThe Road\u2019s end.\u201d" }, { position: 1, title: "One", body: "No roads." }] },
+  ];
+  it("counts each work with a hit, in the order searched, from the full count rather than the lines shown", () => {
+    const r = findSentences(works, findQuery("road")!, 1);
+    expect(r.lines).toHaveLength(1);
+    expect(r.perWork).toEqual([{ slug: "b", title: "Work B", found: 3 }, { slug: "a", title: "Work A", found: 2 }]);
+    expect(r.works).toBe(2);
+    expect(r.perWork!.reduce((n, w) => n + w.found, 0)).toBe(r.found);
+    expect(roomFindPerWork(r)).toBe("Work B 3 · Work A 2");
+  });
+  it("says nothing for one work, or no hits, and the download follows", () => {
+    const r = findSentences(works, findQuery("road")!);
+    expect(roomFindPerWork({ ...r, work: "Work B" })).toBe("");
+    expect(roomFindCsv("road", { ...r, work: "Work B" }).trimEnd().split("\r\n").at(-1)).toBe("“road” found 5 times in Work B; 4 sentences listed");
+    const none = findSentences(works, findQuery("zebra")!);
+    expect(none.perWork).toEqual([]);
+    expect(roomFindPerWork(none)).toBe("");
+    expect(roomFindCsv("zebra", none).trimEnd().split("\r\n").at(-1)).toBe("“zebra” found 0 times in 0 works; 0 sentences listed");
+  });
+  it("the Writer's Room shows the line under the count, not when looking in one work", () => {
+    const src = readFileSync("components/FindAcrossWorks.tsx", "utf8");
+    expect(src).toContain("data-room-find-per-work");
+    expect(src).toMatch(/found\.result\.perWork && !found\.result\.work/);
   });
 });
