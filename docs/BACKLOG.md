@@ -212,7 +212,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL72 (24 Dec) The reading page's found-pages bar (CL71) answers to keys while it shows: "n" next found page, "Shift+N" previous, and the key help says so. Acceptance: not while typing; off with the bar; axe clean.
 - [x] L36 (24 Dec) The Writer's Room's "Find across your works" lines can be narrowed to one chapter of the chosen work ("Look in: <work> · Every chapter / <chapter>"), for checking a word inside a chapter being revised. Acceptance: owner-only; the download follows; the count names the chapter; unit tests; QA step.
 - [x] CL73 (24 Dec) "Find in your books" on the shelf (CL63) shows, under each book, the first two chapters where the words stand ("in Placeholder chapter 1, Placeholder chapter 3"), so a reader can tell where to look before opening it. Acceptance: only pages that reader may open; no book text; the hourly limit as now; axe clean at 375px.
-- QA110 QA pass across both houses after CL72, L36 and CL73.
+- [x] QA110 (24 Dec) QA pass across both houses after CL72, L36 and CL73.
+
+### Proposals, run 43 (24 Dec; each adds something a reader or Itu can use)
+- [ ] L37 In the Library's reading room, while the found-places bar (L35) shows, "n" steps to the next found place and Shift+N to the one before, as Chainline's reading page does (CL72); the Keys card lists them. Acceptance: the reader-keys rules (not while typing, not in a dialog, no Ctrl/Alt/Meta); unit tests on the key map; QA step.
+- [ ] CL74 In the front room's "Find in your books", each chapter named under a book (CL73) is a tap that opens that book at the first found page in that chapter, with the found-pages bar (CL71) running from there. Acceptance: only pages that reader may open; the words stay out of the address; axe clean at 375px.
+- [ ] CL75 The desk's "Find across the books", with one book chosen, can be narrowed to one chapter of it ("Every chapter / <chapter>"), as the Writer's Room does (L36). Acceptance: desk-only; the count names the chapter; the download follows; an unknown chapter is refused.
+- [ ] QA111 QA pass across both houses after L37, CL74 and CL75.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
