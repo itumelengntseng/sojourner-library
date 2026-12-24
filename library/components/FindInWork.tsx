@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { findAction } from "@/app/works/[slug]/read/actions";
-import { findSummary, keepRecentFind, makeFindRun, parseRecentFinds, FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, RECENT_FINDS_KEY, type FindHit } from "@/lib/engine/find";
+import { findSummary, groupFindHits, keepRecentFind, makeFindRun, parseRecentFinds, FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, RECENT_FINDS_KEY, type FindHit, type FindResult } from "@/lib/engine/find";
 
 const readRecent = () => { try { return parseRecentFinds(window.localStorage.getItem(RECENT_FINDS_KEY)); } catch { return []; } };
 const writeRecent = (list: string[]) => { try { if (list.length) window.localStorage.setItem(RECENT_FINDS_KEY, JSON.stringify(list)); else window.localStorage.removeItem(RECENT_FINDS_KEY); } catch { /* private mode */ } };
@@ -15,6 +15,7 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const [hits, setHits] = useState<FindHit[]>([]);
+  const [byChapter, setByChapter] = useState<FindResult["byChapter"]>([]);
   const [asked, setAsked] = useState("");
   // L39: "This chapter only" looks just in the chapter open in the reading room (nothing saved)
   const [onlyHere, setOnlyHere] = useState(false);
@@ -27,15 +28,16 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
   // L35: the run of found places, so the reading room can step Previous / Next through them (this tab only)
   const saveRun = (i: number) => { try { const r = makeFindRun(slug, asked, hits, i); if (r) window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(r)); } catch { /* private mode: no stepping */ } };
   const search = async (words: string) => {
-    setBusy(true); setHits([]); setSaid("Looking…");
+    setBusy(true); setHits([]); setByChapter([]); setSaid("Looking…");
     const r = await findAction(slug, words, proof, onlyHere ? here : undefined).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
     setBusy(false);
     if (!r.ok) { setSaid(r.error); return; }
-    setSaid(findSummary(words, r.result)); setHits(r.result.hits); setAsked(words);
+    setSaid(findSummary(words, r.result)); setHits(r.result.hits); setByChapter(r.result.byChapter ?? []); setAsked(words);
     const kept = keepRecentFind(readRecent(), words); writeRecent(kept); setRecent(kept);
   };
   const submit = (e: React.FormEvent) => { e.preventDefault(); void search(text); };
-  const where = (h: FindHit) => `${h.chapter} · paragraph ${h.paragraph + 1}${h.count > 1 ? ` · ${h.count} times` : ""}`;
+  // L40: the chapter heads the group; each line still names it to screen readers
+  const where = (h: FindHit) => <><span className="sr-only">{h.chapter} · </span>paragraph {h.paragraph + 1}{h.count > 1 ? ` · ${h.count} times` : ""}</>;
   const item = "block w-full rounded px-2 py-1.5 text-left text-paper hover:bg-timber/40";
   return (
     <form role="search" aria-label="Find in this work" onSubmit={submit} className="mb-2 border-b border-timber-dark/60 px-2 pb-2">
@@ -60,15 +62,22 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
       )}
       <p aria-live="polite" data-find-said className="mt-1 text-sandstone">{said}</p>
       {hits.length > 0 && (
-        <ol data-find-hits className="mt-1">
-          {hits.map((h, i) => (
-            <li key={`${h.position}:${h.paragraph}`}>
-              {h.position === here
-                ? <button type="button" onClick={() => { saveRun(i); onHere(h.paragraph, asked); }} className={item}>{where(h)} <span className="text-sandstone">· this chapter</span></button>
-                : <Link href={`${base}?ch=${h.position}&para=${h.paragraph}`} onClick={() => { handOver(h); saveRun(i); }} className={item}>{where(h)}</Link>}
-            </li>
+        <div data-find-hits className="mt-1">
+          {groupFindHits({ hits, byChapter }).map((g) => (
+            <div key={g.position} data-find-group>
+              <p id={`find-group-${g.position}`} className="mt-1 px-2 font-mono text-[0.7rem] uppercase tracking-wider text-sandstone">{g.chapter} · {g.paragraphs} paragraph{g.paragraphs === 1 ? "" : "s"}</p>
+              <ol aria-labelledby={`find-group-${g.position}`}>
+                {g.hits.map(({ hit: h, index: i }) => (
+                  <li key={`${h.position}:${h.paragraph}`}>
+                    {h.position === here
+                      ? <button type="button" onClick={() => { saveRun(i); onHere(h.paragraph, asked); }} className={item}>{where(h)} <span className="text-sandstone">· this chapter</span></button>
+                      : <Link href={`${base}?ch=${h.position}&para=${h.paragraph}`} onClick={() => { handOver(h); saveRun(i); }} className={item}>{where(h)}</Link>}
+                  </li>
+                ))}
+              </ol>
+            </div>
           ))}
-        </ol>
+        </div>
       )}
     </form>
   );

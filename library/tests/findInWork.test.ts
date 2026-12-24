@@ -7,7 +7,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: (k: string) => (k in jar ? { value: jar[k] } : undefined) }) }));
 vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => null }));
 
-import { countIn, findInChapters, findInOneChapter, findQuery, findSummary, findTokens, oneChapter } from "@/lib/engine/find";
+import { countIn, findInChapters, findInOneChapter, groupFindHits, findQuery, findSummary, findTokens, oneChapter } from "@/lib/engine/find";
 import { findInLoan } from "@/lib/readingRoom";
 import { PREVIEW_COOKIE, PREVIEW_READER, serializePreviewLoans } from "@/lib/loanDesk";
 import { splitParagraphs } from "@/lib/reader";
@@ -112,5 +112,34 @@ describe("find in this work — this chapter only (L39, as Chainline's CL76)", (
     expect(find).toContain("This chapter only");
     expect(find).toContain("findAction(slug, words, proof, onlyHere ? here : undefined)");
     expect(readFileSync("app/works/[slug]/read/actions.ts", "utf8")).toContain('return { ok: false, error: "No such chapter." }');
+  });
+});
+
+describe("find in this work — grouped by chapter (L40, as Chainline's CL77)", () => {
+  it("counts the paragraphs found in each chapter, in reading order, from every paragraph found", () => {
+    const r = findInChapters(chapters, findQuery("road")!, 1);
+    expect(r.byChapter).toEqual([{ position: 1, chapter: "One", paragraphs: 1 }, { position: 2, chapter: "Two", paragraphs: 2 }]);
+    expect(findInChapters(chapters, ["zebra"]).byChapter).toEqual([]);
+    expect(findInOneChapter(chapters, 2, ["road"])!.byChapter).toEqual([{ position: 2, chapter: "Two", paragraphs: 2 }]);
+  });
+  it("puts the listed hits under their chapters, keeping each hit's place in the list and the full count", () => {
+    const all = findInChapters(chapters, findQuery("road")!);
+    expect(groupFindHits(all)).toEqual([
+      { position: 1, chapter: "One", paragraphs: 1, hits: [{ hit: all.hits[0], index: 0 }] },
+      { position: 2, chapter: "Two", paragraphs: 2, hits: [{ hit: all.hits[1], index: 1 }, { hit: all.hits[2], index: 2 }] },
+    ]);
+    const cut = findInChapters(chapters, findQuery("road")!, 2);
+    expect(groupFindHits(cut).map((g) => [g.chapter, g.paragraphs, g.hits.length])).toEqual([["One", 1, 1], ["Two", 2, 1]]);
+    expect(groupFindHits({ hits: all.hits }).map((g) => g.paragraphs)).toEqual([1, 2]); // an older reply without counts
+    expect(groupFindHits({ hits: [], byChapter: [] })).toEqual([]);
+  });
+  it("the reading room lists the groups with their counts, each line naming its chapter to screen readers", async () => {
+    const open = await findInLoan("placeholder-work-two", "manuscript arrives", false);
+    expect(open.ok && open.result.byChapter.map((c) => c.paragraphs)).toEqual([10, 10, 10, 10]);
+    expect(JSON.stringify(open)).not.toMatch(/placeholder text/i);
+    const find = readFileSync("components/FindInWork.tsx", "utf8");
+    expect(find).toContain("groupFindHits({ hits, byChapter })");
+    expect(find).toContain('<span className="sr-only">{h.chapter} · </span>');
+    expect(find).toContain("aria-labelledby={`find-group-${g.position}`}");
   });
 });

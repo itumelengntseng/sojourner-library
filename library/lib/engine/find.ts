@@ -38,7 +38,11 @@ export function countIn(words: string[], want: string[]): number {
 }
 
 export interface FindHit { position: number; chapter: string; paragraph: number; count: number }
-export interface FindResult { hits: FindHit[]; found: number; times: number; /** L39: the one chapter looked in, by title (none: the whole work) */ chapter?: string }
+export interface FindResult {
+  hits: FindHit[]; found: number; times: number;
+  /** L40: paragraphs found in each chapter with any, in reading order, from every paragraph found (not only those listed) */ byChapter: { position: number; chapter: string; paragraphs: number }[];
+  /** L39: the one chapter looked in, by title (none: the whole work) */ chapter?: string;
+}
 
 /** Every paragraph of the work holding the words: chapter, paragraph index (as the reading room splits it) and times. */
 export function findInChapters(chapters: { position: number; title: string; body: string }[], want: string[], shown = FIND_SHOWN): FindResult {
@@ -50,7 +54,28 @@ export function findInChapters(chapters: { position: number; title: string; body
       if (count) { all.push({ position: c.position, chapter: c.title, paragraph: p.index, count }); times += count; }
     }
   }
-  return { hits: all.slice(0, shown), found: all.length, times };
+  const byChapter: FindResult["byChapter"] = [];
+  for (const h of all) {
+    const last = byChapter[byChapter.length - 1];
+    if (last && last.position === h.position) last.paragraphs++;
+    else byChapter.push({ position: h.position, chapter: h.chapter, paragraphs: 1 });
+  }
+  return { hits: all.slice(0, shown), found: all.length, times, byChapter };
+}
+
+export interface FindGroup { position: number; chapter: string; paragraphs: number; hits: { hit: FindHit; index: number }[] }
+
+/** L40: the listed hits under their chapters, each with its count from every paragraph found; `index` is the hit's place in the list. */
+export function groupFindHits(r: Pick<FindResult, "hits"> & { byChapter?: FindResult["byChapter"] }): FindGroup[] {
+  const total = new Map((r.byChapter ?? []).map((c) => [c.position, c.paragraphs]));
+  const out: FindGroup[] = [];
+  r.hits.forEach((hit, index) => {
+    const last = out[out.length - 1];
+    if (last && last.position === hit.position) last.hits.push({ hit, index });
+    else out.push({ position: hit.position, chapter: hit.chapter, paragraphs: 0, hits: [{ hit, index }] });
+  });
+  for (const g of out) g.paragraphs = total.get(g.position) ?? g.hits.length;
+  return out;
 }
 
 /** L39: only the chapter at this position (for "This chapter only"), or null when the work has no such chapter. */

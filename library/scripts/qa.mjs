@@ -1445,6 +1445,25 @@ await axeCheck("375px reading room gate just returned");
   const proof39 = ((await p21.locator("[data-find-said]").textContent()) ?? "").trim();
   if (said39 !== "“manuscript arrives” is in 10 paragraphs of Chapter 2." || items39.length !== 10 || !items39.every((t) => t.startsWith("Chapter 2 · ") && t.includes("this chapter")) || links39 || !/^“zebra” isn't in .+\.$/.test(proof39) || proof39.includes("this work") || bad39.length || over39 > 0) { failures++; console.log(`✗ Find in this work, this chapter only: "${said39}" ${items39.length} (${links39} links) proof "${proof39}" axe ${bad39.map((v) => v.id).join(",")} overflow ${over39}`); }
   else console.log(`✓ Find in this work, this chapter only: "${said39}", every place in that chapter; the proof copy says "${proof39}" (axe clean, no sideways scroll at 375px)`);
+  // L40: the places stand under their chapters, each with its count; each line names its chapter to screen readers; Tab keeps reading order
+  await p21.goto(`${BASE}/works/placeholder-work-two/read?ch=1`);
+  await p21.getByText("Contents", { exact: true }).first().click();
+  await p21.getByRole("searchbox", { name: "Find in this work" }).fill("manuscript arrives");
+  await p21.getByRole("searchbox", { name: "Find in this work" }).press("Enter");
+  await p21.locator("[data-find-group]").first().waitFor();
+  const heads40 = await p21.locator("[data-find-group] > p").allTextContents();
+  const named40 = await p21.getByRole("link", { name: "Chapter 3 · paragraph 1", exact: false }).count();
+  const labelled40 = await p21.locator("[data-find-group] ol[aria-labelledby]").count();
+  await p21.locator("[data-find-hits] button, [data-find-hits] a").first().focus();
+  const order40 = [];
+  for (let k = 0; k < 12; k++) { order40.push(await p21.evaluate(() => document.activeElement?.textContent ?? "")); await p21.keyboard.press("Tab"); }
+  await p21.evaluate(axeSource);
+  const bad40 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over40 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const want40 = [1, 2, 3, 4].map((n) => `Chapter ${n} · 10 paragraphs`);
+  const inOrder40 = order40.slice(0, 10).every((t, k) => t.startsWith(`Chapter 1 · paragraph ${k + 1}`)) && order40[10].startsWith("Chapter 2 · paragraph 1");
+  if (JSON.stringify(heads40) !== JSON.stringify(want40) || named40 < 1 || labelled40 !== 4 || !inOrder40 || bad40.length || over40 > 0) { failures++; console.log(`✗ Find in this work by chapter: ${JSON.stringify(heads40)} named ${named40} labelled ${labelled40} order ${JSON.stringify(order40)} axe ${bad40.map((v) => v.id).join(",")} overflow ${over40}`); }
+  else console.log(`✓ Find in this work groups its places under their chapters (${heads40.join(" / ")}), each line names its chapter to screen readers, and Tab keeps reading order (axe clean, no sideways scroll at 375px)`);
   // L28: the Writer's Room finds a phrase across every work, with its sentence; each place opens in the proof copy at the paragraph
   await p21.goto(`${BASE}/writers-room`);
   await p21.getByRole("searchbox", { name: "Word or phrase" }).fill("manuscript ARRIVES");

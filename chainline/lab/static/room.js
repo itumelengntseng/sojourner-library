@@ -350,14 +350,15 @@ if (page === "reader") {
       `<li><button type="button" class="tocitem" data-p="${esc(h.page)}"><span class="tt">Page ${esc(h.page + 1)}<span class="sr">, ${esc(h.chapter)}</span></span>${h.count > 1 ? `<span class="tm">${esc(h.count)} times</span>` : ""}</button></li>`).join("")}</ol></li>`).join("");
     $("#findlist").querySelectorAll("button").forEach((b, i) => b.onclick = async () => {
       closeContents(); const p = +b.dataset.p;
-      foundRun = {text, pages: data.pages.map(h => h.page), i}; drawFound();  // CL71: step through the found pages from here
+      foundRun = {text, pages: data.pages.map(h => h.page), chapters: data.pages.map(h => h.chapter), i}; drawFound();  // CL71: step through the found pages from here
       await show(p); markFound(p, text);
     });
   }
   // CL71: "Found page 2 of 3 · Previous · Next · Close" under the running head, through the pages that search found
   function drawFound() {
     const r = foundRun; $("#foundbar").hidden = !r; if (!r) return;
-    $("#foundat").textContent = `“${r.text}”: found page ${r.i + 1} of ${r.pages.length}`;
+    const ch = r.chapters && r.chapters[r.i];  // CL78: the chapter of the found page it stands on
+    $("#foundat").textContent = `“${r.text}”: found page ${r.i + 1} of ${r.pages.length}${ch ? ` · ${ch}` : ""}`;
     $("#foundprev").disabled = r.i === 0; $("#foundnext").disabled = r.i >= r.pages.length - 1;
   }
   function dropFound() { const had = document.activeElement && document.activeElement.closest("#foundbar"); foundRun = null; drawFound(); if (had) $("#toc").focus(); }
@@ -407,7 +408,7 @@ if (page === "reader") {
       // CL74: a chapter tapped on the shelf: the page opens at that found page (its number is in the address, the
       // words are not), with the found-pages bar running from there
       const p = h.pages[h.at].page;
-      foundRun = {text: h.text, pages: h.pages.map(x => x.page), i: h.at}; drawFound();
+      foundRun = {text: h.text, pages: h.pages.map(x => x.page), chapters: h.pages.map(x => x.chapter), i: h.at}; drawFound();
       if (shownPage === p) markFound(p, h.text); else pendingMark = {p, text: h.text};  // marked once the page shows
       return;
     }

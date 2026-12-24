@@ -230,10 +230,15 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL77 (24 Dec) "Find in this book" groups its pages under their chapters ("Placeholder chapter 2 · 4 pages"), so a reader sees at a glance where a word gathers. Acceptance: only pages that reader may open; the list stays keyboard reachable in order; axe clean at 375px.
 - [x] QA113 (24 Dec) QA pass across both houses after L39 and CL77.
 
-### Ideas for run 46 (not started; each adds something a reader or Itu can use)
-- L40 The Library's "Find in this work" groups its paragraphs under their chapters with a count each ("Chapter 2 · 10 paragraphs"), as Chainline's Contents does (CL77), counted from every paragraph found. Acceptance: chapters and numbers only, never text; keyboard order kept; unit tests; QA step.
-- CL78 The reading page's found-pages bar (CL71) names the chapter of the found page it stands on ("found page 2 of 9 · Placeholder chapter 2"), so a reader stepping with n / Shift+N knows when they cross into a new chapter. Acceptance: no book text beyond the chapter title; axe clean at 375px; no sideways scroll.
-- QA114 QA pass across both houses after L40 and CL78.
+### Proposals, run 46 (24 Dec; each adds something a reader or Itu can use)
+- [x] L40 (24 Dec) The Library's "Find in this work" groups its paragraphs under their chapters with a count each ("Chapter 2 · 10 paragraphs"), as Chainline's Contents does (CL77), counted from every paragraph found. Acceptance: chapters and numbers only, never text; keyboard order kept; unit tests; QA step.
+- [x] CL78 (24 Dec) The reading page's found-pages bar (CL71) names the chapter of the found page it stands on ("found page 2 of 9 · Placeholder chapter 2"), so a reader stepping with n / Shift+N knows when they cross into a new chapter. Acceptance: no book text beyond the chapter title; axe clean at 375px; no sideways scroll.
+- [x] QA114 (24 Dec) QA pass across both houses after L40 and CL78.
+
+### Ideas for run 47 (not started; each adds something a reader or Itu can use)
+- CL79 Each chapter heading in "Find in this book" (CL77) carries "Step through these": the found-pages bar then runs over that chapter's found pages only, from its first, so a reader can follow a name through one chapter without re-searching. Acceptance: no new search counted against the hourly limit; the words stay out of the address; keyboard reachable; axe clean at 375px.
+- L41 The Library's found-places bar in the reading room (L35) names the chapter of the place it stands on ("found place 3 of 24 · Chapter 2"), as Chainline's does (CL78). Acceptance: chapter titles only; the proof copy too; unit tests; QA step.
+- QA115 QA pass across both houses after CL79 and L41.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

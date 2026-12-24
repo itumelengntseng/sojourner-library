@@ -743,7 +743,7 @@ def pages_check(base, slug, b_pages):
         if SHOTS:
             gp.screenshot(path=str(Path(SHOTS) / "found-pages-keys.png"))
         check("while the found-pages bar shows, 'n' steps to the next found page and Shift+N back; not with Contents open; the key help says so (axe clean, no sideways scroll at 375px)",
-              kn_next == "“paragraph 12 of chapter”: found page 2 of 3" and kn_toc == kn_next and kn_back == "“paragraph 12 of chapter”: found page 1 of 3"
+              kn_next == "“paragraph 12 of chapter”: found page 2 of 3 · Placeholder chapter 2" and kn_toc == kn_next and kn_back == "“paragraph 12 of chapter”: found page 1 of 3 · Placeholder chapter 1"
               and "n for the next found page" in kn_help[0] and "Shift+N" in kn_help[0] and kn_help[1:] == ("n", "Shift+N") and not res_kn and kn_over <= 0,
               f"{kn_next!r} toc {kn_toc!r} back {kn_back!r} {kn_help} axe {res_kn} overflow {kn_over}")
         gp.wait_for_timeout(1200)
@@ -751,9 +751,12 @@ def pages_check(base, slug, b_pages):
         gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[0][0]) + 2} of')", timeout=20000)
         fb_gone = gp.is_hidden("#foundbar")
         check("after a find opens a page, the reading page steps through the found pages (Previous/Next, each marked); a page turn outside them ends it (axe clean, no sideways scroll at 375px)",
-              fb_at == "“paragraph 12 of chapter”: found page 2 of 3" and fb_next == ("“paragraph 12 of chapter”: found page 3 of 3", True, 1)
-              and fb_first == ("“paragraph 12 of chapter”: found page 1 of 3", True) and fb_gone and not res_fb and fb_over <= 0,
+              fb_at == "“paragraph 12 of chapter”: found page 2 of 3 · Placeholder chapter 2" and fb_next == ("“paragraph 12 of chapter”: found page 3 of 3 · Placeholder chapter 3", True, 1)
+              and fb_first == ("“paragraph 12 of chapter”: found page 1 of 3 · Placeholder chapter 1", True) and fb_gone and not res_fb and fb_over <= 0,
               f"{fb_at!r} {fb_next} {fb_first} gone {fb_gone} axe {res_fb} overflow {fb_over}")
+        check("the found-pages bar names the chapter of the found page it stands on, and changes as the steps cross into the next chapter (CL78; axe clean, no sideways scroll at 375px)",
+              [fb_at, fb_next[0], fb_first[0]] == [f"“paragraph 12 of chapter”: found page {i} of 3 · Placeholder chapter {i}" for i in (2, 3, 1)]
+              and gp.get_attribute("#foundat", "aria-live") == "polite" and not res_fb and fb_over <= 0, f"{fb_at!r} {fb_next[0]!r} {fb_first[0]!r}")
         check("the page a find opens marks the found words for a moment, then the marks go and the page is as it was (axe clean)",
               fmk == [len("paragraph 12 of chapter")] and not res_fmk and fmk_text_ok, f"{fmk} axe {res_fmk}")
         check("Contents has 'Find in this book': it says how many pages, lists each with its chapter, and a tap opens the page (axe clean, no sideways scroll at 375px)",
@@ -841,7 +844,7 @@ def pages_check(base, slug, b_pages):
         gp.wait_for_function("document.querySelector('#foundat').textContent.includes('page 3 of 3')", timeout=20000)
         check("a chapter named under a book in 'Find in your books' opens that book at the first found page in it, with the found-pages bar running from there and the words marked; the words stay out of the address (axe clean, no sideways scroll at 375px)",
               [x[0] for x in ch_links] == ["Placeholder chapter 1 in Placeholder Edition", "Placeholder chapter 2 in Placeholder Edition"] and all("&p=" in x[1] and "paragraph" not in x[1] for x in ch_links)
-              and cl_bar == "“paragraph 12 of chapter”: found page 2 of 3" and cl_where == "Placeholder chapter 2" and "paragraph" not in cl_url and cl_toc and cl_left is None
+              and cl_bar == "“paragraph 12 of chapter”: found page 2 of 3 · Placeholder chapter 2" and cl_where == "Placeholder chapter 2" and "paragraph" not in cl_url and cl_toc and cl_left is None
               and not res_cl and cl_over <= 0, f"{ch_links} bar {cl_bar!r} chapter {cl_where!r} {cl_url} toc hidden {cl_toc} left {cl_left} axe {res_cl} overflow {cl_over}")
         # CL66: the reader's last five searches, kept only in the browser, offered as taps; Clear removes them
         sent = []
