@@ -245,10 +245,10 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL80 (24 Dec) The desk's "Find across the books" (CL64) shows, for each book, how many lines stand in each chapter ("Placeholder chapter 2 · 6"), counted from every line found, so Itu sees where a word gathers before downloading. Acceptance: desk-only; the download unchanged; axe clean at 375px.
 - [x] QA116 (24 Dec) QA pass across both houses after L42 and CL80.
 
-### Ideas for run 49 (not started; each adds something a reader or Itu can use)
-- L43 The Writer's Room's "Find across your works" (L28/L34) says, for the work chosen, how many times the words stand in each chapter ("Chapter 2 · 6"), from the full count, as Chainline's desk does (CL80). Acceptance: owner-only; the download unchanged; unit tests; QA step.
-- CL81 Each chapter count on the desk's "Find across the books" (CL80) is a tap that searches again in just that book and chapter (CL75), so Itu can go from "where it gathers" to the lines in one step. Acceptance: desk-only; the count names the chapter; the download follows; axe clean at 375px.
-- QA117 QA pass across both houses after L43 and CL81.
+### Proposals, run 49 (24 Dec; each adds something a reader or Itu can use)
+- [x] L43 (24 Dec) The Writer's Room's "Find across your works" (L28/L34) says, for each work (or the work chosen), how many times the words stand in each chapter ("Chapter 2 · 6"), from the full count, as Chainline's desk does (CL80). Acceptance: owner-only; the download unchanged; unit tests; QA step.
+- [ ] CL81 Each chapter count on the desk's "Find across the books" (CL80) is a tap that searches again in just that book and chapter (CL75), so Itu can go from "where it gathers" to the lines in one step. Acceptance: desk-only; the count names the chapter; the download follows; axe clean at 375px.
+- [ ] QA117 QA pass across both houses after L43 and CL81.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

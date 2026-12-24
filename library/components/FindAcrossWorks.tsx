@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { findAcrossWorksAction } from "@/app/writers-room/actions";
-import { FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, roomFindCsv, roomFindRun, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
+import { FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, roomFindChapters, roomFindCsv, roomFindRun, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
 
 export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title: string; chapters?: { position: number; title: string }[] }[] }) {
   const [text, setText] = useState("");
@@ -16,6 +16,7 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
   const [said, setSaid] = useState("");
   const [found, setFound] = useState<{ query: string; result: RoomFindResult } | null>(null);
   const lines = found?.result.lines ?? [];
+  const byChapter = found ? roomFindChapters(found.result) : [];  // L43: where the words gather, chapter by chapter
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setFound(null); setSaid("Looking…");
@@ -77,6 +78,19 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
             <Fragment key={w.slug}>{i > 0 && <span aria-hidden="true"> · </span>}<span className="whitespace-nowrap">{w.title} <b className="text-paper">{w.found}</b></span></Fragment>
           ))}
         </p>
+      )}
+      {/* L43: how many times in each chapter of each work (or of the one work chosen), from the full count */}
+      {byChapter.length > 0 && (
+        <ul data-room-find-per-chapter aria-label="By chapter" className="mt-1 space-y-0.5 text-xs text-sandstone">
+          {byChapter.map((w) => (
+            <li key={w.slug}>
+              {!found?.result.work && <span className="text-paper">{w.title}: </span>}
+              {w.chapters.map((c, i) => (
+                <Fragment key={c.position}>{i > 0 && ", "}<span className="whitespace-nowrap">{c.chapter} · <b className="text-paper">{c.found}</b></span></Fragment>
+              ))}
+            </li>
+          ))}
+        </ul>
       )}
       {lines.length > 0 && (
         <button type="button" onClick={download} data-room-find-csv className="mt-1 rounded border border-lamplight/50 px-2 py-1 text-xs uppercase tracking-wider text-lamplight hover:bg-timber/40">Download these lines</button>

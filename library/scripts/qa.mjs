@@ -1501,6 +1501,9 @@ await axeCheck("375px reading room gate just returned");
   const per34 = ((await p21.locator("[data-room-find-per-work]").innerText()) ?? "").replace(/\s+/g, " ").trim();
   const total34 = Number((/is found (\d+) times/.exec(said28) ?? [])[1] ?? -1);
   const sum34 = [...per34.matchAll(/ (\d+)(?= ·|$)/g)].reduce((n, m) => n + Number(m[1]), 0);
+  // L43: how many times in each chapter of each work, under the per-work line
+  const sumIn43 = (t) => [...t.matchAll(/ · (\d+)(?=,|$)/g)].reduce((n, m) => n + Number(m[1]), 0);
+  const all43 = (await p21.locator("[data-room-find-per-chapter] li").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
   // L29: the lines on screen download as a spreadsheet file
   const [dl29] = await Promise.all([p21.waitForEvent("download"), p21.locator("[data-room-find-csv]").click()]);
   const csv29 = readFileSync(await dl29.path(), "utf8").replace(/^\ufeff/, "").trimEnd().split("\r\n");
@@ -1514,6 +1517,10 @@ await axeCheck("375px reading room gate just returned");
   const said31 = ((await p21.locator("[data-room-find-said]").textContent()) ?? "").trim();
   const only31 = await p21.locator("[data-room-find-lines] a").allTextContents();
   const per34one = await p21.locator("[data-room-find-per-work]").count();
+  const one43 = (await p21.locator("[data-room-find-per-chapter] li").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+  const total43 = Number((/is found (\d+) times/.exec(said31) ?? [])[1] ?? -1);
+  if (all43.length !== 3 || !all43[0].startsWith("Placeholder Work One: Chapter 1 · ") || all43.reduce((n, t) => n + sumIn43(t), 0) !== total34 || one43.length !== 1 || !/^Chapter 1 · \d+(, Chapter \d+ · \d+)*$/.test(one43[0] ?? "") || sumIn43(one43[0] ?? "") !== total43) { failures++; console.log(`✗ Find across your works, by chapter: ${JSON.stringify(all43)} (of ${total34}); one work ${JSON.stringify(one43)} (of ${total43})`); }
+  else console.log(`✓ Find across your works says how many times in each chapter of each work ("${all43[0]}"), and of the one work chosen ("${one43[0]}"), summing to the full counts`);
   if (!/^(By work: )?Placeholder Work One \d+ · Placeholder Work Two \d+ · Placeholder Work Three \d+$/.test(per34) || sum34 !== total34 || per34one !== 0) { failures++; console.log(`✗ Find across your works, by work: "${per34}" sums ${sum34} of ${total34}; one work shows it ${per34one}`); }
   else console.log(`✓ Find across your works says how many times in each work ("${per34}"), summing to the full count; not when looking in one work`);
   if (!/^“manuscript ARRIVES” is found \d+ times in Placeholder Work Three(; \d+ sentences below)?\.$/.test(said31) || !only31.length || !only31.every((t) => t.startsWith("Placeholder Work Three"))) { failures++; console.log(`✗ Find across your works, one work: "${said31}" ${only31.length} lines`); }
@@ -1524,6 +1531,9 @@ await axeCheck("375px reading room gate just returned");
   await p21.locator("[data-room-find-said]", { hasText: "Placeholder Work Three, Chapter 2" }).waitFor();
   const said36 = ((await p21.locator("[data-room-find-said]").textContent()) ?? "").trim();
   const only36 = await p21.locator("[data-room-find-lines] a").allTextContents();
+  const ch43 = await p21.locator("[data-room-find-per-chapter]").count();  // L43: hidden for one chapter
+  if (ch43 !== 0) { failures++; console.log(`✗ Find across your works, one chapter still lists chapter counts (${ch43})`); }
+  else console.log("✓ Find across your works hides the chapter counts when one chapter was looked in");
   await p21.evaluate(axeSource);
   const bad36 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
   const over36 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

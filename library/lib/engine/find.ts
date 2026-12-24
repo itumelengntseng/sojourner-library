@@ -153,17 +153,20 @@ export interface RoomFindResult {
   /** L31: the one work looked in, by title (none: every work) */ work?: string;
   /** L36: the one chapter of that work looked in, by title (none: every chapter) */ chapter?: string;
   /** L34: how many times in each work with a hit, from the full count, in the order searched */ perWork?: { slug: string; title: string; found: number }[];
+  /** L43: how many times in each chapter with a hit, from the full count, in shelf then reading order */ perChapter?: { slug: string; position: number; chapter: string; found: number }[];
 }
 
 /** Every place the words stand in these works, in shelf order then reading order, one line per sentence. */
 export function findSentences(works: { slug: string; title: string; chapters: { position: number; title: string; body: string }[] }[], want: string[], shown = ROOM_FIND_SHOWN): RoomFindResult {
   const lines: RoomFindLine[] = [];
   const perWork: { slug: string; title: string; found: number }[] = [];
+  const perChapter: { slug: string; position: number; chapter: string; found: number }[] = [];
   let found = 0;
   const k = want.length;
   for (const w of works) {
     const before = found;
     for (const c of [...w.chapters].sort((x, y) => x.position - y.position)) {
+      const inChapter = found;
       for (const p of splitParagraphs(c.body)) {
         const spans = findSpans(p.text), words = spans.map((s) => s.word), seen = new Set<string>();
         for (let i = 0; i + k <= words.length; i++) {
@@ -175,10 +178,29 @@ export function findSentences(works: { slug: string; title: string; chapters: { 
           lines.push({ slug: w.slug, title: w.title, position: c.position, chapter: c.title, paragraph: p.index, ...s });
         }
       }
+      if (found > inChapter) perChapter.push({ slug: w.slug, position: c.position, chapter: c.title, found: found - inChapter });
     }
     if (found > before) perWork.push({ slug: w.slug, title: w.title, found: found - before });
   }
-  return { lines, found, works: perWork.length, perWork };
+  return { lines, found, works: perWork.length, perWork, perChapter };
+}
+
+/** L43: each work with a hit and how many times the words stand in each of its chapters, from the full count
+ * (shelf then reading order); none when one chapter was looked in. Chapter titles and numbers only, never text. */
+export function roomFindChapters(r: RoomFindResult): { slug: string; title: string; chapters: { position: number; chapter: string; found: number }[] }[] {
+  if (r.chapter || !r.perChapter?.length) return [];
+  const out: { slug: string; title: string; chapters: { position: number; chapter: string; found: number }[] }[] = [];
+  for (const c of r.perChapter) {
+    let w = out.find((x) => x.slug === c.slug);
+    if (!w) { w = { slug: c.slug, title: r.perWork?.find((x) => x.slug === c.slug)?.title ?? r.work ?? c.slug, chapters: [] }; out.push(w); }
+    w.chapters.push({ position: c.position, chapter: c.chapter, found: c.found });
+  }
+  return out;
+}
+
+/** L43: "Chapter 2 · 6, Chapter 3 · 2" for one work's chapters. */
+export function roomFindChapterLine(chapters: { chapter: string; found: number }[]): string {
+  return chapters.map((c) => `${c.chapter} · ${c.found}`).join(", ");
 }
 
 /** L34: "Work One 40 · Work Three 12": the times the words stand in each work with a hit (empty for one work, or none). */
