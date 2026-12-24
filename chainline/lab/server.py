@@ -868,6 +868,10 @@ class Handler(BaseHTTPRequestHandler):
         want = find_tokens(text)
         if len(text) > 60 or sum(map(len, want)) < 2:
             return self.send(400, {"error": "Write a word or a short phrase, 2 to 60 characters."})
+        # CL76: "This chapter only": the chapter of page `near` (the page the reader is on), one book only
+        near = b.get("near")
+        if near is not None and (shelf or isinstance(near, bool) or not isinstance(near, int) or not 0 <= near < meta["pages"]):
+            return self.send(400, {"error": "No such page."})
         rid, now = s["reader"], time.time()
         with LOCK:
             times = [t for t in ROOM.finds.get(rid, []) if now - t < 3600]
@@ -877,8 +881,15 @@ class Handler(BaseHTTPRequestHandler):
         r = readers()[rid]
         if not shelf:
             hits, whole = find_for(r, slug, want)
+            here = None
+            if near is not None:
+                raw = chapter_pages(slug)
+                hits = [h for h in hits if raw[h["page"]] == raw[near]]
+                at = sorted(set(raw)).index(raw[near])
+                here = meta["chapters"][at] if at < len(meta["chapters"]) else f"Chapter {at + 1}"
             log("find", reader=rid, book=slug, pages=len(hits))
-            return self.send(200, {"pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole})
+            got = {"pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole}
+            return self.send(200, got | ({"chapter": here} if here else {}))
         books = []
         for bk in ROOM.shelf:
             hits, whole = find_for(r, bk["slug"], want)

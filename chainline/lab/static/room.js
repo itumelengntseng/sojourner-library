@@ -332,15 +332,16 @@ if (page === "reader") {
     e.preventDefault();
     const say = t => { $("#findmsg").textContent = t; }, text = $("#findt").value.trim();
     $("#findlist").innerHTML = ""; say("Looking…");
-    const {status, data} = await api("/api/find", {book, text});
+    const {status, data} = await api("/api/find", $("#findhere").checked ? {book, text, near: n} : {book, text});  // CL76
     if (status !== 200) { say(data.message || data.error || "That search didn't work."); return; }
     keepFind(text); drawRecent($("#findrecent"), $("#findt"), $("#findf"));
     drawFind(text, data);
   };
   function drawFind(text, data) {
     const say = t => { $("#findmsg").textContent = t; };
-    const where = data.free_only ? " in the free pages" : "", many = data.found > data.pages.length;
-    say(data.found ? `“${text}” is on ${data.found} page${data.found === 1 ? "" : "s"}${where}${many ? `; the first ${data.pages.length} are below` : ""}.` : `“${text}” isn't ${data.free_only ? "in the free pages" : "in this book"}.`);
+    const where = (data.chapter ? ` in ${data.chapter}` : "") + (data.free_only ? " in the free pages" : ""), many = data.found > data.pages.length;
+    const none = data.chapter ? `in ${data.chapter}${data.free_only ? " (in the free pages)" : ""}` : data.free_only ? "in the free pages" : "in this book";  // CL76
+    say(data.found ? `“${text}” is on ${data.found} page${data.found === 1 ? "" : "s"}${where}${many ? `; the first ${data.pages.length} are below` : ""}.` : `“${text}” isn't ${none}.`);
     $("#findlist").innerHTML = data.pages.map(h => `<li><button type="button" class="tocitem" data-p="${esc(h.page)}"><span class="tt">Page ${esc(h.page + 1)}</span><span class="tm">${esc(h.chapter)}${h.count > 1 ? ` · ${esc(h.count)} times` : ""}</span></button></li>`).join("");
     $("#findlist").querySelectorAll("button").forEach((b, i) => b.onclick = async () => {
       closeContents(); const p = +b.dataset.p;

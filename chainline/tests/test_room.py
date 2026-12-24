@@ -668,6 +668,21 @@ def pages_check(base, slug, b_pages):
         gp.click("#findf button[type=submit]")
         gp.wait_for_function("document.querySelector('#findmsg').textContent.includes('isn')")
         f_none, f_left = gp.inner_text("#findmsg"), gp.locator("#findlist button").count()
+        # CL76: "This chapter only" looks in the chapter of the page the reader is on
+        gp.check("#findhere")
+        gp.fill("#findt", "paragraph 12 of chapter")
+        gp.click("#findf button[type=submit]")
+        gp.wait_for_function("document.querySelector('#findmsg').textContent.includes('in Placeholder chapter')")
+        fh_msg, fh_items = gp.inner_text("#findmsg"), gp.eval_on_selector_all("#findlist button", "e => e.map(x => x.innerText)")
+        gp.add_script_tag(content=axe)
+        res_fh = gp.evaluate("""async () => (await axe.run('#tocbox', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        fh_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "find-this-chapter-only.png"))
+        gp.uncheck("#findhere")
+        check("Contents' 'This chapter only' finds in the chapter of the page the reader is on, and the count names it (axe clean, no sideways scroll at 375px)",
+              fh_msg == "“paragraph 12 of chapter” is on 1 page in Placeholder chapter 1." and len(fh_items) == 1 and "Placeholder chapter 1" in fh_items[0]
+              and not res_fh and fh_over <= 0, f"{fh_msg!r} {fh_items} axe {res_fh} overflow {fh_over}")
         gp.fill("#findt", "paragraph 12 of chapter")
         gp.keyboard.press("Enter")
         gp.wait_for_selector("#findlist button")
@@ -1847,6 +1862,13 @@ def main():
               st_f == 200 and one["found"] == 1 and hit["chapter"] == "Placeholder chapter 2" and hit["count"] == 1 and "paragraph 12 of chapter 2." in on_page
               and a1 == a2 and a1["found"] > 1 and part == b["pages"] and inner == 0 and curly[0] == curly[1] > 0 and st_none == 200 and none["found"] == 0,
               f"{one} twin {a1.get('found')}/{a2.get('found')} part {part} inner {inner} curly {curly} none {none}")
+        # CL76: "This chapter only": the chapter of the page the reader is on
+        st_h, here_ = call(fr, "/api/find", {"book": slug, "text": "paragraph 12 of chapter", "near": hit.get("page", 0)})
+        h_bad = [call(fr, "/api/find", {"book": slug, "text": "paragraph 12 of chapter", "near": x})[0] for x in (-1, b["pages"], True, "3")]
+        h_shelf = call(fr, "/api/find", {"shelf": True, "text": "paragraph 12 of chapter", "near": 0})[0]
+        check("find in this book can look in the chapter of the page the reader is on: only that chapter's pages, named; a page that isn't there is refused",
+              st_h == 200 and here_["chapter"] == "Placeholder chapter 2" and here_["found"] == 1 and [x["chapter"] for x in here_["pages"]] == ["Placeholder chapter 2"]
+              and h_bad == [400] * 4 and h_shelf == 400 and one.get("chapter") is None, f"{st_h} {here_} bad {h_bad} shelf {h_shelf}")
         # CL68: where the found words stand on the reader's own copy of a page, so the reading page can mark them
         fm = lambda body, cl=fr: call(cl, "/api/find/marks", body)
         log_before = len((room / "data" / "room.log").read_text(encoding="utf-8").splitlines())

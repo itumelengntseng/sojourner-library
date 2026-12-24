@@ -222,8 +222,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 44 (24 Dec; each adds something a reader or Itu can use)
 - [x] L38 (24 Dec) A line opened from the Writer's Room's "Find across your works" starts the proof copy's found-places bar (L35) over that work's places from the search, so Itu can step through every use of a word in a work without going back to the list. Acceptance: owner-only; the run is kept in this tab only; the words stay out of the address; unit tests; QA step.
-- CL76 "Find in this book" in Contents can be narrowed to the chapter the reader is in ("This chapter only"), for a reader looking back for a name they just met. Acceptance: only pages that reader may open; one search against the hourly limit as now; the count names the chapter; axe clean at 375px.
-- QA112 QA pass across both houses after L38 and CL76.
+- [x] CL76 (24 Dec) "Find in this book" in Contents can be narrowed to the chapter the reader is in ("This chapter only"), for a reader looking back for a name they just met. Acceptance: only pages that reader may open; one search against the hourly limit as now; the count names the chapter; axe clean at 375px.
+- [x] QA112 (24 Dec) QA pass across both houses after L38 and CL76.
+
+### Ideas for run 45 (not started; each adds something a reader or Itu can use)
+- L39 The Library's "Find in this work" gets "This chapter only", as Chainline's Contents does (CL76): it looks in the chapter open in the reading room, and the count names it. Acceptance: the same word rules; the proof copy too; nothing saved; unit tests; QA step.
+- CL77 "Find in this book" groups its pages under their chapters ("Placeholder chapter 2 · 4 pages"), so a reader sees at a glance where a word gathers. Acceptance: only pages that reader may open; the list stays keyboard reachable in order; axe clean at 375px.
+- QA113 QA pass across both houses after L39 and CL77.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
