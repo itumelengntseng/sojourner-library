@@ -69,3 +69,28 @@ describe("L33 '/' finds in this work", () => {
     expect(box).toContain('aria-keyshortcuts="/"');
   });
 });
+
+describe("L37 '[' and ']' step through the found places", () => {
+  it("maps '[' and ']', in the proof copy too, not with Ctrl/Alt/Meta, and leaves N for a margin note", () => {
+    for (const proof of [false, true]) {
+      expect(actionForKey({ key: "]" }, proof)).toBe("nextFound");
+      expect(actionForKey({ key: "[" }, proof)).toBe("prevFound");
+      expect(actionForKey({ key: "]", ctrlKey: true }, proof)).toBeNull();
+      expect(actionForKey({ key: "[", altKey: true }, proof)).toBeNull();
+    }
+    expect(actionForKey({ key: "n" }, false)).toBe("note");
+  });
+  it("the keys card lists them, in the proof copy too", () => {
+    for (const proof of [false, true]) {
+      const f = shortcutsFor(proof).find((s) => s.action === "nextFound");
+      expect(f?.keys).toEqual(["[", "]"]);
+      expect(f?.label).toBe("Previous or next found place (after a find)");
+    }
+  });
+  it("only steps while the found-places bar shows, and its buttons carry the keys", () => {
+    const src = readFileSync(new URL("../components/ReaderView.tsx", import.meta.url), "utf8");
+    expect(src).toContain('else if (a === "prevFound" || a === "nextFound") { if (run) stepRun(a === "prevFound" ? -1 : 1); }');
+    expect(src).toContain('aria-keyshortcuts="["');
+    expect(src).toContain('aria-keyshortcuts="]"');
+  });
+});

@@ -301,6 +301,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
       box?.focus();
       box?.select();
     }
+    // L37: "[" and "]" step through the found places while the found-places bar shows
+    else if (a === "prevFound" || a === "nextFound") { if (run) stepRun(a === "prevFound" ? -1 : 1); }
     else if (a === "layout") updateSettings({ layout: settings.layout === "paged" ? "scroll" : "paged" });
     else if (a === "larger" && settings.fontSize < FONT_MAX) updateSettings({ fontSize: settings.fontSize + 1 });
     else if (a === "smaller" && settings.fontSize > FONT_MIN) updateSettings({ fontSize: settings.fontSize - 1 });
@@ -413,8 +415,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
           <div role="group" aria-label="Found places" data-find-run className="mx-auto mt-1 flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs text-sandstone">
             <span aria-live="polite" data-find-run-at>{findRunLabel(run)}</span>
             <span className="flex gap-1">
-              <button type="button" onClick={() => stepRun(-1)} disabled={run.i === 0} className={`${btn} border border-sandstone/40 text-paper disabled:opacity-40`}>Previous</button>
-              <button type="button" onClick={() => stepRun(1)} disabled={run.i >= run.hits.length - 1} className={`${btn} border border-sandstone/40 text-paper disabled:opacity-40`}>Next</button>
+              <button type="button" onClick={() => stepRun(-1)} disabled={run.i === 0} aria-keyshortcuts="[" className={`${btn} border border-sandstone/40 text-paper disabled:opacity-40`}>Previous</button>
+              <button type="button" onClick={() => stepRun(1)} disabled={run.i >= run.hits.length - 1} aria-keyshortcuts="]" className={`${btn} border border-sandstone/40 text-paper disabled:opacity-40`}>Next</button>
               <button type="button" onClick={dropRun} className={`${btn} text-sandstone hover:text-lamplight`}>Close</button>
             </span>
           </div>

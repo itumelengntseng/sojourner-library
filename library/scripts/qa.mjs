@@ -1367,6 +1367,19 @@ await axeCheck("375px reading room gate just returned");
   const over35 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   await p21.locator("[data-find-run]").getByRole("button", { name: "Previous" }).click();
   await p21.locator("[data-find-run-at]", { hasText: `found place ${k35 - 1} of ${n35}` }).waitFor();
+  // L37: "]" and "[" step through the found places from the keyboard; the Keys card lists them
+  await p21.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
+  await p21.keyboard.press("]");
+  const key37n = await p21.locator("[data-find-run-at]", { hasText: `found place ${k35} of ${n35}` }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  await p21.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
+  await p21.keyboard.press("[");
+  const key37p = await p21.locator("[data-find-run-at]", { hasText: `found place ${k35 - 1} of ${n35}` }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  await p21.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
+  await p21.keyboard.press("?");
+  const card37 = ((await p21.locator("dialog[open]").textContent()) ?? "");
+  await p21.keyboard.press("Escape");
+  if (!key37n || !key37p || !card37.includes("Previous or next found place")) { failures++; console.log(`✗ "[" and "]" for the found places: next ${key37n} previous ${key37p} card ${card37.includes("Previous or next found place")}`); }
+  else console.log(`✓ "]" and "[" step through the found places from the keyboard, and the Keys card lists them`);
   await p21.locator("[data-find-run]").getByRole("button", { name: "Close" }).click();
   const gone35 = [await p21.locator("[data-find-run]").count(), await p21.evaluate(() => sessionStorage.getItem("soj:find-run"))];
   if (!m35 || !moved35 || !marked35 || gone35[0] !== 0 || gone35[1] !== null || bad35.length || over35 > 0) { failures++; console.log(`✗ Stepping through found places: "${at35}" to ${k35} of ${n35} moved chapter ${moved35} marked ${marked35} gone ${JSON.stringify(gone35)} axe ${bad35.map((v) => v.id).join(",")} overflow ${over35}`); }

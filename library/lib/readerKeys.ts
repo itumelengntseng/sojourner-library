@@ -1,5 +1,5 @@
 // Reading-room keyboard shortcuts — one table drives both the key handler and the help card.
-export type ReaderKeyAction = "prevPage" | "nextPage" | "contents" | "bookmark" | "note" | "larger" | "smaller" | "layout" | "find" | "help";
+export type ReaderKeyAction = "prevPage" | "nextPage" | "contents" | "bookmark" | "note" | "larger" | "smaller" | "layout" | "find" | "prevFound" | "nextFound" | "help";
 
 export interface Shortcut { keys: string[]; label: string; action: ReaderKeyAction; proof: boolean }
 
@@ -7,6 +7,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: ["←", "→"], label: "Turn the page (paged layout)", action: "nextPage", proof: true },
   { keys: ["C"], label: "Open or close the contents", action: "contents", proof: true },
   { keys: ["/"], label: "Find in this work (opens the contents)", action: "find", proof: true },
+  { keys: ["[", "]"], label: "Previous or next found place (after a find)", action: "nextFound", proof: true },
   { keys: ["P"], label: "Switch between paged and scroll", action: "layout", proof: true },
   { keys: ["+", "−"], label: "Larger or smaller text", action: "larger", proof: true },
   { keys: ["B"], label: "Bookmark here", action: "bookmark", proof: false },
@@ -27,7 +28,7 @@ export function actionForKey(e: { key: string; ctrlKey?: boolean; altKey?: boole
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const map: Record<string, ReaderKeyAction> = {
     ArrowLeft: "prevPage", ArrowRight: "nextPage", c: "contents", C: "contents", p: "layout", P: "layout",
-    "+": "larger", "=": "larger", "-": "smaller", "_": "smaller", "?": "help", "/": "find",
+    "+": "larger", "=": "larger", "-": "smaller", "_": "smaller", "?": "help", "/": "find", "[": "prevFound", "]": "nextFound",
     b: "bookmark", B: "bookmark", n: "note", N: "note",
   };
   const a = map[e.key] ?? null;
