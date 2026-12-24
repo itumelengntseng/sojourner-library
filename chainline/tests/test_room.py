@@ -499,6 +499,8 @@ def pages_check(base, slug, b_pages):
         pg.add_script_tag(content=axe)
         res_dfc = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         dfc_over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            pg.locator("#dff").screenshot(path=str(Path(SHOTS) / "desk-find-one-chapter.png"))
         with pg.expect_download() as dl_c:
             pg.click("#dfcsv")
         dfc_file = Path(dl_c.value.path()).read_text(encoding="utf-8-sig").splitlines()
@@ -804,6 +806,8 @@ def pages_check(base, slug, b_pages):
         cl_bar, cl_where, cl_url = gp.inner_text("#foundat"), gp.inner_text("#chapter"), gp.url
         cl_toc, cl_left = gp.is_hidden("#tocbox"), gp.evaluate("sessionStorage.getItem('chainline.find')")
         cl_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "shelf-find-chapter-opens-page.png"))
         gp.click("#foundnext")
         gp.wait_for_function("document.querySelector('#foundat').textContent.includes('page 3 of 3')", timeout=20000)
         check("a chapter named under a book in 'Find in your books' opens that book at the first found page in it, with the found-pages bar running from there and the words marked; the words stay out of the address (axe clean, no sideways scroll at 375px)",
