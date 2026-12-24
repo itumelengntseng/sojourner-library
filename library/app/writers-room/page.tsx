@@ -160,7 +160,7 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
         <h2 id="find-words" className="text-xl text-paper">Find across your works</h2>
         <p className="mt-1 font-sans text-xs text-sandstone">A word or phrase in every work on the shelves, drafts included, with the sentence around each place, so you can see how it is used from one work to the next. Capitals, accents and hyphens don&apos;t matter; the last word may be the start of a longer one. Each place opens in the proof copy. Nothing is kept.</p>
         <div className="threshold my-4 opacity-60" aria-hidden="true" />
-        <FindAcrossWorks works={room.works.map((w) => ({ slug: w.slug, title: w.title }))} />
+        <FindAcrossWorks works={room.works.map((w) => ({ slug: w.slug, title: w.title, chapters: (room.shelf?.[w.slug]?.chapters ?? []).filter((c) => !c.archived).map((c) => ({ position: c.position, title: c.title })) }))} />
       </section>
 
       <section aria-labelledby="halls" className="mt-10 rounded-sm border border-timber-dark bg-stone-floor/60 p-5">

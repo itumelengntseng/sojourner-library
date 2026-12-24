@@ -51,7 +51,7 @@ describe("finding a phrase across the works, with its sentence (L28)", () => {
     expect(await findAcrossWorks("a")).toEqual({ ok: false, error: "Write a word or a short phrase, 2 to 60 characters." });
   });
   it("sits in the Writer's Room, opens each place in the proof copy, and reads every work's chapters (owner-only)", () => {
-    expect(readFileSync("app/writers-room/page.tsx", "utf8")).toContain("<FindAcrossWorks works={room.works.map((w) => ({ slug: w.slug, title: w.title }))} />");
+    expect(readFileSync("app/writers-room/page.tsx", "utf8")).toContain("<FindAcrossWorks works={room.works.map((w) => ({ slug: w.slug, title: w.title, chapters: (room.shelf?.[w.slug]?.chapters ?? []).filter((c) => !c.archived)");
     expect(readFileSync("components/FindAcrossWorks.tsx", "utf8")).toContain("href={`/works/${l.slug}/proof?ch=${l.position}&para=${l.paragraph}`}");
     const lib = readFileSync("lib/roomFind.ts", "utf8");
     expect(lib).toContain("const { supabase, reason } = await ownerClient();");
@@ -123,5 +123,46 @@ describe("L34 how many times in each work", () => {
     const src = readFileSync("components/FindAcrossWorks.tsx", "utf8");
     expect(src).toContain("data-room-find-per-work");
     expect(src).toMatch(/found\.result\.perWork && !found\.result\.work/);
+  });
+});
+
+describe("L36 one chapter of the chosen work", () => {
+  it("looks in one chapter only, by position, and names it in the count and the download", async () => {
+    const all = await findAcrossWorks("manuscript arrives", "placeholder-work-one");
+    const one = await findAcrossWorks("manuscript arrives", "placeholder-work-one", 2);
+    expect(one.ok && one.result.work).toBe("Placeholder Work One");
+    expect(one.ok && one.result.chapter).toBe("Chapter 2");
+    expect(one.ok && one.result.lines.length > 0 && one.result.lines.every((l) => l.position === 2)).toBe(true);
+    expect(one.ok && all.ok && one.result.found < all.result.found).toBe(true);
+    expect(one.ok && roomFindSummary("manuscript arrives", one.result)).toMatch(/^“manuscript arrives” is found \d+ times in Placeholder Work One, Chapter 2/);
+    expect(one.ok && roomFindCsv("manuscript arrives", one.result).trimEnd().split("\r\n").at(-1)).toMatch(/^"“manuscript arrives” found \d+ times in Placeholder Work One, Chapter 2; \d+ sentences? listed"$/);
+    expect(one.ok && roomFindPerWork(one.result)).toBe("");
+    const asText = await findAcrossWorks("manuscript arrives", "placeholder-work-one", "2");
+    expect(asText.ok && asText.result.found).toBe(one.ok && one.result.found);
+  });
+  it("every chapter when none is given; the count says no chapter", async () => {
+    const r = await findAcrossWorks("manuscript arrives", "placeholder-work-one", "");
+    expect(r.ok && r.result.chapter).toBeUndefined();
+    expect(r.ok && new Set(r.result.lines.map((l) => l.position)).size > 1).toBe(true);
+  });
+  it("refuses a chapter without one work, a chapter that isn't there, and a bad one", async () => {
+    const no = { ok: false, error: "No such chapter." };
+    expect(await findAcrossWorks("manuscript", "", 1)).toEqual(no);
+    expect(await findAcrossWorks("manuscript", "placeholder-work-one", 999)).toEqual(no);
+    expect(await findAcrossWorks("manuscript", "placeholder-work-one", 1.5)).toEqual(no);
+    expect(await findAcrossWorks("manuscript", "placeholder-work-one", -1)).toEqual(no);
+    expect(await findAcrossWorks("manuscript", "placeholder-work-one", "x")).toEqual(no);
+    expect(await findAcrossWorks("manuscript", "placeholder-work-one", {})).toEqual(no);
+  });
+  it("says it isn't in that chapter when it isn't", () => {
+    const r = { lines: [], found: 0, works: 0, work: "Work B", chapter: "One" };
+    expect(roomFindSummary("zebra", r)).toBe("“zebra” isn't in Work B, One.");
+  });
+  it("the form offers the chosen work's chapters, resets with the work, and the library reads only that chapter", () => {
+    const ui = readFileSync("components/FindAcrossWorks.tsx", "utf8");
+    expect(ui).toContain('<option value="">Every chapter</option>');
+    expect(ui).toContain('onChange={(e) => { setWork(e.target.value); setChapter(""); }}');
+    expect(ui).toContain('<label htmlFor="find-chapter" className="sr-only">Chapter</label>');
+    expect(readFileSync("lib/roomFind.ts", "utf8")).toContain('if (ch !== null) pickCh = pickCh.eq("position", ch);');
   });
 });

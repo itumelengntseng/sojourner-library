@@ -7,9 +7,11 @@ import { Fragment, useState } from "react";
 import { findAcrossWorksAction } from "@/app/writers-room/actions";
 import { FIND_MAX_CHARS, roomFindCsv, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
 
-export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title: string }[] }) {
+export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title: string; chapters?: { position: number; title: string }[] }[] }) {
   const [text, setText] = useState("");
   const [work, setWork] = useState("");
+  const [chapter, setChapter] = useState("");  // L36: one chapter of the chosen work ("": every chapter)
+  const chapters = works.find((w) => w.slug === work)?.chapters ?? [];
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const [found, setFound] = useState<{ query: string; result: RoomFindResult } | null>(null);
@@ -17,7 +19,7 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setFound(null); setSaid("Looking…");
-    const r = await findAcrossWorksAction(text, work).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
+    const r = await findAcrossWorksAction(text, work, chapter === "" ? "" : Number(chapter)).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
     setBusy(false);
     if (!r.ok) { setSaid(r.error); return; }
     setSaid(roomFindSummary(text, r.result)); setFound({ query: text, result: r.result });
@@ -34,10 +36,22 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
   return (
     <form role="search" aria-label="Find across your works" onSubmit={submit} className="font-sans text-sm">
       <label htmlFor="find-in" className="block text-xs uppercase tracking-wider text-sandstone">Look in</label>
-      <select id="find-in" value={work} onChange={(e) => setWork(e.target.value)} className="mb-3 mt-1 rounded border border-sandstone/40 bg-ink/40 px-2 py-1.5 text-paper">
-        <option value="">Every work</option>
-        {works.map((w) => <option key={w.slug} value={w.slug}>{w.title}</option>)}
-      </select>
+      <span className="mb-3 mt-1 flex flex-wrap items-center gap-2">
+        <select id="find-in" value={work} onChange={(e) => { setWork(e.target.value); setChapter(""); }} className="min-w-0 max-w-full rounded border border-sandstone/40 bg-ink/40 px-2 py-1.5 text-paper">
+          <option value="">Every work</option>
+          {works.map((w) => <option key={w.slug} value={w.slug}>{w.title}</option>)}
+        </select>
+        {/* L36: narrow the chosen work to one chapter, for checking a word in a chapter being revised */}
+        {chapters.length > 1 && (
+          <>
+            <label htmlFor="find-chapter" className="sr-only">Chapter</label>
+            <select id="find-chapter" data-room-find-chapter value={chapter} onChange={(e) => setChapter(e.target.value)} className="min-w-0 max-w-full rounded border border-sandstone/40 bg-ink/40 px-2 py-1.5 text-paper">
+              <option value="">Every chapter</option>
+              {chapters.map((c) => <option key={c.position} value={String(c.position)}>{c.title}</option>)}
+            </select>
+          </>
+        )}
+      </span>
       <label htmlFor="find-across" className="block text-xs uppercase tracking-wider text-sandstone">Word or phrase</label>
       <span className="mt-1 flex gap-2">
         <input id="find-across" type="search" value={text} maxLength={FIND_MAX_CHARS} autoComplete="off" onChange={(e) => setText(e.target.value)}

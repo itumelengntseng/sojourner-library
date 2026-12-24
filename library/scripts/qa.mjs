@@ -1442,6 +1442,24 @@ await axeCheck("375px reading room gate just returned");
   else console.log(`✓ Find across your works says how many times in each work ("${per34}"), summing to the full count; not when looking in one work`);
   if (!/^“manuscript ARRIVES” is found \d+ times in Placeholder Work Three(; \d+ sentences below)?\.$/.test(said31) || !only31.length || !only31.every((t) => t.startsWith("Placeholder Work Three"))) { failures++; console.log(`✗ Find across your works, one work: "${said31}" ${only31.length} lines`); }
   else console.log(`✓ Find across your works looks in one work only ("${said31}")`);
+  // L36: one chapter of that work, named in the count; the download follows; Every chapter goes back
+  await p21.getByRole("combobox", { name: "Chapter" }).selectOption({ label: "Chapter 2" });
+  await p21.getByRole("search", { name: "Find across your works" }).getByRole("button", { name: "Find", exact: true }).click();
+  await p21.locator("[data-room-find-said]", { hasText: "Placeholder Work Three, Chapter 2" }).waitFor();
+  const said36 = ((await p21.locator("[data-room-find-said]").textContent()) ?? "").trim();
+  const only36 = await p21.locator("[data-room-find-lines] a").allTextContents();
+  await p21.evaluate(axeSource);
+  const bad36 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over36 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const [dl36] = await Promise.all([p21.waitForEvent("download"), p21.locator("[data-room-find-csv]").click()]);
+  const csv36 = readFileSync(await dl36.path(), "utf8").replace(/^\ufeff/, "").trimEnd().split("\r\n");
+  await p21.getByRole("combobox", { name: "Look in" }).selectOption("placeholder-work-one");
+  const reset36 = await p21.getByRole("combobox", { name: "Chapter" }).inputValue();
+  await p21.getByRole("combobox", { name: "Look in" }).selectOption("placeholder-work-three");
+  await p21.getByRole("search", { name: "Find across your works" }).getByRole("button", { name: "Find", exact: true }).click();
+  await p21.locator("[data-room-find-said]", { hasText: /in Placeholder Work Three(;|\.)/ }).waitFor();
+  if (!/^“manuscript ARRIVES” is found \d+ times in Placeholder Work Three, Chapter 2(; \d+ sentences below)?\.$/.test(said36) || !only36.length || !only36.every((t) => t.startsWith("Placeholder Work Three · Chapter 2 ·")) || !/ in Placeholder Work Three, Chapter 2; \d+ sentences? listed"$/.test(csv36[csv36.length - 1]) || reset36 !== "" || bad36.length || over36 > 0) { failures++; console.log(`✗ Find across your works, one chapter: "${said36}" ${only36.length} lines; download ends ${csv36[csv36.length - 1]}; reset "${reset36}" axe ${bad36.map((v) => v.id).join(",")} overflow ${over36}`); }
+  else console.log(`✓ Find across your works looks in one chapter of a work ("${said36}"), the download follows, choosing another work goes back to every chapter (axe clean, no sideways scroll at 375px)`);
   await p21.locator("[data-room-find-lines] a").first().click();
   await p21.waitForURL(/\/works\/placeholder-work-three\/proof\?ch=1&para=0/);
   await p21.waitForFunction(() => document.activeElement?.getAttribute("data-para") === "0");

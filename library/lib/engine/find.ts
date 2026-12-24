@@ -108,6 +108,7 @@ export interface RoomFindLine { slug: string; title: string; position: number; c
 export interface RoomFindResult {
   lines: RoomFindLine[]; found: number; works: number;
   /** L31: the one work looked in, by title (none: every work) */ work?: string;
+  /** L36: the one chapter of that work looked in, by title (none: every chapter) */ chapter?: string;
   /** L34: how many times in each work with a hit, from the full count, in the order searched */ perWork?: { slug: string; title: string; found: number }[];
 }
 
@@ -143,11 +144,18 @@ export function roomFindPerWork(r: RoomFindResult): string {
   return r.perWork.map((w) => `${w.title} ${w.found}`).join(" · ");
 }
 
+/** L31/L36: the one work looked in, and its one chapter if narrowed ("Work One, Chapter 3"); none for every work. */
+export function roomFindWhere(r: RoomFindResult): string | undefined {
+  if (!r.work) return undefined;
+  return r.chapter ? `${r.work}, ${r.chapter}` : r.work;
+}
+
 /** What the Writer's Room says above the lines. */
 export function roomFindSummary(query: string, r: RoomFindResult): string {
   const q = `“${query.split(/\s+/).filter(Boolean).join(" ")}”`;
-  if (!r.found) return r.work ? `${q} isn't in ${r.work}.` : `${q} isn't in any work on the shelves.`;
-  const n = r.lines.length, where = r.work ?? `${r.works} work${r.works === 1 ? "" : "s"}`;
+  const one = roomFindWhere(r);
+  if (!r.found) return one ? `${q} isn't in ${one}.` : `${q} isn't in any work on the shelves.`;
+  const n = r.lines.length, where = one ?? `${r.works} work${r.works === 1 ? "" : "s"}`;
   return `${q} is found ${r.found} time${r.found === 1 ? "" : "s"} in ${where}${n < r.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.`;
 }
 
@@ -164,7 +172,7 @@ export function csvCell(v: string | number): string {
 export function roomFindCsv(query: string, r: RoomFindResult): string {
   const rows = [["work", "chapter", "paragraph", "sentence"], ...r.lines.map((l) => [l.title, l.chapter, l.paragraph + 1, l.sentence])];
   const q = query.split(/\s+/).filter(Boolean).join(" "), n = r.lines.length;
-  const count = `“${q}” found ${r.found} time${r.found === 1 ? "" : "s"} in ${r.work ?? `${r.works} work${r.works === 1 ? "" : "s"}`}; ${n} sentence${n === 1 ? "" : "s"} listed`;
+  const count = `“${q}” found ${r.found} time${r.found === 1 ? "" : "s"} in ${roomFindWhere(r) ?? `${r.works} work${r.works === 1 ? "" : "s"}`}; ${n} sentence${n === 1 ? "" : "s"} listed`;
   const per = roomFindPerWork(r);  // L34: and how many times in each work
   return "\ufeff" + [...rows.map((row) => row.map(csvCell).join(",")), "", csvCell(count), ...(per ? [csvCell(per)] : [])].join("\r\n") + "\r\n";
 }
