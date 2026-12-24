@@ -1705,8 +1705,15 @@ def desk_find_csv(text, got):
     where = got["book"] if got.get("book") else f"{got['books']} book{'' if got['books'] == 1 else 's'}"
     w.writerow([csv_cell(f"\u201c{words}\u201d found {got['found']} time{'' if got['found'] == 1 else 's'} in {where}; "
                          f"{len(got['lines'])} sentence{'' if len(got['lines']) == 1 else 's'} listed")])
+    if not got.get("book") and got.get("per_book"):  # CL70: and how many times in each book
+        w.writerow([csv_cell(per_book_line(got["per_book"]))])
     stem = re.sub(r"[^a-z0-9]+", "-", "-".join(find_tokens(words)))[:40].strip("-") or "words"
     return "\ufeff" + buf.getvalue(), f"chainline-find-{stem}-{datetime.date.today().isoformat()}.csv"
+
+
+def per_book_line(per_book):
+    """CL70: "Title 120 · Other title 3", the times the words stand in each book with a hit, in shelf order."""
+    return " \u00b7 ".join(f"{b['title']} {b['found']}" for b in per_book)
 
 
 def desk_find(text, book=None):
@@ -1715,11 +1722,12 @@ def desk_find(text, book=None):
     want = find_tokens(" ".join(text.split()) if isinstance(text, str) else "")
     if not isinstance(text, str) or len(" ".join(text.split())) > 60 or sum(map(len, want)) < 2:
         return None
-    lines, found = [], 0
+    lines, found, per_book = [], 0, []
     for bk in ROOM.shelf:
         slug = bk["slug"]
         if book and slug != book:  # CL67: one book only
             continue
+        before = found
         k, at = find_matcher(slug, want)
         raw = chapter_pages(slug)
         order = {c: i for i, c in enumerate(sorted(set(raw)))}
@@ -1740,7 +1748,9 @@ def desk_find(text, book=None):
                     seen.add(sent)
                     lines.append({"book": slug, "title": bk["title"], "page": n, "chapter": chapter,
                                   "sentence": sent, "at": [ma, mz]})
-    return {"lines": lines, "found": found, "books": len({x["book"] for x in lines}),
+        if found > before:  # CL70: how many times in each book, from the full count, in shelf order
+            per_book.append({"book": slug, "title": bk["title"], "found": found - before})
+    return {"lines": lines, "found": found, "books": len(per_book), "per_book": per_book,
             "book": ROOM.metas[book]["title"] if book else None}
 
 

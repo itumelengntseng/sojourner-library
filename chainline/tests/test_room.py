@@ -472,6 +472,7 @@ def pages_check(base, slug, b_pages):
         pg.click("#dff button[type=submit]")
         pg.wait_for_selector("#dfres tr")
         df_msg = pg.inner_text("#dfmsg")
+        df_per = pg.inner_text("#dfper")  # CL70
         df_rows = pg.eval_on_selector_all("#dfres tr", "e => e.map(r => [r.cells[0].innerText, r.cells[1].innerText, r.querySelector('mark').textContent])")
         pg.add_script_tag(content=axe)
         res_df = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
@@ -487,13 +488,16 @@ def pages_check(base, slug, b_pages):
         pg.click("#dff button[type=submit]")
         pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('in Placeholder Edition Two')")
         df_one = (pg.inner_text("#dfmsg"), pg.locator("#dfres tr").count())
+        df_per_one = pg.is_hidden("#dfper")
         pg.select_option("#dfb", "")
         check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked, and downloads the lines (axe clean)",
               df_msg.startswith("“paragraph 12 of chapter 2” is found 2 times in 2 books") and len(df_rows) == 2
               and all("Placeholder chapter 2" in r[0] and r[1] == "Placeholder paragraph 12 of chapter 2." and r[2] == "paragraph 12 of chapter 2" for r in df_rows)
-              and not res_df and df_dl.suggested_filename.startswith("chainline-find-paragraph-12-of-chapter-2-") and len(df_file) == 5
+              and not res_df and df_dl.suggested_filename.startswith("chainline-find-paragraph-12-of-chapter-2-") and len(df_file) == 6
               and df_after.startswith("Downloaded chainline-find-") and df_after.endswith(": 2 lines.")
-              and df_one == ("“paragraph 12 of chapter 2” is found 1 time in Placeholder Edition Two.", 1), f"{df_msg!r} {df_rows} axe {res_df} {df_dl.suggested_filename} {df_file} {df_after!r} one {df_one}")
+              and df_one == ("“paragraph 12 of chapter 2” is found 1 time in Placeholder Edition Two.", 1)
+              and df_per.replace("\n", " ") == "By book: Placeholder Edition 1 · Placeholder Edition Two 1" and df_per_one and df_file[-1] == "Placeholder Edition 1 · Placeholder Edition Two 1",
+              f"per {df_per!r} {df_per_one} {df_msg!r} {df_rows} axe {res_df} {df_dl.suggested_filename} {df_file} {df_after!r} one {df_one}")
         # L8 in the browser: the desk's card editor warns when the subtitle would be hard to read
         pg.select_option("#cb", "placeholder-edition-two")
         pg.fill("#cs", "Placeholder subtitle")
@@ -1812,6 +1816,13 @@ def main():
               and st_tw == 200 and tw_words == {"somebody reading", "someone reading"} and st_df_anon == 401 and st_df_rd == 401 and df_bad == [400] * 4
               and st_many == 200 and len(many["lines"]) == 200 and many["found"] > 200 and "Paragraph 12 of  chapter 2" not in log_now and "somebody reading" not in log_now,
               f"{st_df} {json.dumps(df)[:300]} twins {tw_words} {st_df_anon} {st_df_rd} {df_bad} many {len(many.get('lines', []))}/{many.get('found')}")
+        # CL70: how many times the words stand in each book, from the full count (not the 200 lines), in shelf order
+        shelf_order = [x["slug"] for x in shelf]
+        per = many.get("per_book", [])
+        check("the desk's find says how many times the words stand in each book with a hit, in shelf order, from the full count rather than the lines shown",
+              per and sum(x["found"] for x in per) == many["found"] and [x["book"] for x in per] == [x for x in shelf_order if x in {y["book"] for y in per}]
+              and many["books"] == len(per) == len(shelf) and all(x["found"] > 0 and x["title"] for x in per)
+              and [x["found"] for x in df["per_book"]] == [1] * len(shelf), f"{per} books {many.get('books')} found {many.get('found')} lines {len(many.get('lines', []))}")
         # CL67: the desk finds in one book only, and its download follows
         st_one, one_bk = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": other_slug_g})
         st_one_none = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": "no-such-book"})[0]
@@ -1837,10 +1848,11 @@ def main():
         check("the desk downloads its find lines as a spreadsheet file: book, page, chapter and sentence, the same lines as on screen, then the full count; desk-only",
               st_csv == 200 and csv_rows[0] == ["book", "page", "chapter", "sentence"]
               and csv_rows[1:1 + len(df["lines"])] == [[l["title"], str(l["page"] + 1), l["chapter"], l["sentence"]] for l in df["lines"]]
-              and csv_rows[-1] == [f"“Paragraph 12 of chapter 2” found {df['found']} times in {df['books']} books; {len(df['lines'])} sentences listed"]
+              and csv_rows[-2] == [f"“Paragraph 12 of chapter 2” found {df['found']} times in {df['books']} books; {len(df['lines'])} sentences listed"]
+              and csv_rows[-1] == [" · ".join(f"{x['title']} {x['found']}" for x in df["per_book"])]
               and "attachment" in csv_h.get("Content-Disposition", "") and "chainline-find-paragraph-12-of-chapter-2-" in csv_h.get("Content-Disposition", "")
-              and csv_h.get("X-Rows") == str(len(df["lines"])) and st_csv_many == 200 and len(many_rows) == 1 + 200 + 2 and many_h.get("X-Rows") == "200"
-              and many_rows[-1][0].startswith(f"“manuscript” found {many['found']} times") and st_csv_anon == 401 and st_csv_rd == 401 and st_csv_bad == 400
+              and csv_h.get("X-Rows") == str(len(df["lines"])) and st_csv_many == 200 and len(many_rows) == 1 + 200 + 3 and many_h.get("X-Rows") == "200"
+              and many_rows[-2][0].startswith(f"“manuscript” found {many['found']} times") and st_csv_anon == 401 and st_csv_rd == 401 and st_csv_bad == 400
               and len(one_csv) == 4 and one_csv[1][0] == other_title and one_csv[-1] == [f"“paragraph 12 of chapter 2” found 1 time in {other_title}; 1 sentence listed"],
               f"{st_csv} {csv_rows[:2]} last {csv_rows[-1:]} {csv_h.get('Content-Disposition')} many {len(many_rows)} {many_rows[-1:]} {st_csv_anon} {st_csv_rd} {st_csv_bad}")
         codes = []

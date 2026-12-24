@@ -199,7 +199,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 40 (24 Dec; each adds something a reader or Itu can use)
 - [x] CL69 (24 Dec) On the reading page, the "/" key opens Contents with the cursor in "Find in this book" (signed-in readers), so a reader on a keyboard can search without hunting for the drawer. Acceptance: not while typing in a field; Esc closes as now; the page's key help says so; axe clean.
 - [x] L33 (24 Dec) In the Library's reading room, "/" puts the cursor in "Find in this work" (opening Contents), and the reading room's Keys help lists it. Acceptance: the reader-keys rules (not while typing; off in a dialog); unit tests on the key map; QA step.
-- [ ] CL70 The desk's "Find across the books" says, above the lines, how many times the words stand in each book ("Placeholder Edition 120 · Placeholder Edition Two 120"), so Itu sees at a glance where a word lives. Acceptance: desk-only; every book with a hit, in shelf order, from the full count rather than the 200 lines; in the download's count row too.
+- [x] CL70 (24 Dec) The desk's "Find across the books" says, above the lines, how many times the words stand in each book ("Placeholder Edition 120 · Placeholder Edition Two 120"), so Itu sees at a glance where a word lives. Acceptance: desk-only; every book with a hit, in shelf order, from the full count rather than the 200 lines; in the download's count row too.
 - [ ] QA108 QA pass across both houses after CL69, L33 and CL70.
 
 ### Parked (placeholder-only polish; don't start)

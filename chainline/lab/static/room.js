@@ -841,12 +841,16 @@ if (page === "desk") {
   // CL64: find a word or phrase across every book, with the sentence around each place
   $("#dff").onsubmit = async e => {
     e.preventDefault();
-    const text = $("#dft").value.trim(); $("#dfres").innerHTML = ""; $("#dfmsg").textContent = "Looking…"; $("#dfcsv").hidden = true;
+    const text = $("#dft").value.trim(); $("#dfres").innerHTML = ""; $("#dfper").hidden = true; $("#dfmsg").textContent = "Looking…"; $("#dfcsv").hidden = true;
     const one = $("#dfb").value, r = await api("/api/desk/find", {text, book: one});
     if (r.status !== 200) { $("#dfmsg").textContent = r.data.error || "That search didn't work."; return; }
     const d = r.data, n = d.lines.length;
     const where = d.book || `${d.books} book${d.books === 1 ? "" : "s"}`;
     $("#dfmsg").textContent = d.found ? `“${text}” is found ${d.found} time${d.found === 1 ? "" : "s"} in ${where}${n < d.found ? `; ${n} sentence${n === 1 ? "" : "s"} below` : ""}.` : `“${text}” isn't in ${d.book || "any book"}.`;
+    // CL70: how many times in each book with a hit (from the full count, not the lines below), in shelf order
+    const per = d.book ? [] : d.per_book || [];
+    $("#dfper").hidden = per.length < 1;
+    $("#dfper").innerHTML = per.length ? `<span class="sr">By book: </span>` + per.map(b => `<span class="dfbk">${esc(b.title)} <b>${esc(b.found)}</b></span>`).join('<span aria-hidden="true"> · </span>') : "";
     $("#dfres").innerHTML = d.lines.map(l => { const [a, z] = l.at, t = l.sentence;
       return `<tr><td><b>${esc(l.title)}</b><br><span class="by">page ${esc(l.page + 1)} · ${esc(l.chapter)}</span></td><td>${esc(t.slice(0, a))}<mark>${esc(t.slice(a, z))}</mark>${esc(t.slice(z))}</td></tr>`; }).join("");
     $("#dfcsv").hidden = !n; $("#dfcsv").dataset.text = text; $("#dfcsv").dataset.book = one;

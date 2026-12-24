@@ -241,3 +241,5 @@ form.goal .btn{margin-left:0}
 .recent .clear{background:none;border:0;padding:4px 2px;text-decoration:underline;color:inherit;font:inherit;cursor:pointer}
 /* CL68: the found words on the page a find opens, for a moment */
 mark.findmark{background:rgba(127,127,127,.25);color:inherit;outline:1px solid currentColor;border-radius:2px}
+
+.dfper{margin:4px 0 8px;font-size:14px}.dfper .dfbk{white-space:nowrap}
