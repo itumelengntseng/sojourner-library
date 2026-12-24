@@ -235,10 +235,15 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL78 (24 Dec) The reading page's found-pages bar (CL71) names the chapter of the found page it stands on ("found page 2 of 9 · Placeholder chapter 2"), so a reader stepping with n / Shift+N knows when they cross into a new chapter. Acceptance: no book text beyond the chapter title; axe clean at 375px; no sideways scroll.
 - [x] QA114 (24 Dec) QA pass across both houses after L40 and CL78.
 
-### Ideas for run 47 (not started; each adds something a reader or Itu can use)
-- CL79 Each chapter heading in "Find in this book" (CL77) carries "Step through these": the found-pages bar then runs over that chapter's found pages only, from its first, so a reader can follow a name through one chapter without re-searching. Acceptance: no new search counted against the hourly limit; the words stay out of the address; keyboard reachable; axe clean at 375px.
-- L41 The Library's found-places bar in the reading room (L35) names the chapter of the place it stands on ("found place 3 of 24 · Chapter 2"), as Chainline's does (CL78). Acceptance: chapter titles only; the proof copy too; unit tests; QA step.
-- QA115 QA pass across both houses after CL79 and L41.
+### Proposals, run 47 (24 Dec; each adds something a reader or Itu can use)
+- [x] CL79 (24 Dec) Each chapter heading in "Find in this book" (CL77) carries "Step through these": the found-pages bar then runs over that chapter's found pages only, from its first, so a reader can follow a name through one chapter without re-searching. Acceptance: no new search counted against the hourly limit; the words stay out of the address; keyboard reachable; axe clean at 375px.
+- [x] L41 (24 Dec) The Library's found-places bar in the reading room (L35) names the chapter of the place it stands on ("found place 3 of 24 · Chapter 2"), as Chainline's does (CL78). Acceptance: chapter titles only; the proof copy too; unit tests; QA step.
+- [x] QA115 (24 Dec) QA pass across both houses after CL79 and L41.
+
+### Ideas for run 48 (not started; each adds something a reader or Itu can use)
+- L42 Each chapter line in the Library's "Find in this work" (L40) carries "Step through these", as Chainline's does (CL79): the found-places bar runs over that chapter's listed places only, from its first. Acceptance: no new search; the run kept in this tab only; the words stay out of the address; unit tests; QA step.
+- CL80 The desk's "Find across the books" (CL64) shows, for each book, how many lines stand in each chapter ("Placeholder chapter 2 · 6"), counted from every line found, so Itu sees where a word gathers before downloading. Acceptance: desk-only; the download unchanged; axe clean at 375px.
+- QA116 QA pass across both houses after L42 and CL80.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

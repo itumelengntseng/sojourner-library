@@ -346,9 +346,15 @@ if (page === "reader") {
     const groups = []; data.pages.forEach(h => { const g = groups[groups.length - 1]; if (g && g.chapter === h.chapter) g.pages.push(h); else groups.push({chapter: h.chapter, pages: [h]}); });
     const total = (data.by_chapter || []).slice(); let at = 0;
     groups.forEach(g => { while (at < total.length && total[at].chapter !== g.chapter) at++; g.found = at < total.length ? total[at++].pages : g.pages.length; });
-    $("#findlist").innerHTML = groups.map((g, gi) => `<li class="findgroup"><h3 class="tocsub" id="findg${gi}">${esc(g.chapter)} · ${esc(g.found)} page${g.found === 1 ? "" : "s"}</h3><ol aria-labelledby="findg${gi}">${g.pages.map(h =>
+    // CL79: "Step through these" runs the found-pages bar over one chapter's listed pages, from its first (no new search)
+    $("#findlist").innerHTML = groups.map((g, gi) => `<li class="findgroup"><h3 class="tocsub" id="findg${gi}">${esc(g.chapter)} · ${esc(g.found)} page${g.found === 1 ? "" : "s"}</h3>${g.pages.length > 1 ? `<button type="button" class="btn small findstep" data-g="${gi}">Step through these<span class="sr"> ${esc(g.pages.length)} pages in ${esc(g.chapter)}</span></button>` : ""}<ol aria-labelledby="findg${gi}">${g.pages.map(h =>
       `<li><button type="button" class="tocitem" data-p="${esc(h.page)}"><span class="tt">Page ${esc(h.page + 1)}<span class="sr">, ${esc(h.chapter)}</span></span>${h.count > 1 ? `<span class="tm">${esc(h.count)} times</span>` : ""}</button></li>`).join("")}</ol></li>`).join("");
-    $("#findlist").querySelectorAll("button").forEach((b, i) => b.onclick = async () => {
+    $("#findlist").querySelectorAll("button.findstep").forEach(b => b.onclick = async () => {
+      const g = groups[+b.dataset.g]; closeContents();
+      foundRun = {text, pages: g.pages.map(h => h.page), chapters: g.pages.map(h => h.chapter), i: 0}; drawFound();
+      await show(g.pages[0].page); markFound(g.pages[0].page, text);
+    });
+    $("#findlist").querySelectorAll("button.tocitem").forEach((b, i) => b.onclick = async () => {
       closeContents(); const p = +b.dataset.p;
       foundRun = {text, pages: data.pages.map(h => h.page), chapters: data.pages.map(h => h.chapter), i}; drawFound();  // CL71: step through the found pages from here
       await show(p); markFound(p, text);

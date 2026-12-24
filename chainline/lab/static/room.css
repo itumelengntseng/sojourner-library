@@ -196,7 +196,7 @@ ul.plain li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .marks form.marknote input{flex:1;min-width:0;font:inherit;padding:4px 8px;border:1px solid #111;background:#fff;color:#111}
 .marks form.marknote .btn{margin-left:0}
 .toc .marknote{display:block;font-style:italic}
-.toc .findgroup ol{margin:4px 0 0}.toc .findgroup:first-child .tocsub{margin-top:8px}
+.toc .findgroup ol{margin:4px 0 0}.toc .findgroup:first-child .tocsub{margin-top:8px}.toc .findstep{margin:6px 0 0;color:inherit;border-color:currentColor;font-family:Literata,Georgia,serif;font-weight:400}
 .warn{color:#8a1c00;font-weight:600;margin:8px 0 0}
 .warn:empty{display:none}
 

@@ -689,6 +689,38 @@ def pages_check(base, slug, b_pages):
         if SHOTS:
             gp.screenshot(path=str(Path(SHOTS) / "find-this-chapter-only.png"))
         gp.uncheck("#findhere")
+        # CL79: a chapter heading's "Step through these" runs the found-pages bar over that chapter's pages only, with no new search
+        gp.fill("#findt", "manuscript")
+        gp.click("#findf button[type=submit]")
+        gp.wait_for_selector("#findlist button.findstep")
+        st_groups = gp.eval_on_selector_all("#findlist > li.findgroup", "e => e.map(g => [g.querySelector('h3').textContent, [...g.querySelectorAll('button.tocitem')].map(b => +b.dataset.p), !!g.querySelector('button.findstep')])")
+        st_name = gp.eval_on_selector_all("#findlist button.findstep", "e => e.map(b => b.textContent)")
+        gp.add_script_tag(content=axe)
+        res_st = gp.evaluate("""async () => (await axe.run('#tocbox', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        st_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "find-step-through-chapter.png"))
+        st_sent = []
+        gp.on("request", lambda r: st_sent.append(r.url) if "/api/find" in r.url and "/marks" not in r.url else None)
+        gp.locator("#findlist button.findstep").nth(1).focus()
+        gp.keyboard.press("Enter")
+        two = st_groups[1][1] if len(st_groups) > 1 else [0]
+        gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {two[0] + 1} of')", timeout=20000)
+        gp.wait_for_selector("#foundbar:not([hidden])")
+        st_bar, st_toc = gp.inner_text("#foundat"), gp.is_hidden("#tocbox")
+        gp.click("#foundprev") if not gp.is_disabled("#foundprev") else None
+        st_prev_off = gp.is_disabled("#foundprev")
+        gp.click("#foundnext")
+        gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {two[1] + 1} of')" if len(two) > 1 else "true", timeout=20000)
+        st_bar2 = gp.inner_text("#foundat")
+        gp.click("#foundclose")
+        gp.click("#toc")
+        gp.wait_for_selector("#findf:not([hidden])")
+        check("a chapter heading in Find in this book offers 'Step through these': the found-pages bar runs over that chapter's pages only, from its first, with no new search (keyboard; axe clean, no sideways scroll at 375px)",
+              len(st_groups) >= 2 and all(g[2] == (len(g[1]) > 1) for g in st_groups) and st_name and st_name[0].startswith("Step through these") and "pages in Placeholder chapter" in st_name[0]
+              and st_bar == f"“manuscript”: found page 1 of {len(two)} · {st_groups[1][0].split(' · ')[0]}" and st_toc and st_prev_off
+              and st_bar2.startswith(f"“manuscript”: found page 2 of {len(two)}") and not st_sent and not res_st and st_over <= 0,
+              f"{st_groups} {st_name} bar {st_bar!r} then {st_bar2!r} toc hidden {st_toc} prev off {st_prev_off} sent {st_sent} axe {res_st} overflow {st_over}")
         check("Find in this book groups its pages under their chapters ('Placeholder chapter 1 · 1 page'), each page named with its chapter for screen readers, reachable by keyboard in reading order (axe clean, no sideways scroll at 375px)",
               [g[0] for g in f_groups] == [f"Placeholder chapter {i} · 1 page" for i in (1, 2, 3)] and all(g[1] == 1 and g[2] for g in f_groups)
               and all(f"Page {int(p) + 1}, Placeholder chapter {i + 1}" == f_names[i] for i, (p, _) in enumerate(f_items))
@@ -867,7 +899,7 @@ def pages_check(base, slug, b_pages):
         gp.click("#sfrecent .clear")
         rc_gone = (gp.is_hidden("#sfrecent"), gp.evaluate("localStorage.getItem('chainline.recent-finds')"), gp.evaluate("document.activeElement.id"))
         check("'Find in this book' and 'Find in your books' offer the reader's last searches as taps (kept in the browser only, never sent); a tap searches again, five at most, and Clear removes them (axe clean, no sideways scroll at 375px)",
-              rc_reader == ["paragraph 12 of chapter", "zebra"] and rc_before == ["paragraph 12 of chapter", "zebra"] and not load_sent and rc_msg == "“zebra” isn't in any book you can open." and rc_after == ["zebra", "paragraph 12 of chapter"]
+              rc_reader == ["paragraph 12 of chapter", "manuscript", "zebra"] and rc_before == rc_reader and not load_sent and rc_msg == "“zebra” isn't in any book you can open." and rc_after == ["zebra", "paragraph 12 of chapter", "manuscript"]
               and rc_cap == ["Paragraph 12", "one", "two", "three", "four"] and rc_gone == (True, None, "sft") and not res_rc and rc_over <= 0,
               f"reader {rc_reader} {rc_before} sent {load_sent} {rc_msg!r} {rc_after} cap {rc_cap} gone {rc_gone} axe {res_rc} overflow {rc_over}")
         # QA102: a reader who has met today's share sees tomorrow's (CL60)

@@ -24,7 +24,7 @@ import { DueWithinHour } from "./DueWithinHour";
 import { JustBorrowedLine } from "./JustBorrowedLine";
 import { stampDate } from "@/lib/loanDesk";
 import { FindInWork } from "./FindInWork";
-import { findQuery, findRanges, findRunLabel, parseFindRun, splitAtRanges, stepFindRun, FIND_MARK_KEY, FIND_MARK_MS, FIND_RUN_KEY, type FindRun } from "@/lib/engine/find";
+import { findQuery, findRanges, findRunChapter, findRunLabel, parseFindRun, splitAtRanges, stepFindRun, FIND_MARK_KEY, FIND_MARK_MS, FIND_RUN_KEY, type FindRun } from "@/lib/engine/find";
 
 const SETTINGS_KEY = "soj:reader-settings";
 const annKey = (slug: string, pos: number) => `soj:ann:${slug}:${pos}`;
@@ -413,7 +413,7 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
         <p role="status" aria-live="polite" className="mx-auto max-w-5xl font-sans text-[0.7rem] text-lamplight empty:hidden">{status}</p>
         {run && (
           <div role="group" aria-label="Found places" data-find-run className="mx-auto mt-1 flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs text-sandstone">
-            <span aria-live="polite" data-find-run-at>{findRunLabel(run)}</span>
+            <span aria-live="polite" data-find-run-at>{findRunLabel(run, findRunChapter(run, chapters))}</span>
             <span className="flex gap-1">
               <button type="button" onClick={() => stepRun(-1)} disabled={run.i === 0} aria-keyshortcuts="[" className={`${btn} border border-sandstone/40 text-paper disabled:opacity-40`}>Previous</button>
               <button type="button" onClick={() => stepRun(1)} disabled={run.i >= run.hits.length - 1} aria-keyshortcuts="]" className={`${btn} border border-sandstone/40 text-paper disabled:opacity-40`}>Next</button>

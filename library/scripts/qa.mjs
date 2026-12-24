@@ -1351,7 +1351,7 @@ await axeCheck("375px reading room gate just returned");
   const here30 = await p21.locator("[data-para='1'] [data-find-mark]").allTextContents();
   // L35: Previous / Next through the found places, across chapters, each marked; Close ends it
   const at35 = ((await p21.locator("[data-find-run-at]").textContent()) ?? "").trim();
-  const m35 = /found place (\d+) of (\d+)$/.exec(at35);
+  const m35 = /found place (\d+) of (\d+) · (Chapter \d+)$/.exec(at35); // L41: the bar names the chapter
   let k35 = m35 ? Number(m35[1]) : -1;
   const n35 = m35 ? Number(m35[2]) : -1, ch35 = new URL(p21.url()).searchParams.get("ch");
   let moved35 = false, marked35 = true;
@@ -1362,6 +1362,9 @@ await axeCheck("375px reading room gate just returned");
     moved35 = new URL(p21.url()).searchParams.get("ch") !== ch35;
     if (!(await p21.locator("[data-find-mark]").first().waitFor({ timeout: 4000 }).then(() => true, () => false))) marked35 = false;
   }
+  // L41: after crossing into the next chapter, the bar names it, as the chapter's heading does
+  const bar41 = ((await p21.locator("[data-find-run-at]").textContent()) ?? "").trim(), h41 = ((await p21.locator("h1").first().textContent()) ?? "").trim();
+  const named41 = moved35 && !!h41 && bar41.endsWith(` · ${h41}`) && !at35.endsWith(` · ${h41}`);
   await p21.evaluate(axeSource);
   const bad35 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
   const over35 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -1382,6 +1385,8 @@ await axeCheck("375px reading room gate just returned");
   else console.log(`✓ "]" and "[" step through the found places from the keyboard, and the Keys card lists them`);
   await p21.locator("[data-find-run]").getByRole("button", { name: "Close" }).click();
   const gone35 = [await p21.locator("[data-find-run]").count(), await p21.evaluate(() => sessionStorage.getItem("soj:find-run"))];
+  if (!named41) { failures++; console.log(`✗ The found-places bar names the chapter: "${at35}" then "${bar41}" in "${h41}"`); }
+  else console.log(`✓ The found-places bar names the chapter it stands in ("${at35.split(" · ").pop()}", then "${bar41.split(" · ").pop()}" after crossing)`);
   if (!m35 || !moved35 || !marked35 || gone35[0] !== 0 || gone35[1] !== null || bad35.length || over35 > 0) { failures++; console.log(`✗ Stepping through found places: "${at35}" to ${k35} of ${n35} moved chapter ${moved35} marked ${marked35} gone ${JSON.stringify(gone35)} axe ${bad35.map((v) => v.id).join(",")} overflow ${over35}`); }
   else console.log(`✓ "${at35}": Next steps through the found places into the next chapter (to ${k35} of ${n35}), each marked; Previous steps back; Close ends it (axe clean, no sideways scroll at 375px)`);
   if (marks30.length !== 6 || !marks30.every((m) => m === "manuscript arrives") || elsewhere30 !== 6 || bad30.length || left30 !== null || here30.length !== 6 || !here30.every((m) => m === "the reading room")) { failures++; console.log(`✗ Find in this work's marks: ${JSON.stringify(marks30)} (${elsewhere30} on the page) here ${JSON.stringify(here30)} left ${left30} axe ${bad30.map((v) => v.id).join(",")}`); }
@@ -1520,7 +1525,7 @@ await axeCheck("375px reading room gate just returned");
   // L38: the line opened starts the found places over that work's lines, with the words marked
   const run38 = await p21.locator("[data-find-run-at]").first().waitFor({ timeout: 8000 }).then(async () => ((await p21.locator("[data-find-run-at]").textContent()) ?? "").trim(), () => "");
   const mark38 = await p21.locator("[data-para='0'] [data-find-mark]").first().waitFor({ timeout: 6000 }).then(() => true, () => false);
-  const m38 = /^“manuscript ARRIVES”: found place 1 of (\d+)$/.exec(run38);
+  const m38 = /^“manuscript ARRIVES”: found place 1 of (\d+) · .+$/.exec(run38);
   let next38 = "";
   if (m38) {
     await p21.locator("[data-find-run]").getByRole("button", { name: "Next" }).click();

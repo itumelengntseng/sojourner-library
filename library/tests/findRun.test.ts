@@ -1,8 +1,21 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { findRunLabel, makeFindRun, parseFindRun, stepFindRun } from "@/lib/engine/find";
+import { findRunChapter, findRunLabel, makeFindRun, parseFindRun, stepFindRun } from "@/lib/engine/find";
 
 const hits = [{ position: 1, paragraph: 2 }, { position: 1, paragraph: 5 }, { position: 3, paragraph: 0 }];
+
+describe("L41 the found-places bar names the chapter", () => {
+  it("adds the title of the chapter the run stands in, and nothing when it isn't known", () => {
+    const r = makeFindRun("w", "road", hits, 2)!;
+    const chapters = [{ position: 1, title: "One" }, { position: 3, title: "Three" }];
+    expect(findRunChapter(r, chapters)).toBe("Three");
+    expect(findRunLabel(r, findRunChapter(r, chapters))).toBe("“road”: found place 3 of 3 · Three");
+    expect(findRunLabel({ ...r, i: 0 }, findRunChapter({ ...r, i: 0 }, chapters))).toBe("“road”: found place 1 of 3 · One");
+    expect(findRunChapter(r, [{ position: 1, title: "One" }])).toBeUndefined();
+    expect(findRunLabel(r, "  ")).toBe("“road”: found place 3 of 3");
+    expect(readFileSync("components/ReaderView.tsx", "utf8")).toContain("{findRunLabel(run, findRunChapter(run, chapters))}");
+  });
+});
 
 describe("L35 stepping through found places", () => {
   it("makes a run at the hit opened, and steps on and back within it", () => {

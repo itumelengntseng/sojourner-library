@@ -304,9 +304,16 @@ export function stepFindRun(run: FindRun, d: -1 | 1): FindRun | null {
   return i < 0 || i >= run.hits.length ? null : { ...run, i };
 }
 
-/** "“words”: found place 2 of 40" */
-export function findRunLabel(run: FindRun): string {
-  return `“${run.query.split(/\s+/).filter(Boolean).join(" ")}”: found place ${run.i + 1} of ${run.hits.length}`;
+/** "“words”: found place 2 of 40", and L41: "· Chapter 2", the chapter of the place it stands on, when its title is given */
+export function findRunLabel(run: FindRun, chapter?: string): string {
+  const ch = chapter?.trim();
+  return `“${run.query.split(/\s+/).filter(Boolean).join(" ")}”: found place ${run.i + 1} of ${run.hits.length}${ch ? ` · ${ch}` : ""}`;
+}
+
+/** L41: the title of the chapter the run stands in, from the work's chapters. */
+export function findRunChapter(run: FindRun, chapters: { position: number; title: string }[]): string | undefined {
+  const at = run.hits[run.i]?.[0];
+  return chapters.find((c) => c.position === at)?.title;
 }
 
 // ── L38: a line opened from the Writer's Room's "Find across your works" starts the run over that work's places ─
