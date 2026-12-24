@@ -762,8 +762,9 @@ def pages_check(base, slug, b_pages):
         rc_reader = gp.eval_on_selector_all("#findrecent button[data-i]", "e => e.map(x => x.textContent)")  # CL66, below
         gp.locator("#findlist button").first.click()
         gp.wait_for_function("document.querySelector('#tocbox').hidden")
-        check("the front room's 'Find in your books' lists each book with how many pages, and 'Open the pages' opens that book's Contents with its results (axe clean, no sideways scroll at 375px)",
+        check("the front room's 'Find in your books' lists each book with how many pages and the first chapters where the words stand, and 'Open the pages' opens that book's Contents with its results (axe clean, no sideways scroll at 375px)",
               sf_msg.startswith("“paragraph 12 of chapter” is in ") and len(sf_items) >= 1 and all("Itumeleng Ntseng" in x and "on " in x and "Open the pages" in x for x in sf_items)
+              and all("\nin Placeholder chapter 1, Placeholder chapter 2" in x for x in sf_items)
               and sf_hand.startswith("“paragraph 12 of chapter” is on ") and sf_hand_n >= 1 and sf_focus and sf_left is None and sf_typed == "paragraph 12 of chapter"
               and not res_sf and sf_over <= 0, f"{sf_msg!r} {sf_items} hand {sf_hand!r} {sf_hand_n} focus {sf_focus} left {sf_left} axe {res_sf} overflow {sf_over}")
         # CL66: the reader's last five searches, kept only in the browser, offered as taps; Clear removes them
@@ -1845,6 +1846,14 @@ def main():
         check("find across the shelf needs a sign-in and 2 to 60 characters; it counts as one search and the log says it was a shelf search, not the words",
               st_sf_anon == 401 and st_sf_bad == 400 and [x["book"] for x in sf_log] == ["(shelf)", "(shelf)"] and sf_log[0]["pages"] == sum(x["found"] for x in sf["books"])
               and sf_log[1]["pages"] == 0 and not any("zebra" in json.dumps(x) for x in sf_log), str(sf_log))
+        # CL73: each book says the first two chapters where the words stand, from the pages that reader may open
+        dchs = lambda pages: list(dict.fromkeys(h["chapter"] for h in pages))
+        own_chs, free_chs = dchs(own_one["pages"]), dchs(free_one["pages"])
+        check("find across the shelf names, for each book, the first two chapters where the words stand and how many chapters in all, only from pages that reader may open",
+              sf_by[other_slug_g]["chapters"] == own_chs[:2] and sf_by[other_slug_g]["chapter_count"] == len(own_chs) >= 2
+              and sf_by[slug]["chapters"] == free_chs[:2] and sf_by[slug]["chapter_count"] == len(free_chs)
+              and all(c.startswith("Placeholder chapter") for c in sf_by[slug]["chapters"] + sf_by[other_slug_g]["chapters"]),
+              f"{sf_by[other_slug_g].get('chapters')} {sf_by[other_slug_g].get('chapter_count')} own {own_chs}; free {sf_by[slug].get('chapters')} {free_chs}")
         # CL64: the desk finds a phrase across all the books, with the sentence around each place
         st_df, df = call(desk, "/api/desk/find", {"text": "Paragraph 12 of  chapter 2"})
         st_tw, tw = call(desk, "/api/desk/find", {"text": "somebody reading"})

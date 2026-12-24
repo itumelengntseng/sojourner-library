@@ -877,8 +877,10 @@ class Handler(BaseHTTPRequestHandler):
         for bk in ROOM.shelf:
             hits, whole = find_for(r, bk["slug"], want)
             if hits:
+                chs = list(dict.fromkeys(h["chapter"] for h in hits))  # CL73: where the words stand, in reading order
                 books.append({"book": bk["slug"], "title": bk["title"], "author": bk["author"],
-                              "pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole})
+                              "pages": hits[:FIND_SHOWN], "found": len(hits), "free_only": not whole,
+                              "chapters": chs[:2], "chapter_count": len(chs)})
         log("find", reader=rid, book="(shelf)", pages=sum(x["found"] for x in books))
         return self.send(200, {"books": books, "searched": len(ROOM.shelf)})
 

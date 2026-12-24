@@ -97,6 +97,12 @@ if (page === "front") {
 // CL63: find across the shelf: one search over every book this reader may open (closed books: their free pages),
 // answered book by book; "Open the pages" hands that book's own results to its Contents, so nothing is searched twice
 // and the words never go into a web address
+// CL73: under each book, the first two chapters where the words stand ("in Chapter 1, Chapter 3 and 2 more chapters")
+function chaptersLine(b) {
+  const cs = b.chapters || [], more = (b.chapter_count || cs.length) - cs.length;
+  if (!cs.length) return "";
+  return `<br><span class="facts sfch">in ${cs.map(esc).join(", ")}${more > 0 ? ` and ${more} more chapter${more === 1 ? "" : "s"}` : ""}</span>`;
+}
 if (page === "front") {
   $("#sff").onsubmit = async e => {
     e.preventDefault();
@@ -107,7 +113,7 @@ if (page === "front") {
     keepFind(text); drawRecent($("#sfrecent"), $("#sft"), $("#sff"));
     const n = data.books.length;
     say(n ? `“${text}” is in ${n} book${n === 1 ? "" : "s"}.` : `“${text}” isn't in any book you can open.`);
-    $("#sflist").innerHTML = data.books.map((b, i) => `<li><span><b>${esc(b.title)}</b> · ${esc(b.author)}<br><span class="facts">on ${esc(b.found)} page${b.found === 1 ? "" : "s"}${b.free_only ? " of its free pages" : ""}</span></span>
+    $("#sflist").innerHTML = data.books.map((b, i) => `<li><span><b>${esc(b.title)}</b> · ${esc(b.author)}<br><span class="facts">on ${esc(b.found)} page${b.found === 1 ? "" : "s"}${b.free_only ? " of its free pages" : ""}</span>${chaptersLine(b)}</span>
       <a class="btn small" data-i="${i}" href="/read?book=${encodeURIComponent(b.book)}">Open the pages<span class="sr"> in ${esc(b.title)}</span></a></li>`).join("");
     $("#sflist").querySelectorAll("a[data-i]").forEach(a => a.onclick = () => {
       try { sessionStorage.setItem("chainline.find", JSON.stringify({text, ...data.books[+a.dataset.i]})); } catch (err) {}
