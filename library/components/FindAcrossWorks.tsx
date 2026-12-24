@@ -3,9 +3,13 @@
 // L28: the Writer's Room's "Find across your works": every place a word or phrase stands, with its sentence,
 // each opening that chapter at the paragraph in the proof copy.
 import Link from "next/link";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { findAcrossWorksAction } from "@/app/writers-room/actions";
-import { FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, roomFindChapters, roomFindCsv, roomFindRun, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
+import { FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, keepRecentFind, parseRecentFinds, ROOM_RECENT_FINDS_KEY, roomFindChapters, roomFindCsv, roomFindRun, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
+
+// L45: the last five searches, kept only in this browser (never on the server), apart from the reading room's
+const readRecent = () => { try { return parseRecentFinds(window.localStorage.getItem(ROOM_RECENT_FINDS_KEY)); } catch { return []; } };
+const writeRecent = (list: string[]) => { try { if (list.length) window.localStorage.setItem(ROOM_RECENT_FINDS_KEY, JSON.stringify(list)); else window.localStorage.removeItem(ROOM_RECENT_FINDS_KEY); } catch { /* private mode */ } };
 
 export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title: string; chapters?: { position: number; title: string }[] }[] }) {
   const [text, setText] = useState("");
@@ -18,12 +22,16 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
   const lines = found?.result.lines ?? [];
   const byChapter = found ? roomFindChapters(found.result) : [];  // L43: where the words gather, chapter by chapter
   const saidRef = useRef<HTMLParagraphElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => { setRecent(readRecent()); }, []);
   const search = async (q: string, inWork: string, inChapter: string) => {
     setBusy(true); setFound(null); setSaid("Looking…");
     const r = await findAcrossWorksAction(q, inWork, inChapter === "" ? "" : Number(inChapter)).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
     setBusy(false);
     if (!r.ok) { setSaid(r.error); return; }
     setSaid(roomFindSummary(q, r.result)); setFound({ query: q, result: r.result });
+    const kept = keepRecentFind(readRecent(), q); writeRecent(kept); setRecent(kept);
   };
   const submit = (e: React.FormEvent) => { e.preventDefault(); void search(text, work, chapter); };
   // L44: a chapter count searches the same words again in just that work and chapter, with both pickers set to it
@@ -74,10 +82,19 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
       </span>
       <label htmlFor="find-across" className="block text-xs uppercase tracking-wider text-sandstone">Word or phrase</label>
       <span className="mt-1 flex gap-2">
-        <input id="find-across" type="search" value={text} maxLength={FIND_MAX_CHARS} autoComplete="off" onChange={(e) => setText(e.target.value)}
+        <input ref={inputRef} id="find-across" type="search" value={text} maxLength={FIND_MAX_CHARS} autoComplete="off" onChange={(e) => setText(e.target.value)}
           className="min-w-0 flex-1 rounded border border-sandstone/40 bg-ink/40 px-2 py-1.5 text-paper" />
         <button type="submit" disabled={busy} className="rounded bg-lamplight px-3 py-1.5 font-semibold text-ink hover:bg-ember">Find</button>
       </span>
+      {recent.length > 0 && (
+        <p data-room-find-recent className="mt-1 flex flex-wrap items-center gap-1 text-sandstone">
+          <span>Recent:</span>
+          {recent.map((q) => (
+            <button key={q} type="button" disabled={busy} onClick={() => { setText(q); void search(q, work, chapter); }} className="max-w-full truncate rounded border border-sandstone/40 px-1.5 py-0.5 normal-case text-paper hover:bg-timber/40">{q}</button>
+          ))}
+          <button type="button" onClick={() => { writeRecent([]); setRecent([]); inputRef.current?.focus(); }} className="px-1 underline underline-offset-2">Clear<span className="sr-only"> recent searches</span></button>
+        </p>
+      )}
       <p ref={saidRef} tabIndex={-1} aria-live="polite" data-room-find-said className="mt-2 text-sandstone">{said}</p>
       {/* L34: how many times in each work with a hit, from the full count (not the lines below) */}
       {found && found.result.perWork && !found.result.work && found.result.perWork.length > 0 && (

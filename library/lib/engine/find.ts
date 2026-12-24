@@ -281,6 +281,8 @@ export const FIND_MARK_MS = 6000;
 
 export const RECENT_FINDS_KEY = "soj:recent-finds";
 export const RECENT_FINDS_MAX = 5;
+/** L45: the Writer's Room's "Find across your works" keeps its own last five, apart from a reader's. */
+export const ROOM_RECENT_FINDS_KEY = "soj:room-recent-finds";
 
 /** The kept list, read safely from whatever the browser holds. */
 export function parseRecentFinds(raw: string | null): string[] {

@@ -69,6 +69,8 @@ describe("L38 a line from Find across your works starts the run over that work's
     const ui = readFileSync("components/FindAcrossWorks.tsx", "utf8");
     expect(ui).toContain("onClick={() => handOver(i)}");
     expect(ui).toContain("window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(run));");
-    expect(ui).not.toContain("localStorage");
+    // L45 keeps recent searches in localStorage; the run and the mark never go there
+    expect(ui).not.toMatch(/localStorage\.setItem\(FIND_(RUN|MARK)_KEY/);
+    expect([...ui.matchAll(/localStorage\.(?:get|set|remove)Item\((\w+)/g)].every((m) => m[1] === "ROOM_RECENT_FINDS_KEY")).toBe(true);
   });
 });
