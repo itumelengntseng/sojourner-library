@@ -575,6 +575,27 @@ def pages_check(base, slug, b_pages):
               and len(gb_ch) == 1 and gb_ch[0].startswith("Placeholder Edition Two:") and gb_focus == "dfmsg"
               and "in Placeholder Edition Two;" in gb_file[-1] and not res_gb and gb_over <= 0,
               f"{gb_text!r} {gb_name!r} {gb_msg!r} {gb_sel} {gb_rows[:2]} ch {gb_ch} focus {gb_focus} {gb_file[-1:]} axe {res_gb} overflow {gb_over}")
+        # CL83: the desk's last five searches, kept in this browser only, as taps under the box, with Clear
+        rc_chips = pg.eval_on_selector_all("#dfrecent button[data-i]", "e => e.map(x => x.textContent)")
+        rc_store = pg.evaluate("[localStorage.getItem('chainline.desk-recent-finds'), localStorage.getItem('chainline.recent-finds')]")
+        pg.select_option("#dfb", "")
+        rc_sent = []
+        rc_listen = lambda rq: rc_sent.append(rq.post_data or "") if "/api/desk/find" in rq.url else None
+        pg.on("request", rc_listen)
+        pg.locator("#dfrecent button[data-i]", has_text="paragraph 12 of chapter 2").click()
+        pg.wait_for_function("document.querySelector('#dfmsg').textContent.startsWith('“paragraph 12 of chapter 2” is found 2 times in 2 books')")
+        pg.remove_listener("request", rc_listen)
+        rc_after = pg.eval_on_selector_all("#dfrecent button[data-i]", "e => e.map(x => x.textContent)")
+        pg.add_script_tag(content=axe)
+        res_rc = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        rc_over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        pg.click("#dfrecent .clear")
+        rc_gone = (pg.is_hidden("#dfrecent"), pg.evaluate("localStorage.getItem('chainline.desk-recent-finds')"), pg.evaluate("document.activeElement && document.activeElement.id"))
+        check("the desk keeps its last searches across the books in this browser only, as taps that search again, with Clear; apart from a reader's (CL83; axe clean, no sideways scroll at 375px)",
+              rc_chips[:2] == ["manuscript", "paragraph 12 of chapter 2"] and len(rc_chips) <= 5 and rc_store[0] and rc_store[1] is None
+              and len(rc_sent) == 1 and "paragraph 12 of chapter 2" in rc_sent[0] and rc_after[0] == "paragraph 12 of chapter 2"
+              and rc_gone == (True, None, "dft") and not res_rc and rc_over <= 0,
+              f"{rc_chips} {rc_store} sent {rc_sent} after {rc_after} gone {rc_gone} axe {res_rc} overflow {rc_over}")
         pg.fill("#dft", "paragraph 12 of chapter 2")
         pg.select_option("#dfb", "")
         check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked, and downloads the lines (axe clean)",

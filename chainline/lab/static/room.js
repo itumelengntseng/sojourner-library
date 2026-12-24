@@ -67,17 +67,19 @@ const whereMark = x => {
 // CL66: a reader's last five searches, kept only in this browser (never sent to the room), offered as taps under
 // "Find in this book" and "Find in your books", with one button to clear them
 const RECENT_KEY = "chainline.recent-finds";
-const recentFinds = () => { try { const v = JSON.parse(store(RECENT_KEY) || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string").slice(0, 5) : []; } catch (e) { return []; } };
-const keepFind = text => { const t = text.split(/\s+/).filter(Boolean).join(" "); if (!t) return;
-  store(RECENT_KEY, JSON.stringify([t, ...recentFinds().filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 5))); };
-const drawRecent = (box, input, form) => {
+const recentFinds = (key = RECENT_KEY) => { try { const v = JSON.parse(store(key) || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string").slice(0, 5) : []; } catch (e) { return []; } };
+const keepFind = (text, key = RECENT_KEY) => { const t = text.split(/\s+/).filter(Boolean).join(" "); if (!t) return;
+  store(key, JSON.stringify([t, ...recentFinds(key).filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 5))); };
+const drawRecent = (box, input, form, key = RECENT_KEY) => {
   if (!box) return;
-  const list = recentFinds();
+  const list = recentFinds(key);
   box.hidden = !list.length;
   box.innerHTML = list.length ? `<span>Recent:</span>${list.map((t, i) => `<button type="button" class="btn small" data-i="${i}">${esc(t)}</button>`).join("")}<button type="button" class="clear">Clear<span class="sr"> recent searches</span></button>` : "";
   box.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { input.value = list[+b.dataset.i]; form.requestSubmit(); });
-  const c = box.querySelector(".clear"); if (c) c.onclick = () => { try { localStorage.removeItem(RECENT_KEY); } catch (e) {} drawRecent(box, input, form); input.focus(); };
+  const c = box.querySelector(".clear"); if (c) c.onclick = () => { try { localStorage.removeItem(key); } catch (e) {} drawRecent(box, input, form, key); input.focus(); };
 };
+// CL83: the desk's own last five searches across the books, in this browser only (apart from a reader's)
+const DESK_RECENT_KEY = "chainline.desk-recent-finds";
 window.chainline = Object.assign(window.chainline || {}, {whereMark, subtitleWarning}); // so the test room can check the rule
 
 // ---------- front room: the shelf is the whole home page ----------
@@ -777,6 +779,7 @@ if (page === "desk") {
       if (keep !== undefined && keep !== "" && +keep < cs.length && cs.length > 1) dfc.value = keep;
     };
     fillDfc($("#dfc").value); dfb.onchange = () => fillDfc();
+    drawRecent($("#dfrecent"), $("#dft"), $("#dff"), DESK_RECENT_KEY);  // CL83
     const fillCard = () => { const b = sh.find(x => x.slug === cb.value); if (!b) return;
       $("#cc").value = colourOf(b); $("#cs").value = b.subtitle || ""; $("#cbl").value = b.blurb || ""; $("#cf").value = b.free_chapters || 1; $("#cf").max = b.chapters.length; };
     const warnCard = () => { $("#ccwarn").textContent = subtitleWarning($("#cc").value, $("#cs").value); };
@@ -917,6 +920,7 @@ if (page === "desk") {
     const text = $("#dft").value.trim(); $("#dfres").innerHTML = ""; $("#dfper").hidden = true; $("#dfch").hidden = true; $("#dfmsg").textContent = "Looking…"; $("#dfcsv").hidden = true;
     const one = $("#dfb").value, ch = one && !$("#dfcw").hidden ? $("#dfc").value : "", r = await api("/api/desk/find", {text, book: one, chapter: ch});
     if (r.status !== 200) { $("#dfmsg").textContent = r.data.error || "That search didn't work."; return; }
+    keepFind(text, DESK_RECENT_KEY); drawRecent($("#dfrecent"), $("#dft"), $("#dff"), DESK_RECENT_KEY);  // CL83
     const d = r.data, n = d.lines.length;
     const one_ = d.book && d.chapter ? `${d.book}, ${d.chapter}` : d.book;  // CL75: a book, or one chapter of it
     const where = one_ || `${d.books} book${d.books === 1 ? "" : "s"}`;
