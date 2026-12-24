@@ -251,7 +251,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA117 (24 Dec) QA pass across both houses after L43 and CL81.
 
 ### Proposals, run 50 (24 Dec; each adds something a reader or Itu can use)
-- [ ] L44 Each chapter count in the Writer's Room's "Find across your works" (L43) is a tap that searches again in just that work and chapter (L36), as the desk's does (CL81). Acceptance: owner-only; the count names the chapter; the download follows; keyboard reachable; unit tests; QA step.
+- [x] L44 (24 Dec) Each chapter count in the Writer's Room's "Find across your works" (L43) is a tap that searches again in just that work and chapter (L36), as the desk's does (CL81). Acceptance: owner-only; the count names the chapter; the download follows; keyboard reachable; unit tests; QA step.
 - [ ] CL82 Each book's count on the desk's "Find across the books" (CL70, "Placeholder Edition Two 6") is a tap that searches again in just that book (CL67), so Itu can go from the shelf-wide count to one book's lines and chapters in one step. Acceptance: desk-only; the count names the book; the download follows; axe clean at 375px.
 - [ ] QA118 QA pass across both houses after L44 and CL82.
 

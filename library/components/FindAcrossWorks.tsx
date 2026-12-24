@@ -3,7 +3,7 @@
 // L28: the Writer's Room's "Find across your works": every place a word or phrase stands, with its sentence,
 // each opening that chapter at the paragraph in the proof copy.
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { findAcrossWorksAction } from "@/app/writers-room/actions";
 import { FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, roomFindChapters, roomFindCsv, roomFindRun, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
 
@@ -17,13 +17,22 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
   const [found, setFound] = useState<{ query: string; result: RoomFindResult } | null>(null);
   const lines = found?.result.lines ?? [];
   const byChapter = found ? roomFindChapters(found.result) : [];  // L43: where the words gather, chapter by chapter
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saidRef = useRef<HTMLParagraphElement>(null);
+  const search = async (q: string, inWork: string, inChapter: string) => {
     setBusy(true); setFound(null); setSaid("Looking…");
-    const r = await findAcrossWorksAction(text, work, chapter === "" ? "" : Number(chapter)).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
+    const r = await findAcrossWorksAction(q, inWork, inChapter === "" ? "" : Number(inChapter)).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
     setBusy(false);
     if (!r.ok) { setSaid(r.error); return; }
-    setSaid(roomFindSummary(text, r.result)); setFound({ query: text, result: r.result });
+    setSaid(roomFindSummary(q, r.result)); setFound({ query: q, result: r.result });
+  };
+  const submit = (e: React.FormEvent) => { e.preventDefault(); void search(text, work, chapter); };
+  // L44: a chapter count searches the same words again in just that work and chapter, with both pickers set to it
+  const lookIn = (slug: string, position: number) => {
+    if (!found || busy) return;
+    const q = found.query;
+    setText(q); setWork(slug); setChapter(String(position));
+    saidRef.current?.focus();
+    void search(q, slug, String(position));
   };
   // L29: the lines on screen as a spreadsheet file, made here from what the search returned (nothing is asked twice)
   const download = () => {
@@ -69,7 +78,7 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
           className="min-w-0 flex-1 rounded border border-sandstone/40 bg-ink/40 px-2 py-1.5 text-paper" />
         <button type="submit" disabled={busy} className="rounded bg-lamplight px-3 py-1.5 font-semibold text-ink hover:bg-ember">Find</button>
       </span>
-      <p aria-live="polite" data-room-find-said className="mt-2 text-sandstone">{said}</p>
+      <p ref={saidRef} tabIndex={-1} aria-live="polite" data-room-find-said className="mt-2 text-sandstone">{said}</p>
       {/* L34: how many times in each work with a hit, from the full count (not the lines below) */}
       {found && found.result.perWork && !found.result.work && found.result.perWork.length > 0 && (
         <p data-room-find-per-work className="mt-1 text-xs text-sandstone">
@@ -86,7 +95,11 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
             <li key={w.slug}>
               {!found?.result.work && <span className="text-paper">{w.title}: </span>}
               {w.chapters.map((c, i) => (
-                <Fragment key={c.position}>{i > 0 && ", "}<span className="whitespace-nowrap">{c.chapter} · <b className="text-paper">{c.found}</b></span></Fragment>
+                <Fragment key={c.position}>{i > 0 && ", "}
+                  <button type="button" data-room-find-go={`${w.slug}:${c.position}`} onClick={() => lookIn(w.slug, c.position)} disabled={busy}
+                    aria-label={`${c.chapter} · ${c.found}: find in ${w.title}, ${c.chapter} only`}
+                    className="whitespace-nowrap underline underline-offset-2 hover:text-ember">{c.chapter} · <b className="text-paper">{c.found}</b></button>
+                </Fragment>
               ))}
             </li>
           ))}

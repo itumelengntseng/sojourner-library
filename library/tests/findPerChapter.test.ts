@@ -57,3 +57,28 @@ describe("L43 how many times in each chapter", () => {
     expect(src).toContain("roomFindChapters(found.result)");
   });
 });
+
+describe("L44 a chapter count searches again in just that work and chapter", () => {
+  it("each count matches the search in that work and chapter alone, which names it", async () => {
+    const all = await findAcrossWorks("manuscript arrives");
+    expect(all.ok).toBe(true);
+    if (!all.ok) return;
+    const groups = roomFindChapters(all.result);
+    expect(groups.length).toBeGreaterThan(1);
+    for (const w of groups) {
+      const c = w.chapters[w.chapters.length - 1];
+      const again = await findAcrossWorks("manuscript arrives", w.slug, c.position);
+      expect(again.ok && again.result.found).toBe(c.found);
+      expect(again.ok && again.result.work).toBe(w.title);
+      expect(again.ok && again.result.chapter).toBe(c.chapter);
+      expect(again.ok && again.result.lines.every((l) => l.slug === w.slug && l.position === c.position)).toBe(true);
+    }
+  });
+  it("the Writer's Room makes each count a button that sets both pickers and searches the same words again", () => {
+    const src = readFileSync("components/FindAcrossWorks.tsx", "utf8");
+    expect(src).toContain("data-room-find-go");
+    expect(src).toMatch(/setWork\(slug\); setChapter\(String\(position\)\)/);
+    expect(src).toMatch(/const q = found\.query/);
+    expect(src).toMatch(/aria-label=\{`\$\{c\.chapter\} · \$\{c\.found\}: find in/);
+  });
+});

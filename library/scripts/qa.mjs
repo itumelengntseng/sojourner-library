@@ -1521,6 +1521,23 @@ await axeCheck("375px reading room gate just returned");
   const total43 = Number((/is found (\d+) times/.exec(said31) ?? [])[1] ?? -1);
   if (all43.length !== 3 || !all43[0].startsWith("Placeholder Work One: Chapter 1 · ") || all43.reduce((n, t) => n + sumIn43(t), 0) !== total34 || one43.length !== 1 || !/^Chapter 1 · \d+(, Chapter \d+ · \d+)*$/.test(one43[0] ?? "") || sumIn43(one43[0] ?? "") !== total43) { failures++; console.log(`✗ Find across your works, by chapter: ${JSON.stringify(all43)} (of ${total34}); one work ${JSON.stringify(one43)} (of ${total43})`); }
   else console.log(`✓ Find across your works says how many times in each chapter of each work ("${all43[0]}"), and of the one work chosen ("${one43[0]}"), summing to the full counts`);
+  // L44: a chapter count is a tap that searches again in just that work and chapter
+  const go44 = p21.locator("[data-room-find-go='placeholder-work-three:2']");
+  const text44 = ((await go44.innerText()) ?? "").replace(/\s+/g, " ").trim(), name44 = await go44.getAttribute("aria-label");
+  await go44.focus(); await p21.keyboard.press("Enter");
+  await p21.locator("[data-room-find-said]", { hasText: "Placeholder Work Three, Chapter 2" }).waitFor();
+  const said44 = ((await p21.locator("[data-room-find-said]").textContent()) ?? "").trim();
+  const pick44 = [await p21.getByRole("combobox", { name: "Look in" }).inputValue(), await p21.getByRole("combobox", { name: "Chapter" }).inputValue()];
+  const lines44 = await p21.locator("[data-room-find-lines] a").allTextContents();
+  const focus44 = await p21.evaluate(() => document.activeElement?.hasAttribute("data-room-find-said") ?? false);
+  const [dl44] = await Promise.all([p21.waitForEvent("download"), p21.locator("[data-room-find-csv]").click()]);
+  const csv44 = readFileSync(await dl44.path(), "utf8").replace(/^\ufeff/, "").trimEnd().split("\r\n");
+  await p21.evaluate(axeSource);
+  const bad44 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const n44 = Number((/ · (\d+)$/.exec(text44) ?? [])[1] ?? -1);
+  if (!text44.startsWith("Chapter 2 · ") || name44 !== `${text44}: find in Placeholder Work Three, Chapter 2 only` || !said44.startsWith(`“manuscript ARRIVES” is found ${n44} time`) || pick44.join() !== "placeholder-work-three,2" || !lines44.length || !lines44.every((t) => t.startsWith("Placeholder Work Three · Chapter 2 ·")) || !focus44 || !/ in Placeholder Work Three, Chapter 2; \d+ sentences? listed"$/.test(csv44[csv44.length - 1]) || bad44.length) { failures++; console.log(`✗ A chapter count searching again: "${text44}" (${name44}) said "${said44}" pickers ${pick44} ${lines44.length} lines focus ${focus44} download ends ${csv44[csv44.length - 1]} axe ${bad44.map((v) => v.id).join(",")}`); }
+  else console.log(`✓ A chapter count in Find across your works ("${text44}") searches again in just that work and chapter by keyboard ("${said44}"), both pickers set, the download follows (axe clean)`);
+  await p21.getByRole("combobox", { name: "Chapter" }).selectOption("");
   if (!/^(By work: )?Placeholder Work One \d+ · Placeholder Work Two \d+ · Placeholder Work Three \d+$/.test(per34) || sum34 !== total34 || per34one !== 0) { failures++; console.log(`✗ Find across your works, by work: "${per34}" sums ${sum34} of ${total34}; one work shows it ${per34one}`); }
   else console.log(`✓ Find across your works says how many times in each work ("${per34}"), summing to the full count; not when looking in one work`);
   if (!/^“manuscript ARRIVES” is found \d+ times in Placeholder Work Three(; \d+ sentences below)?\.$/.test(said31) || !only31.length || !only31.every((t) => t.startsWith("Placeholder Work Three"))) { failures++; console.log(`✗ Find across your works, one work: "${said31}" ${only31.length} lines`); }
