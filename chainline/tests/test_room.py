@@ -672,6 +672,27 @@ def pages_check(base, slug, b_pages):
         gp.click("#foundprev")
         gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[0][0]) + 1} of')", timeout=20000)
         fb_first = (gp.inner_text("#foundat"), gp.is_disabled("#foundprev"))
+        # CL72: "n" and Shift+N step through the found pages from the keyboard; not with Contents open
+        gp.click("#text"); gp.keyboard.press("n")
+        gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[1][0]) + 1} of')", timeout=20000)
+        kn_next = gp.inner_text("#foundat")
+        gp.click("#toc"); gp.wait_for_selector("#tocbox:not([hidden])")
+        gp.evaluate("document.activeElement.blur()"); gp.keyboard.press("n"); gp.wait_for_timeout(400)
+        kn_toc = gp.inner_text("#foundat")
+        gp.keyboard.press("Escape"); gp.wait_for_selector("#tocbox", state="hidden")
+        gp.click("#text"); gp.keyboard.press("Shift+N")
+        gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[0][0]) + 1} of')", timeout=20000)
+        kn_back = gp.inner_text("#foundat")
+        kn_help = (gp.inner_text("#foundkeys"), gp.get_attribute("#foundnext", "aria-keyshortcuts"), gp.get_attribute("#foundprev", "aria-keyshortcuts"))
+        gp.add_script_tag(content=axe)
+        res_kn = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        kn_over = gp.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "found-pages-keys.png"))
+        check("while the found-pages bar shows, 'n' steps to the next found page and Shift+N back; not with Contents open; the key help says so (axe clean, no sideways scroll at 375px)",
+              kn_next == "“paragraph 12 of chapter”: found page 2 of 3" and kn_toc == kn_next and kn_back == "“paragraph 12 of chapter”: found page 1 of 3"
+              and "n for the next found page" in kn_help[0] and "Shift+N" in kn_help[0] and kn_help[1:] == ("n", "Shift+N") and not res_kn and kn_over <= 0,
+              f"{kn_next!r} toc {kn_toc!r} back {kn_back!r} {kn_help} axe {res_kn} overflow {kn_over}")
         gp.wait_for_timeout(1200)
         gp.click("#text"); gp.keyboard.press("ArrowRight")
         gp.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {int(f_items[0][0]) + 2} of')", timeout=20000)

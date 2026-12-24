@@ -208,8 +208,8 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L35 (24 Dec) In the Library's reading room, after a find opens a paragraph, "Found 2 of 40 · Previous · Next" steps through the found places (across chapters, opening the next chapter at its paragraph), each marked for a moment (L30). Acceptance: the same word rules; nothing saved; Close; unit tests; QA step.
 - [x] QA109 (24 Dec) QA pass across both houses after L34, CL71 and L35.
 
-### Ideas for run 42 (not started; each adds something a reader or Itu can use)
-- CL72 The reading page's found-pages bar (CL71) answers to keys while it shows: "n" next found page, "Shift+N" previous, and the key help says so. Acceptance: not while typing; off with the bar; axe clean.
+### Proposals, run 42 (24 Dec; each adds something a reader or Itu can use)
+- [x] CL72 (24 Dec) The reading page's found-pages bar (CL71) answers to keys while it shows: "n" next found page, "Shift+N" previous, and the key help says so. Acceptance: not while typing; off with the bar; axe clean.
 - L36 The Writer's Room's "Find across your works" lines can be narrowed to one chapter of the chosen work ("Look in: <work> · Every chapter / <chapter>"), for checking a word inside a chapter being revised. Acceptance: owner-only; the download follows; the count names the chapter; unit tests; QA step.
 - CL73 "Find in your books" on the shelf (CL63) shows, under each book, the first two chapters where the words stand ("in Placeholder chapter 1, Placeholder chapter 3"), so a reader can tell where to look before opening it. Acceptance: only pages that reader may open; no book text; the hourly limit as now; axe clean at 375px.
 - QA110 QA pass across both houses after CL72, L36 and CL73.

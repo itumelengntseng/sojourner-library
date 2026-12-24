@@ -348,6 +348,15 @@ if (page === "reader") {
   $("#foundprev").onclick = () => stepFound(-1);
   $("#foundnext").onclick = () => stepFound(1);
   $("#foundclose").onclick = dropFound;
+  // CL72: while the found-pages bar shows, "n" steps to the next found page and Shift+N to the one before,
+  // but not while typing in a field, making a quote, with Contents or a card open, or with Ctrl/Cmd/Alt held
+  addEventListener("keydown", e => {
+    if (!foundRun || (e.key !== "n" && e.key !== "N") || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (!$("#tocbox").hidden || !box.hidden || !$("#qcard").hidden || document.body.classList.contains("quoting")) return;
+    const back = e.shiftKey || e.key === "N";
+    e.preventDefault(); stepFound(back ? -1 : 1);
+  });
   // CL68: on the page a find opens, the found words are marked for a moment. The copy is scrambled, so the room
   // says where they stand on this reader's own copy (positions only); the marks go after a few seconds
   let markTimer = 0, foundRun = null;
