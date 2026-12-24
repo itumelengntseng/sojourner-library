@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { findAction } from "@/app/works/[slug]/read/actions";
-import { findSummary, keepRecentFind, parseRecentFinds, FIND_MARK_KEY, FIND_MAX_CHARS, RECENT_FINDS_KEY, type FindHit } from "@/lib/engine/find";
+import { findSummary, keepRecentFind, makeFindRun, parseRecentFinds, FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, RECENT_FINDS_KEY, type FindHit } from "@/lib/engine/find";
 
 const readRecent = () => { try { return parseRecentFinds(window.localStorage.getItem(RECENT_FINDS_KEY)); } catch { return []; } };
 const writeRecent = (list: string[]) => { try { if (list.length) window.localStorage.setItem(RECENT_FINDS_KEY, JSON.stringify(list)); else window.localStorage.removeItem(RECENT_FINDS_KEY); } catch { /* private mode */ } };
@@ -22,6 +22,8 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
   const input = useRef<HTMLInputElement>(null);
   // L30: the chapter a hit opens marks the words in that paragraph; the words go by this tab's session store, not the address
   const handOver = (h: FindHit) => { try { window.sessionStorage.setItem(FIND_MARK_KEY, JSON.stringify({ slug, position: h.position, paragraph: h.paragraph, query: asked })); } catch { /* private mode: no mark */ } };
+  // L35: the run of found places, so the reading room can step Previous / Next through them (this tab only)
+  const saveRun = (i: number) => { try { const r = makeFindRun(slug, asked, hits, i); if (r) window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(r)); } catch { /* private mode: no stepping */ } };
   const search = async (words: string) => {
     setBusy(true); setHits([]); setSaid("Looking…");
     const r = await findAction(slug, words, proof).catch(() => ({ ok: false as const, error: "That search didn't work. Try again." }));
@@ -53,11 +55,11 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
       <p aria-live="polite" data-find-said className="mt-1 text-sandstone">{said}</p>
       {hits.length > 0 && (
         <ol data-find-hits className="mt-1">
-          {hits.map((h) => (
+          {hits.map((h, i) => (
             <li key={`${h.position}:${h.paragraph}`}>
               {h.position === here
-                ? <button type="button" onClick={() => onHere(h.paragraph, asked)} className={item}>{where(h)} <span className="text-sandstone">· this chapter</span></button>
-                : <Link href={`${base}?ch=${h.position}&para=${h.paragraph}`} onClick={() => handOver(h)} className={item}>{where(h)}</Link>}
+                ? <button type="button" onClick={() => { saveRun(i); onHere(h.paragraph, asked); }} className={item}>{where(h)} <span className="text-sandstone">· this chapter</span></button>
+                : <Link href={`${base}?ch=${h.position}&para=${h.paragraph}`} onClick={() => { handOver(h); saveRun(i); }} className={item}>{where(h)}</Link>}
             </li>
           ))}
         </ol>

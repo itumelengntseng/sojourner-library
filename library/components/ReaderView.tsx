@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKeys";
 import { bookmarkAction, highlightAction, noteAction, removeAction } from "@/app/works/[slug]/read/actions";
@@ -23,7 +24,7 @@ import { DueWithinHour } from "./DueWithinHour";
 import { JustBorrowedLine } from "./JustBorrowedLine";
 import { stampDate } from "@/lib/loanDesk";
 import { FindInWork } from "./FindInWork";
-import { findQuery, findRanges, splitAtRanges, FIND_MARK_KEY, FIND_MARK_MS } from "@/lib/engine/find";
+import { findQuery, findRanges, findRunLabel, parseFindRun, splitAtRanges, stepFindRun, FIND_MARK_KEY, FIND_MARK_MS, FIND_RUN_KEY, type FindRun } from "@/lib/engine/find";
 
 const SETTINGS_KEY = "soj:reader-settings";
 const annKey = (slug: string, pos: number) => `soj:ann:${slug}:${pos}`;
@@ -113,12 +114,13 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
   useEffect(() => { showBookmark(); }, [showBookmark]);
 
   // L27: jump to a paragraph found by "Find in this work" (here, or opened with ?para=N), and move focus to it.
-  const showParagraph = useCallback((idx: number) => {
+  const showParagraph = useCallback((idx: number, focus = true) => {
     const box = textRef.current;
     const target = box?.querySelector<HTMLElement>(`[data-para="${idx}"]`);
     if (!box || !target) return;
     if (settings.layout === "paged") box.scrollLeft = Math.floor(target.offsetLeft / box.clientWidth) * box.clientWidth;
     else target.scrollIntoView({ block: "start" });
+    if (!focus) return;  // L35: stepping keeps the cursor on Previous / Next
     target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
   }, [settings.layout]);
@@ -146,6 +148,32 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
       if (h && h.slug === slug && h.position === chapter.position && h.paragraph === idx && typeof h.query === "string") markFound(idx, h.query);
     } catch { /* nothing handed over */ }
   }, [showParagraph, paras.length, slug, chapter.position, markFound]);
+
+  // L35: Previous / Next through the places a find found, across chapters (kept for this tab only, nothing saved)
+  const router = useRouter();
+  const [run, setRun] = useState<FindRun | null>(null);
+  const readRun = useCallback((): FindRun | null => {
+    try {
+      const r = parseFindRun(window.sessionStorage.getItem(FIND_RUN_KEY), slug);
+      if (r && r.hits[r.i][0] === chapter.position) return r;
+      window.sessionStorage.removeItem(FIND_RUN_KEY);
+    } catch { /* private mode */ }
+    return null;
+  }, [slug, chapter.position]);
+  useEffect(() => { setRun(readRun()); }, [readRun]);
+  const dropRun = () => { try { window.sessionStorage.removeItem(FIND_RUN_KEY); } catch { /* private mode */ } setRun(null); };
+  const stepRun = (d: -1 | 1) => {
+    if (!run) return;
+    const next = stepFindRun(run, d);
+    if (!next) return;
+    const [position, paragraph] = next.hits[next.i];
+    try {
+      window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(next));
+      if (position !== chapter.position) window.sessionStorage.setItem(FIND_MARK_KEY, JSON.stringify({ slug, position, paragraph, query: next.query }));
+    } catch { /* private mode */ }
+    if (position === chapter.position) { setRun(next); showParagraph(paragraph, false); markFound(paragraph, next.query); }
+    else router.push(`${base}?ch=${position}&para=${paragraph}`);
+  };
 
   /** First paragraph whose top edge is on screen (or page, when paged). */
   const currentParagraph = useCallback(() => {
@@ -321,7 +349,7 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
             <summary className={`${btn} cursor-pointer list-none border border-sandstone/40 text-paper`}>Contents</summary>
             <nav aria-label="Contents" className="absolute inset-x-3 top-full z-30 mt-1 max-h-[60dvh] overflow-auto sm:inset-x-auto sm:w-80 rounded-sm border border-timber-dark bg-stone-wall p-2 shadow-lg">
               <FindInWork slug={slug} proof={proof} base={base} here={chapter.position}
-                onHere={(idx, query) => { if (contentsRef.current) contentsRef.current.open = false; showParagraph(idx); markFound(idx, query); }} />
+                onHere={(idx, query) => { if (contentsRef.current) contentsRef.current.open = false; setRun(readRun()); showParagraph(idx); markFound(idx, query); }} />
               {/* C202: "· notes in 2 chapters" once own notes sit in more than one chapter (live, from the counts below). */}
               {!proof && <p className="mb-1 px-2 py-1 text-sandstone">{bookLeft > 0 ? `About ${formatDuration(bookLeft)} left in this book` : "You're at the end of this book"}{notesInChaptersLine(notedChapters.length)}</p>}
               {/* C112: the loan's due stamp, under the time left in the book. */}
@@ -381,6 +409,16 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
           <form method="dialog" className="mt-4 text-right"><button className="rounded-sm border border-lamplight/60 px-3 py-1 text-xs text-lamplight hover:bg-lamplight/10">Close</button></form>
         </dialog>
         <p role="status" aria-live="polite" className="mx-auto max-w-5xl font-sans text-[0.7rem] text-lamplight empty:hidden">{status}</p>
+        {run && (
+          <div role="group" aria-label="Found places" data-find-run className="mx-auto mt-1 flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs text-sandstone">
+            <span aria-live="polite" data-find-run-at>{findRunLabel(run)}</span>
+            <span className="flex gap-1">
+              <button type="button" onClick={() => stepRun(-1)} disabled={run.i === 0} className={`${btn} border border-sandstone/40 text-paper disabled:opacity-40`}>Previous</button>
+              <button type="button" onClick={() => stepRun(1)} disabled={run.i >= run.hits.length - 1} className={`${btn} border border-sandstone/40 text-paper disabled:opacity-40`}>Next</button>
+              <button type="button" onClick={dropRun} className={`${btn} text-sandstone hover:text-lamplight`}>Close</button>
+            </span>
+          </div>
+        )}
       </header>
 
       <main id="main" data-ring="" style={{ ["--ring" as string]: FOCUS_RING[settings.theme] }} className="mx-auto max-w-3xl px-5 pb-24 pt-8">

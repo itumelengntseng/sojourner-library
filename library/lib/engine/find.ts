@@ -223,3 +223,37 @@ export function keepRecentFind(list: string[], query: string): string[] {
   if (!q) return list.slice(0, RECENT_FINDS_MAX);
   return [q, ...list.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, RECENT_FINDS_MAX);
 }
+
+// ── L35: step through the places a "Find in this work" search found, across chapters ───────────────────────
+
+/** The run of found places, kept for this tab only (never in the address): the words, every hit listed, and where we are. */
+export const FIND_RUN_KEY = "soj:find-run";
+export interface FindRun { slug: string; query: string; hits: [number, number][]; i: number }
+
+/** A run made from a search's hits, standing at hit i. */
+export function makeFindRun(slug: string, query: string, hits: { position: number; paragraph: number }[], i: number): FindRun | null {
+  if (!hits.length || i < 0 || i >= hits.length || !findQuery(query)) return null;
+  return { slug, query, hits: hits.map((h) => [h.position, h.paragraph]), i };
+}
+
+/** The kept run, read safely, for this work only. */
+export function parseFindRun(raw: string | null, slug: string): FindRun | null {
+  try {
+    const v = JSON.parse(raw ?? "null") as Partial<FindRun> | null;
+    if (!v || v.slug !== slug || typeof v.query !== "string" || !findQuery(v.query) || !Array.isArray(v.hits) || !v.hits.length) return null;
+    const hits = v.hits.filter((h): h is [number, number] => Array.isArray(h) && h.length === 2 && h.every((x) => Number.isInteger(x) && x >= 0));
+    if (hits.length !== v.hits.length || !Number.isInteger(v.i) || v.i! < 0 || v.i! >= hits.length) return null;
+    return { slug, query: v.query, hits, i: v.i! };
+  } catch { return null; }
+}
+
+/** One step back (-1) or on (+1); null past either end. */
+export function stepFindRun(run: FindRun, d: -1 | 1): FindRun | null {
+  const i = run.i + d;
+  return i < 0 || i >= run.hits.length ? null : { ...run, i };
+}
+
+/** "“words”: found place 2 of 40" */
+export function findRunLabel(run: FindRun): string {
+  return `“${run.query.split(/\s+/).filter(Boolean).join(" ")}”: found place ${run.i + 1} of ${run.hits.length}`;
+}

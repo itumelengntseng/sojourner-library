@@ -1349,6 +1349,28 @@ await axeCheck("375px reading room gate just returned");
   await p21.locator("[data-find-hits] button", { hasText: "paragraph 2" }).click();
   await p21.locator("[data-para='1'] [data-find-mark]").first().waitFor();
   const here30 = await p21.locator("[data-para='1'] [data-find-mark]").allTextContents();
+  // L35: Previous / Next through the found places, across chapters, each marked; Close ends it
+  const at35 = ((await p21.locator("[data-find-run-at]").textContent()) ?? "").trim();
+  const m35 = /found place (\d+) of (\d+)$/.exec(at35);
+  let k35 = m35 ? Number(m35[1]) : -1;
+  const n35 = m35 ? Number(m35[2]) : -1, ch35 = new URL(p21.url()).searchParams.get("ch");
+  let moved35 = false, marked35 = true;
+  for (let step = 0; step < 40 && k35 > 0 && k35 < n35 && !moved35; step++) {
+    await p21.locator("[data-find-run]").getByRole("button", { name: "Next" }).click();
+    k35++;
+    await p21.locator("[data-find-run-at]", { hasText: `found place ${k35} of ${n35}` }).waitFor();
+    moved35 = new URL(p21.url()).searchParams.get("ch") !== ch35;
+    if (!(await p21.locator("[data-find-mark]").first().waitFor({ timeout: 4000 }).then(() => true, () => false))) marked35 = false;
+  }
+  await p21.evaluate(axeSource);
+  const bad35 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const over35 = await p21.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p21.locator("[data-find-run]").getByRole("button", { name: "Previous" }).click();
+  await p21.locator("[data-find-run-at]", { hasText: `found place ${k35 - 1} of ${n35}` }).waitFor();
+  await p21.locator("[data-find-run]").getByRole("button", { name: "Close" }).click();
+  const gone35 = [await p21.locator("[data-find-run]").count(), await p21.evaluate(() => sessionStorage.getItem("soj:find-run"))];
+  if (!m35 || !moved35 || !marked35 || gone35[0] !== 0 || gone35[1] !== null || bad35.length || over35 > 0) { failures++; console.log(`✗ Stepping through found places: "${at35}" to ${k35} of ${n35} moved chapter ${moved35} marked ${marked35} gone ${JSON.stringify(gone35)} axe ${bad35.map((v) => v.id).join(",")} overflow ${over35}`); }
+  else console.log(`✓ "${at35}": Next steps through the found places into the next chapter (to ${k35} of ${n35}), each marked; Previous steps back; Close ends it (axe clean, no sideways scroll at 375px)`);
   if (marks30.length !== 6 || !marks30.every((m) => m === "manuscript arrives") || elsewhere30 !== 6 || bad30.length || left30 !== null || here30.length !== 6 || !here30.every((m) => m === "the reading room")) { failures++; console.log(`✗ Find in this work's marks: ${JSON.stringify(marks30)} (${elsewhere30} on the page) here ${JSON.stringify(here30)} left ${left30} axe ${bad30.map((v) => v.id).join(",")}`); }
   else console.log(`✓ The paragraph a find opens marks its ${marks30.length} places for a moment, then clears; a hit in this chapter marks too (axe clean)`);
   await p21.goto(`${BASE}/works/placeholder-work-three/proof`);
