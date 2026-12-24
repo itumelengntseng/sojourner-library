@@ -1368,6 +1368,24 @@ await axeCheck("375px reading room gate just returned");
   const want32 = ["zebra", "the reading room", "Manuscript ARRIVES", "Clear recent searches"];
   if (JSON.stringify(recent32) !== JSON.stringify(want32) || moved32[0] !== "the reading room" || moved32[1] !== "zebra" || gone32[0] !== 0 || gone32[1] !== null || gone32[2] !== "find-in-work" || bad32.length) { failures++; console.log(`✗ Find in this work's recent searches: ${JSON.stringify(recent32)} then ${JSON.stringify(moved32)} gone ${JSON.stringify(gone32)} axe ${bad32.map((v) => v.id).join(",")}`); }
   else console.log(`✓ Find in this work offers the last searches as taps (kept in this browser), a tap searches again, and Clear removes them (axe clean)`);
+  // L33: "/" opens the contents with the cursor in "Find in this work"; a "/" typed in the box stays text; Esc closes; the Keys card lists it
+  await p21.keyboard.press("Escape");
+  await p21.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
+  const shut33 = await p21.evaluate(() => !document.querySelector("details")?.open);
+  await p21.keyboard.press("/");
+  await p21.waitForFunction(() => document.activeElement?.id === "find-in-work");
+  const open33 = await p21.evaluate(() => !!document.activeElement?.closest("details[open]"));
+  await p21.keyboard.type("a/");
+  const typed33 = await p21.getByRole("searchbox", { name: "Find in this work" }).inputValue();
+  await p21.evaluate(axeSource);
+  const bad33 = (await p21.evaluate(async () => await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  await p21.keyboard.press("Escape");
+  const back33 = await p21.evaluate(() => [!document.querySelector("details")?.open, document.activeElement?.tagName]);
+  await p21.getByRole("button", { name: /Keys/ }).click();
+  const card33 = ((await p21.locator("dialog[open]").textContent()) ?? "");
+  await p21.keyboard.press("Escape");
+  if (!shut33 || !open33 || !typed33.endsWith("a/") || back33[0] !== true || back33[1] !== "SUMMARY" || !card33.includes("Find in this work") || bad33.length) { failures++; console.log(`✗ "/" for Find in this work: shut ${shut33} open ${open33} typed "${typed33}" back ${JSON.stringify(back33)} card ${card33.includes("Find in this work")} axe ${bad33.map((v) => v.id).join(",")}`); }
+  else console.log(`✓ "/" opens the contents with the cursor in Find in this work, a "/" in the box is typed, Esc closes back to Contents, and the Keys card lists it (axe clean)`);
   if (said27 !== "“Manuscript ARRIVES” is in 40 paragraphs across 4 chapters." || hits27 !== 40 || !h27.includes("Chapter 3") || bad27.length || over27 > 0) { failures++; console.log(`✗ Find in this work: "${said27}" ${hits27} hits, heading "${h27}" axe ${bad27.map((v) => v.id).join(",")} overflow ${over27}`); }
   else console.log(`✓ Find in this work: "${said27}"; a hit opens chapter 3 at paragraph 5 with focus there; the proof copy finds too (axe clean, no sideways scroll at 375px)`);
   // L28: the Writer's Room finds a phrase across every work, with its sentence; each place opens in the proof copy at the paragraph

@@ -46,3 +46,26 @@ describe("C66 the keys card mentions the Contents extras", async () => {
     expect(shortcutsFor(true).some((s) => /bookmark/i.test(s.label))).toBe(false);
   });
 });
+
+describe("L33 '/' finds in this work", () => {
+  it("maps '/' to find, in the proof copy too, and not with Ctrl/Alt/Meta", () => {
+    expect(actionForKey({ key: "/" }, false)).toBe("find");
+    expect(actionForKey({ key: "/" }, true)).toBe("find");
+    expect(actionForKey({ key: "/", ctrlKey: true }, false)).toBeNull();
+    expect(actionForKey({ key: "/", metaKey: true }, true)).toBeNull();
+    expect(actionForKey({ key: "?" }, false)).toBe("help");
+  });
+  it("the keys card lists it, in the proof copy too", () => {
+    for (const proof of [false, true]) {
+      const f = shortcutsFor(proof).find((s) => s.action === "find");
+      expect(f?.keys).toEqual(["/"]);
+      expect(f?.label).toContain("Find in this work");
+    }
+  });
+  it("opens the contents and puts the cursor in the find box, and the box names its key", () => {
+    const src = readFileSync(new URL("../components/ReaderView.tsx", import.meta.url), "utf8");
+    expect(src).toMatch(/a === "find"[\s\S]{0,400}open = true[\s\S]{0,300}#find-in-work[\s\S]{0,120}focus\(\)/);
+    const box = readFileSync(new URL("../components/FindInWork.tsx", import.meta.url), "utf8");
+    expect(box).toContain('aria-keyshortcuts="/"');
+  });
+});

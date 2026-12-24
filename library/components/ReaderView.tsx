@@ -265,6 +265,14 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     if (a === "prevPage") turnPage(-1);
     else if (a === "nextPage") turnPage(1);
     else if (a === "contents" && contentsRef.current) contentsRef.current.open = !contentsRef.current.open;
+    else if (a === "find" && contentsRef.current) {
+      // L33: "/" opens the contents with the cursor in "Find in this work".
+      contentsRef.current.open = true;
+      contentsOpener.current = contentsRef.current.querySelector("summary");
+      const box = contentsRef.current.querySelector<HTMLInputElement>("#find-in-work");
+      box?.focus();
+      box?.select();
+    }
     else if (a === "layout") updateSettings({ layout: settings.layout === "paged" ? "scroll" : "paged" });
     else if (a === "larger" && settings.fontSize < FONT_MAX) updateSettings({ fontSize: settings.fontSize + 1 });
     else if (a === "smaller" && settings.fontSize > FONT_MIN) updateSettings({ fontSize: settings.fontSize - 1 });

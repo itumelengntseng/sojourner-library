@@ -37,7 +37,7 @@ export function FindInWork({ slug, proof, base, here, onHere }: { slug: string; 
     <form role="search" aria-label="Find in this work" onSubmit={submit} className="mb-2 border-b border-timber-dark/60 px-2 pb-2">
       <label htmlFor="find-in-work" className="mb-1 block text-sandstone">Find in this work</label>
       <span className="flex gap-2">
-        <input ref={input} id="find-in-work" type="search" value={text} maxLength={FIND_MAX_CHARS} autoComplete="off" onChange={(e) => setText(e.target.value)}
+        <input ref={input} id="find-in-work" type="search" aria-keyshortcuts="/" value={text} maxLength={FIND_MAX_CHARS} autoComplete="off" onChange={(e) => setText(e.target.value)}
           className="min-w-0 flex-1 rounded border border-sandstone/40 bg-ink/40 px-2 py-1 text-paper" />
         <button type="submit" disabled={busy} className="rounded border border-lamplight/50 px-2 py-1 uppercase tracking-wider text-lamplight hover:bg-timber/40">Find</button>
       </span>
