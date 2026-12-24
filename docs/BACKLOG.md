@@ -200,7 +200,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL69 (24 Dec) On the reading page, the "/" key opens Contents with the cursor in "Find in this book" (signed-in readers), so a reader on a keyboard can search without hunting for the drawer. Acceptance: not while typing in a field; Esc closes as now; the page's key help says so; axe clean.
 - [x] L33 (24 Dec) In the Library's reading room, "/" puts the cursor in "Find in this work" (opening Contents), and the reading room's Keys help lists it. Acceptance: the reader-keys rules (not while typing; off in a dialog); unit tests on the key map; QA step.
 - [x] CL70 (24 Dec) The desk's "Find across the books" says, above the lines, how many times the words stand in each book ("Placeholder Edition 120 · Placeholder Edition Two 120"), so Itu sees at a glance where a word lives. Acceptance: desk-only; every book with a hit, in shelf order, from the full count rather than the 200 lines; in the download's count row too.
-- [ ] QA108 QA pass across both houses after CL69, L33 and CL70.
+- [x] QA108 (24 Dec) QA pass across both houses after CL69, L33 and CL70.
+
+### Proposals, run 41 (24 Dec; each adds something a reader or Itu can use)
+- [ ] L34 The Writer's Room's "Find across your works" says, under the count, how many times the words stand in each work with a hit ("Placeholder Work One 40 · Placeholder Work Three 12"), as Chainline's desk does (CL70). Acceptance: owner-only; from the full count, not the lines shown; in the work order of the shelf; in the download's count rows too; not shown when looking in one work; unit tests; QA step.
+- [ ] CL71 After a reader opens a page from "Find in this book" (CL62), the reading page offers "Found 2 of 5 · Previous · Next" under the running head, stepping through the found pages without reopening Contents, each marked as CL68 does. Acceptance: only the pages that search found (those the reader may open); goes away with Close or a new page turn outside the list; keyboard reachable; axe clean at 375px.
+- [ ] L35 In the Library's reading room, after a find opens a paragraph, "Found 2 of 40 · Previous · Next" steps through the found places (across chapters, opening the next chapter at its paragraph), each marked for a moment (L30). Acceptance: the same word rules; nothing saved; Close; unit tests; QA step.
+- [ ] QA109 QA pass across both houses after L34, CL71 and L35.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

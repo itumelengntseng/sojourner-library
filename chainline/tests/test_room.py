@@ -674,6 +674,8 @@ def pages_check(base, slug, b_pages):
         gp.keyboard.type("ab/")
         sl_typed, sl_open = gp.input_value("#findt"), gp.is_visible("#tocbox")
         sl_keys, sl_short = gp.inner_text("#findkey"), gp.get_attribute("#toc", "aria-keyshortcuts")
+        if SHOTS:
+            gp.screenshot(path=str(Path(SHOTS) / "reader-slash-opens-find.png"))
         gp.add_script_tag(content=axe)
         res_sl = gp.evaluate("""async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         gp.keyboard.press("Escape")
