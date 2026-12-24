@@ -520,6 +520,34 @@ def pages_check(base, slug, b_pages):
               dfc_shown and dfc_msg.startswith("“manuscript” is found ") and " in Placeholder Edition Two, Placeholder chapter 2" in dfc_msg
               and dfc_rows and all("Placeholder chapter 2" in r for r in dfc_rows) and "Placeholder Edition Two, Placeholder chapter 2;" in dfc_file[-1]
               and dfc_reset == "" and dfc_gone and not res_dfc and dfc_over <= 0, f"{dfc_shown} {dfc_msg!r} {dfc_rows[:2]} {dfc_file[-1:]} reset {dfc_reset!r} gone {dfc_gone} axe {res_dfc} overflow {dfc_over}")
+        # CL81: a chapter count is a tap that looks again in just that book and chapter
+        pg.select_option("#dfb", "")
+        pg.fill("#dft", "manuscript")
+        pg.click("#dff button[type=submit]")
+        pg.wait_for_selector("#dfch button[data-dfgo='placeholder-edition-two'][data-ch='2']")
+        go = pg.locator("#dfch button[data-dfgo='placeholder-edition-two'][data-ch='2']")
+        go_name, go_text = go.get_attribute("aria-label"), go.inner_text()
+        go_n = int(go_text.rsplit("·", 1)[1])
+        go.focus()
+        pg.keyboard.press("Enter")
+        pg.wait_for_function("document.querySelector('#dfmsg').textContent.includes('in Placeholder Edition Two, Placeholder chapter 3')")
+        go_msg = pg.inner_text("#dfmsg")
+        go_sel = (pg.input_value("#dfb"), pg.input_value("#dfc"))
+        go_rows = pg.eval_on_selector_all("#dfres tr", "e => e.map(r => r.cells[0].innerText)")
+        go_focus = pg.evaluate("document.activeElement && document.activeElement.id")
+        pg.add_script_tag(content=axe)
+        res_go = pg.evaluate("""async () => (await axe.run('#dff', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        go_over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        with pg.expect_download() as dl_go:
+            pg.click("#dfcsv")
+        go_file = Path(dl_go.value.path()).read_text(encoding="utf-8-sig").splitlines()
+        check("each chapter count on the desk's find is a tap that looks again in just that book and chapter: the count names it, the download follows (CL81; keyboard, axe clean, no sideways scroll at 375px)",
+              go_text.startswith("Placeholder chapter 3 · ") and go_name == f"{go_text}: find in Placeholder Edition Two, Placeholder chapter 3 only"
+              and go_msg.startswith(f"“manuscript” is found {go_n} time") and go_sel == ("placeholder-edition-two", "2")
+              and go_rows and all("Placeholder chapter 3" in r and r.startswith("Placeholder Edition Two") for r in go_rows)
+              and go_focus == "dfmsg" and "in Placeholder Edition Two, Placeholder chapter 3;" in go_file[-1] and not res_go and go_over <= 0,
+              f"{go_text!r} {go_name!r} {go_msg!r} {go_sel} {go_rows[:2]} focus {go_focus} {go_file[-1:]} axe {res_go} overflow {go_over}")
+        pg.fill("#dft", "paragraph 12 of chapter 2")
         pg.select_option("#dfb", "")
         check("the desk's 'Find across the books' lists each book and page with the sentence, the words marked, and downloads the lines (axe clean)",
               df_msg.startswith("“paragraph 12 of chapter 2” is found 2 times in 2 books") and len(df_rows) == 2
@@ -606,8 +634,10 @@ def pages_check(base, slug, b_pages):
         gp.wait_for_selector(f"form[data-goal='{slug}']")
         day3 = gp.evaluate("(() => { const d = new Date(Date.now() + 2 * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })()")
         gp.fill(f"form[data-goal='{slug}'] input", day3)
+        # the day may already be set (QA95 writes it), so wait for the page to be drawn again, not just for Clear
+        gp.evaluate(f"document.querySelector(\"form[data-goal='{slug}']\").dataset.before = '1'")
         gp.click(f"form[data-goal='{slug}'] button[type=submit]")
-        gp.wait_for_selector(f"form[data-goal='{slug}'] button[data-goalclear]")
+        gp.wait_for_function(f"(() => {{ const f = document.querySelector(\"form[data-goal='{slug}']\"); return f && !f.dataset.before && f.querySelector('button[data-goalclear]'); }})()")
         g_line = gp.inner_text(f"form[data-goal='{slug}'] .goalline")
         g_focus = gp.evaluate("document.activeElement && document.activeElement.type")
         if SHOTS:
@@ -2020,7 +2050,8 @@ def main():
         # CL80: per book, the times in each chapter, from the full count, in reading order
         check("the desk's find counts the times in each chapter of each book, from the full count, in reading order",
               all(sum(c["found"] for c in x["chapters"]) == x["found"] and [c["chapter"] for c in x["chapters"]] == sorted((c["chapter"] for c in x["chapters"]), key=lambda t: int(t.split()[-1])) for x in per)
-              and all(x["chapters"] == [{"chapter": "Placeholder chapter 2", "found": 1}] for x in df["per_book"]), f"{[x.get('chapters') for x in per][:2]} {df['per_book'][:1]}")
+              and all(x["chapters"] == [{"chapter": "Placeholder chapter 2", "index": 1, "found": 1}] for x in df["per_book"])
+              and all([c["index"] for c in x["chapters"]] == sorted(c["index"] for c in x["chapters"]) for x in per), f"{[x.get('chapters') for x in per][:2]} {df['per_book'][:1]}")
         # CL67: the desk finds in one book only, and its download follows
         st_one, one_bk = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": other_slug_g})
         st_one_none = call(desk, "/api/desk/find", {"text": "paragraph 12 of chapter 2", "book": "no-such-book"})[0]

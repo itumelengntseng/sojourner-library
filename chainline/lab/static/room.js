@@ -928,7 +928,15 @@ if (page === "desk") {
     // CL80: how many times in each chapter of each book with a hit (from the full count), not when one chapter was chosen
     const chs = d.chapter ? [] : (d.per_book || []).filter(b => (b.chapters || []).length);
     $("#dfch").hidden = !chs.length;
-    $("#dfch").innerHTML = chs.length ? `<p class="sr" id="dfchh">By chapter</p><ul aria-labelledby="dfchh">${chs.map(b => `<li><b>${esc(b.title)}</b>: ${b.chapters.map(c => `<span class="dfbk">${esc(c.chapter)} · ${esc(c.found)}</span>`).join('<span aria-hidden="true">, </span>')}</li>`).join("")}</ul>` : "";
+    // CL81: each chapter count is a tap that looks again in just that book and chapter
+    $("#dfch").innerHTML = chs.length ? `<p class="sr" id="dfchh">By chapter</p><ul aria-labelledby="dfchh">${chs.map(b => `<li><b>${esc(b.title)}</b>: ${b.chapters.map(c => `<button type="button" class="dfbk dfgo" data-dfgo="${esc(b.book)}" data-ch="${esc(c.index)}" aria-label="${esc(c.chapter)} · ${esc(c.found)}: find in ${esc(b.title)}, ${esc(c.chapter)} only">${esc(c.chapter)} · ${esc(c.found)}</button>`).join('<span aria-hidden="true">, </span>')}</li>`).join("")}</ul>` : "";
+    document.querySelectorAll("#dfch button[data-dfgo]").forEach(bt => bt.onclick = () => {
+      const dfb = $("#dfb");
+      if (![...dfb.options].some(o => o.value === bt.dataset.dfgo)) return;
+      dfb.value = bt.dataset.dfgo; dfb.onchange();
+      $("#dfc").value = bt.dataset.ch;
+      $("#dff").requestSubmit(); $("#dfmsg").setAttribute("tabindex", "-1"); $("#dfmsg").focus();
+    });
     $("#dfres").innerHTML = d.lines.map(l => { const [a, z] = l.at, t = l.sentence;
       return `<tr><td><b>${esc(l.title)}</b><br><span class="by">page ${esc(l.page + 1)} · ${esc(l.chapter)}</span></td><td>${esc(t.slice(0, a))}<mark>${esc(t.slice(a, z))}</mark>${esc(t.slice(z))}</td></tr>`; }).join("");
     $("#dfcsv").hidden = !n; $("#dfcsv").dataset.text = text; $("#dfcsv").dataset.book = one; $("#dfcsv").dataset.chapter = ch;
