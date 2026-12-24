@@ -265,3 +265,22 @@ export function stepFindRun(run: FindRun, d: -1 | 1): FindRun | null {
 export function findRunLabel(run: FindRun): string {
   return `“${run.query.split(/\s+/).filter(Boolean).join(" ")}”: found place ${run.i + 1} of ${run.hits.length}`;
 }
+
+// ── L38: a line opened from the Writer's Room's "Find across your works" starts the run over that work's places ─
+
+/** The run over one work's places from the Writer's Room's lines (one per paragraph, in reading order), standing at
+ *  the line opened; null if that line isn't there. */
+export function roomFindRun(query: string, lines: RoomFindLine[], at: number): FindRun | null {
+  const opened = lines[at];
+  if (!opened) return null;
+  const hits: { position: number; paragraph: number }[] = [];
+  const seen = new Set<string>();
+  for (const l of lines) {
+    if (l.slug !== opened.slug) continue;
+    const k = `${l.position}:${l.paragraph}`;
+    if (seen.has(k)) continue;
+    seen.add(k); hits.push({ position: l.position, paragraph: l.paragraph });
+  }
+  const i = hits.findIndex((h) => h.position === opened.position && h.paragraph === opened.paragraph);
+  return makeFindRun(opened.slug, query, hits, i);
+}

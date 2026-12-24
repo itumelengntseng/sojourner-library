@@ -37,3 +37,25 @@ describe("L35 stepping through found places", () => {
     for (const b of [">Previous<", ">Next<", ">Close<"]) expect(rv).toContain(b);
   });
 });
+
+describe("L38 a line from Find across your works starts the run over that work's places", async () => {
+  const { roomFindRun } = await import("@/lib/engine/find");
+  const line = (slug: string, position: number, paragraph: number) => ({ slug, title: slug, position, chapter: `Chapter ${position}`, paragraph, sentence: "s", at: [0, 1] as [number, number] });
+  const lines = [line("a", 1, 0), line("a", 1, 0), line("a", 1, 3), line("b", 1, 2), line("a", 2, 1)];
+  it("runs over that work's places only, one per paragraph, in order, standing at the line opened", () => {
+    expect(roomFindRun("road", lines, 2)).toEqual({ slug: "a", query: "road", hits: [[1, 0], [1, 3], [2, 1]], i: 1 });
+    expect(roomFindRun("road", lines, 1)?.i).toBe(0);
+    expect(roomFindRun("road", lines, 3)).toEqual({ slug: "b", query: "road", hits: [[1, 2]], i: 0 });
+  });
+  it("none for a line that isn't there, or words that can't be found", () => {
+    expect(roomFindRun("road", lines, 9)).toBeNull();
+    expect(roomFindRun("a", lines, 0)).toBeNull();
+  });
+  it("the Writer's Room hands the run and the mark over by this tab's session store when a line is opened", async () => {
+    const { readFileSync } = await import("node:fs");
+    const ui = readFileSync("components/FindAcrossWorks.tsx", "utf8");
+    expect(ui).toContain("onClick={() => handOver(i)}");
+    expect(ui).toContain("window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(run));");
+    expect(ui).not.toContain("localStorage");
+  });
+});

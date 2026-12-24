@@ -1476,6 +1476,20 @@ await axeCheck("375px reading room gate just returned");
   await p21.locator("[data-room-find-lines] a").first().click();
   await p21.waitForURL(/\/works\/placeholder-work-three\/proof\?ch=1&para=0/);
   await p21.waitForFunction(() => document.activeElement?.getAttribute("data-para") === "0");
+  // L38: the line opened starts the found places over that work's lines, with the words marked
+  const run38 = await p21.locator("[data-find-run-at]").first().waitFor({ timeout: 8000 }).then(async () => ((await p21.locator("[data-find-run-at]").textContent()) ?? "").trim(), () => "");
+  const mark38 = await p21.locator("[data-para='0'] [data-find-mark]").first().waitFor({ timeout: 6000 }).then(() => true, () => false);
+  const m38 = /^“manuscript ARRIVES”: found place 1 of (\d+)$/.exec(run38);
+  let next38 = "";
+  if (m38) {
+    await p21.locator("[data-find-run]").getByRole("button", { name: "Next" }).click();
+    await p21.locator("[data-find-run-at]", { hasText: "found place 2 of" }).waitFor({ timeout: 8000 }).catch(() => {});
+    next38 = ((await p21.locator("[data-find-run-at]").textContent()) ?? "").trim();
+    await p21.locator("[data-find-run]").getByRole("button", { name: "Close" }).click();
+  }
+  const url38 = p21.url();
+  if (!m38 || Number(m38[1]) < 2 || !mark38 || !next38.includes("found place 2 of") || /manuscript/i.test(url38)) { failures++; console.log(`✗ A line from Find across your works: run "${run38}" marked ${mark38} next "${next38}" url ${url38}`); }
+  else console.log(`✓ A line from Find across your works starts the found places in the proof copy ("${run38}", words marked), Next steps on; the words stay out of the address`);
   if (!/^“manuscript ARRIVES” is found \d+ times in 3 works; \d+ sentences below\.$/.test(said28) || !first28.startsWith("Placeholder Work One · Chapter 1 · paragraph 1") || marked28 !== "manuscript arrives" || bad28.length || over28 > 0) { failures++; console.log(`✗ Find across your works: "${said28}" first "${first28.slice(0, 80)}" marked "${marked28}" axe ${bad28.map((v) => v.id).join(",")} overflow ${over28}`); }
   else console.log(`✓ The Writer's Room finds a phrase across the works ("${said28}"), the words marked in each sentence; a place opens in the proof copy at its paragraph (axe clean, no sideways scroll at 375px)`);
   // L24: the card's On loan now says the same under that loan

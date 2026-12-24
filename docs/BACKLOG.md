@@ -220,8 +220,8 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] CL75 (24 Dec) The desk's "Find across the books", with one book chosen, can be narrowed to one chapter of it ("Every chapter / <chapter>"), as the Writer's Room does (L36). Acceptance: desk-only; the count names the chapter; the download follows; an unknown chapter is refused.
 - [x] QA111 (24 Dec) QA pass across both houses after L37, CL74 and CL75.
 
-### Ideas for run 44 (not started; each adds something a reader or Itu can use)
-- L38 A line opened from the Writer's Room's "Find across your works" starts the proof copy's found-places bar (L35) over that work's places from the search, so Itu can step through every use of a word in a work without going back to the list. Acceptance: owner-only; the run is kept in this tab only; the words stay out of the address; unit tests; QA step.
+### Proposals, run 44 (24 Dec; each adds something a reader or Itu can use)
+- [x] L38 (24 Dec) A line opened from the Writer's Room's "Find across your works" starts the proof copy's found-places bar (L35) over that work's places from the search, so Itu can step through every use of a word in a work without going back to the list. Acceptance: owner-only; the run is kept in this tab only; the words stay out of the address; unit tests; QA step.
 - CL76 "Find in this book" in Contents can be narrowed to the chapter the reader is in ("This chapter only"), for a reader looking back for a name they just met. Acceptance: only pages that reader may open; one search against the hourly limit as now; the count names the chapter; axe clean at 375px.
 - QA112 QA pass across both houses after L38 and CL76.
 

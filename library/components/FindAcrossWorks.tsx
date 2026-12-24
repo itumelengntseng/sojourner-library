@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { findAcrossWorksAction } from "@/app/writers-room/actions";
-import { FIND_MAX_CHARS, roomFindCsv, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
+import { FIND_MARK_KEY, FIND_MAX_CHARS, FIND_RUN_KEY, roomFindCsv, roomFindRun, roomFindFilename, roomFindPerWork, roomFindSummary, type RoomFindResult } from "@/lib/engine/find";
 
 export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title: string; chapters?: { position: number; title: string }[] }[] }) {
   const [text, setText] = useState("");
@@ -32,6 +32,16 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
     a.href = URL.createObjectURL(new Blob([roomFindCsv(found.query, found.result)], { type: "text/csv;charset=utf-8" }));
     a.download = name; document.body.append(a); a.click(); a.remove();
     setSaid(`Downloaded ${name}: ${found.result.lines.length} line${found.result.lines.length === 1 ? "" : "s"}.`);
+  };
+  // L38: opening a line starts the proof copy's found places over that work's lines, and marks the words there
+  // (this tab only, by its session store; the words never go into the address)
+  const handOver = (i: number) => {
+    if (!found) return;
+    try {
+      const run = roomFindRun(found.query, found.result.lines, i), l = found.result.lines[i];
+      if (run) window.sessionStorage.setItem(FIND_RUN_KEY, JSON.stringify(run));
+      window.sessionStorage.setItem(FIND_MARK_KEY, JSON.stringify({ slug: l.slug, position: l.position, paragraph: l.paragraph, query: found.query }));
+    } catch { /* private mode: the place still opens */ }
   };
   return (
     <form role="search" aria-label="Find across your works" onSubmit={submit} className="font-sans text-sm">
@@ -75,7 +85,7 @@ export function FindAcrossWorks({ works = [] }: { works?: { slug: string; title:
         <ol data-room-find-lines className="mt-2 divide-y divide-timber-dark/60">
           {lines.map((l, i) => (
             <li key={i} className="py-2">
-              <Link href={`/works/${l.slug}/proof?ch=${l.position}&para=${l.paragraph}`} className="text-lamplight underline underline-offset-2 hover:text-ember">
+              <Link href={`/works/${l.slug}/proof?ch=${l.position}&para=${l.paragraph}`} onClick={() => handOver(i)} className="text-lamplight underline underline-offset-2 hover:text-ember">
                 {l.title}<span className="text-sandstone"> · {l.chapter} · paragraph {l.paragraph + 1}</span>
               </Link>
               <p className="mt-1 font-serif text-base text-paper">{l.sentence.slice(0, l.at[0])}<mark className="bg-transparent font-semibold text-lamplight underline underline-offset-2">{l.sentence.slice(l.at[0], l.at[1])}</mark>{l.sentence.slice(l.at[1])}</p>
