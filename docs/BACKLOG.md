@@ -206,7 +206,13 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L34 (24 Dec) The Writer's Room's "Find across your works" says, under the count, how many times the words stand in each work with a hit ("Placeholder Work One 40 · Placeholder Work Three 12"), as Chainline's desk does (CL70). Acceptance: owner-only; from the full count, not the lines shown; in the work order of the shelf; in the download's count rows too; not shown when looking in one work; unit tests; QA step.
 - [x] CL71 (24 Dec) After a reader opens a page from "Find in this book" (CL62), the reading page offers "Found 2 of 5 · Previous · Next" under the running head, stepping through the found pages without reopening Contents, each marked as CL68 does. Acceptance: only the pages that search found (those the reader may open); goes away with Close or a new page turn outside the list; keyboard reachable; axe clean at 375px.
 - [x] L35 (24 Dec) In the Library's reading room, after a find opens a paragraph, "Found 2 of 40 · Previous · Next" steps through the found places (across chapters, opening the next chapter at its paragraph), each marked for a moment (L30). Acceptance: the same word rules; nothing saved; Close; unit tests; QA step.
-- [ ] QA109 QA pass across both houses after L34, CL71 and L35.
+- [x] QA109 (24 Dec) QA pass across both houses after L34, CL71 and L35.
+
+### Ideas for run 42 (not started; each adds something a reader or Itu can use)
+- CL72 The reading page's found-pages bar (CL71) answers to keys while it shows: "n" next found page, "Shift+N" previous, and the key help says so. Acceptance: not while typing; off with the bar; axe clean.
+- L36 The Writer's Room's "Find across your works" lines can be narrowed to one chapter of the chosen work ("Look in: <work> · Every chapter / <chapter>"), for checking a word inside a chapter being revised. Acceptance: owner-only; the download follows; the count names the chapter; unit tests; QA step.
+- CL73 "Find in your books" on the shelf (CL63) shows, under each book, the first two chapters where the words stand ("in Placeholder chapter 1, Placeholder chapter 3"), so a reader can tell where to look before opening it. Acceptance: only pages that reader may open; no book text; the hourly limit as now; axe clean at 375px.
+- QA110 QA pass across both houses after CL72, L36 and CL73.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
