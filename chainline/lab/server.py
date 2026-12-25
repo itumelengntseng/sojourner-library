@@ -2471,7 +2471,24 @@ def backup_status(now=None):
     if not isinstance(b, dict) or not isinstance(b.get("at"), int):
         return {"last": None, "stale": True, "days": BACKUP_STALE_DAYS}
     last = {k: b[k] for k in ("at", "files", "bytes", "with_key") if k in b}
-    return {"last": last, "stale": now - b["at"] > BACKUP_STALE_DAYS * 86400, "days": BACKUP_STALE_DAYS}
+    ck = b.get("checked")  # CL89: set by check-backup on this same zip; a newer backup starts without it
+    checked = {"at": ck["at"], "ok": bool(ck.get("ok"))} if isinstance(ck, dict) and isinstance(ck.get("at"), int) else None
+    return {"last": last, "checked": checked,
+            "stale": now - b["at"] > BACKUP_STALE_DAYS * 86400, "days": BACKUP_STALE_DAYS}
+
+
+def record_check(src, ok):
+    """CL89: when check-backup has just checked the newest backup this room made (same file name and
+    size as the note backup wrote), note when and whether it restores, for the desk. Nothing else is
+    kept: no reader data, no paths. Any other zip (an older backup, one from another room) changes
+    nothing. Returns True when the note was updated."""
+    src = Path(src)
+    b = load("backup.json", None) if DATA.exists() else None
+    if not isinstance(b, dict) or not src.is_file() or src.name != b.get("name") or src.stat().st_size != b.get("bytes"):
+        return False
+    with LOCK:
+        save("backup.json", {**b, "checked": {"at": int(time.time()), "ok": bool(ok)}})
+    return True
 
 
 def check_backup(src, key_file=None):
@@ -2658,6 +2675,8 @@ def main():
         sys.exit(0 if ok else 1)
     if args.cmd == "check-backup":
         ok, lines = check_backup(args.zip, args.key)
+        if record_check(args.zip, ok):
+            lines.append("This is the newest backup from this room: the desk now shows it as checked.")
         print("\n".join(lines))
         sys.exit(0 if ok else 1)
     if args.cmd == "backup":

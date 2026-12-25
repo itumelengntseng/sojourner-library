@@ -387,6 +387,22 @@ def pages_check(base, slug, b_pages):
         check("the desk's Backups line says when the last backup was made, with its files and size (CL88; axe clean)",
               bk_line.startswith("Last backup: today ") and " files, " in bk_line and ("KB" in bk_line or "MB" in bk_line)
               and "more than" not in bk_line and not res_bk, f"{bk_line!r} {res_bk}")
+        # CL89: a check that failed is shown plainly (the API's answer is stood in for, then the real desk comes back)
+        fake = {"last": {"at": int(time.time()) - 60, "files": 9, "bytes": 20000, "with_key": False},
+                "checked": {"at": int(time.time()) - 30, "ok": False}, "stale": False, "days": 2}
+        pg.route("**/api/desk/backup", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(fake)))
+        pg.reload(wait_until="networkidle")
+        pg.wait_for_selector("#work:not([hidden]) #readers tr")
+        pg.wait_for_function("document.querySelector('#bkline').textContent.includes('Checked')")
+        bk_fail = pg.inner_text("#bkline")
+        bk_warn = pg.evaluate("!!document.querySelector('#bkline .warn')")
+        pg.unroute("**/api/desk/backup")
+        pg.reload(wait_until="networkidle")
+        pg.wait_for_selector("#work:not([hidden]) #readers tr")
+        pg.wait_for_selector("#pulse .pulse")
+        check("the desk's Backups line says whether the newest backup was checked, and a failed check plainly (CL89)",
+              ("Not checked yet" in bk_line or "Checked today" in bk_line)
+              and "Checked today" in bk_fail and "can't be restored as it is" in bk_fail and bk_warn, f"{bk_line!r} {bk_fail!r}")
         now_line = pg.inner_text("#pulsenow")
         strips = pg.evaluate("document.querySelectorAll('#pulse .strip.weeks span').length")
         spoken = pg.inner_text("#pulse .pulse ol.sr") if pg.query_selector("#pulse .pulse ol.sr") else ""
@@ -1108,12 +1124,13 @@ def backup_check_check(room, py, tmp):
     def tree():
         h = hashlib.sha256()
         for f in sorted((room / "data").rglob("*")):
-            if f.is_file():
+            if f.is_file() and f.name != "backup.json":  # CL89: the desk's note may record the check
                 h.update(str(f.relative_to(room)).encode()); h.update(f.read_bytes())
         return h.hexdigest()
 
     def srv(*a):
         return subprocess.run([py, "lab/server.py", *a], cwd=room, capture_output=True, text=True)
+    note = lambda: json.loads((room / "data" / "backup.json").read_text())
     bdir = tmp / "backups"
     srv("backup", str(bdir))
     srv("backup", str(bdir / "with-key"), "--with-key")
@@ -1153,6 +1170,28 @@ def backup_check_check(room, py, tmp):
           r_keyed.returncode == 0 and "Master key in this backup: it unlocks the first page of every book." in r_keyed.stdout
           and r_offline.returncode == 0 and "from the file you gave: it unlocks" in r_offline.stdout
           and r_wrong.returncode == 1 and "isn't this room's key" in r_wrong.stdout, r_wrong.stdout[-200:])
+    # CL89: the desk says whether the newest backup was checked; an older zip, or a newer backup, says nothing yet
+    st_keyed = note().get("checked")
+    newer = tmp / "backups-89"
+    srv("backup", str(newer))
+    st_new = {"checked": note().get("checked")}
+    nz = next(newer.glob("*.zip"))
+    r_old = srv("check-backup", str(plain))
+    st_old = {"checked": note().get("checked")}
+    r_fail = srv("check-backup", str(nz), "--key", str(wrong))
+    st_fail = {"checked": note().get("checked")}
+    r_pass = srv("check-backup", str(nz))
+    n_pass = note()
+    st_pass = {"checked": n_pass.get("checked")}
+    readers_txt = json.dumps(n_pass)
+    check("the desk's Backups line says whether the newest backup was checked, and how it went (CL89)",
+          isinstance(st_keyed, dict) and st_keyed.get("ok") is True and "the desk now shows it as checked" in r_keyed.stdout
+          and st_new["checked"] is None and st_old["checked"] is None and "desk now shows" not in r_old.stdout
+          and st_fail["checked"] and st_fail["checked"]["ok"] is False and r_fail.returncode == 1
+          and st_pass["checked"]["ok"] is True and r_pass.returncode == 0
+          and set(n_pass) == {"at", "files", "bytes", "with_key", "name", "checked"} and set(n_pass["checked"]) == {"at", "ok"}
+          and not any(r["email"] in readers_txt or r["name"] in readers_txt for r in readers.values()),
+          f"{st_keyed} {st_new.get('checked')} {st_old.get('checked')} {st_fail.get('checked')} {st_pass.get('checked')}")
     check("a damaged, cut-short or foreign zip is refused plainly",
           r_dmg.returncode == 1 and "can't be restored" in r_dmg.stdout and "Traceback" not in r_dmg.stderr
           and r_trunc.returncode == 1 and "can't be restored" in r_trunc.stdout and "Traceback" not in r_trunc.stderr
@@ -2546,7 +2585,7 @@ def main():
         check("the desk says when the last backup was made and how big it was, warns when it's old or missing, and the note holds nothing about readers",
               st_b0 == 200 and b0["last"] is None and b0["stale"] and st_ba == 401
               and st_b1 == 200 and b1["last"]["files"] > 5 and b1["last"]["bytes"] > 0 and not b1["stale"] and b1["last"]["with_key"] is False
-              and st_b2 == 200 and b2["stale"] and set(note) == {"at", "files", "bytes", "with_key", "name"}
+              and b1["checked"] is None and st_b2 == 200 and b2["stale"] and set(note) == {"at", "files", "bytes", "with_key", "name"}
               and not any(r["email"] in note_txt or r["name"] in note_txt for r in rs_now.values()),
               f"{b0} {b1} {b2.get('stale')}")
         call(desk, "/api/desk/reader-note", {"id": two["id"], "text": "Placeholder note for the second reader."})  # CL39, seen in the browser

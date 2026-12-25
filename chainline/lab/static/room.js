@@ -815,6 +815,9 @@ if (page === "desk") {
     $("#bkline").innerHTML = bk.last
       ? `Last backup: ${esc(bkAt(bk.last.at))}, ${esc(bk.last.files)} file${bk.last.files === 1 ? "" : "s"}, ${esc(bkb(bk.last.bytes || 0))}${bk.last.with_key ? " · with the master key (keep that zip offline)" : ""}.`
         + (bk.stale ? ` <span class="warn">That is more than ${esc(bk.days)} days ago: make one now.</span>` : "")
+        + (bk.checked ? (bk.checked.ok ? ` Checked ${esc(bkAt(bk.checked.at))}: it restores.`
+            : ` <span class="warn">Checked ${esc(bkAt(bk.checked.at))}: it can't be restored as it is. Make a new backup and check that one.</span>`)
+          : ` Not checked yet: run <code>python lab/server.py check-backup &lt;zip&gt;</code> on it.`)  // CL89
       : `<span class="warn">No backup has been made from this room yet.</span> Make one with <code>python lab/server.py backup &lt;folder&gt;</code>.`;
     const pl = await api("/api/desk/pulse");
     const pd = pl.data || {}, starts = pd.week_starts || [];
