@@ -289,7 +289,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 57 (25 Dec; each adds something a reader or Itu can use)
 - [x] CL90 (25 Dec) "Your room" lists the reader's quote cards: this month's count and how many are left, and the newest 20 cards by book, page and chapter, each opening its page (the room keeps where a card came from, never its words). Acceptance: signed-in reader only; no quote text stored or shown; a page a re-import took away is skipped; axe clean at 375px; tests.
 - [x] L51 (25 Dec) "Check a backup" can put one work's manuscript from the backup into "Shelve a manuscript" (for a work changed since, not in the shelves, or any work), so Itu restores it through the import preview he already knows: nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the preview shows what the re-import would change; unit tests; QA step.
-- [ ] QA125 QA pass across both houses after CL90 and L51.
+- [x] QA125 (25 Dec) QA pass across both houses after CL90 and L51.
+
+### Proposals, run 58 (25 Dec; each adds something a reader or Itu can use)
+- [ ] CL91 The desk's One reader view lists that reader's quote cards (book, page, chapter, when; the newest 20), not only the count, so Itu sees which passages a reader is sharing before deciding on a pause. Acceptance: desk-only; no quote words (the room never kept them); a page a re-import took away is skipped; axe clean at 375px; tests.
+- [ ] L52 "Check a backup" also compares the backup's family wall and timeline with the copies in use (people, places and events then and now; which names were added or are gone), so Itu knows whether the atlas changed since. Acceptance: owner-only; read in the browser only; names and counts only, no notes or descriptions; unit tests; QA step.
+- [ ] QA126 QA pass across both houses after CL91 and L52.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
