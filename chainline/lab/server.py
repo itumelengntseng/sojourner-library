@@ -448,6 +448,10 @@ class Handler(BaseHTTPRequestHandler):
                                     "holdings": {b["slug"]: holding(v, b["slug"]) for b in ROOM.shelf},
                                     "status": v["status"], "devices": len(v["devices"]), "pattern": marks.chain_gaps(v["code"])}
                                    for k, v in rs.items()])
+        if path == "/api/desk/backup":
+            if not self.is_desk():
+                return self.send(401, {"error": "desk"})
+            return self.send(200, backup_status())
         if path == "/api/desk/pulse":
             if not self.is_desk():
                 return self.send(401, {"error": "desk"})
@@ -2450,7 +2454,24 @@ def backup(folder, with_key=False):
         os.chmod(name, 0o600)
     except OSError:
         pass
+    # CL88: a small note for the desk (when, how many files, how big; nothing about readers)
+    with LOCK:
+        save("backup.json", {"at": int(time.time()), "files": n, "bytes": name.stat().st_size,
+                             "with_key": bool(with_key), "name": name.name})
     return f"Backed up {n} files to {name}" + ("" if with_key else " (without the master key).")
+
+
+BACKUP_STALE_DAYS = 2
+
+
+def backup_status(now=None):
+    """CL88: the desk's backup line. The newest backup this room made, and whether it is too old."""
+    now = now or time.time()
+    b = load("backup.json", None)
+    if not isinstance(b, dict) or not isinstance(b.get("at"), int):
+        return {"last": None, "stale": True, "days": BACKUP_STALE_DAYS}
+    last = {k: b[k] for k in ("at", "files", "bytes", "with_key") if k in b}
+    return {"last": last, "stale": now - b["at"] > BACKUP_STALE_DAYS * 86400, "days": BACKUP_STALE_DAYS}
 
 
 def check_backup(src, key_file=None):

@@ -379,6 +379,14 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_selector("#work:not([hidden]) #readers tr")
         look("/desk", "desk (open)", "#work:not([hidden]) #readers tr")
         pg.wait_for_selector("#pulse .pulse")
+        bk_line = pg.inner_text("#bkline")
+        if SHOTS:
+            pg.locator("section:has(#bkline)").screenshot(path=str(Path(SHOTS) / "desk-backups.png"))
+        pg.add_script_tag(content=axe)
+        res_bk = pg.evaluate("""async () => (await axe.run('section:has(#bkline)', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        check("the desk's Backups line says when the last backup was made, with its files and size (CL88; axe clean)",
+              bk_line.startswith("Last backup: today ") and " files, " in bk_line and ("KB" in bk_line or "MB" in bk_line)
+              and "more than" not in bk_line and not res_bk, f"{bk_line!r} {res_bk}")
         now_line = pg.inner_text("#pulsenow")
         strips = pg.evaluate("document.querySelectorAll('#pulse .strip.weeks span').length")
         spoken = pg.inner_text("#pulse .pulse ol.sr") if pg.query_selector("#pulse .pulse ol.sr") else ""
@@ -2524,6 +2532,23 @@ def main():
         check("a bad range is refused, a formula stays text, and only the desk downloads",
               bad == [400, 400, 400] and st_anon == 401 and any(r[4] == "'=HYPERLINK(1)" for r in rows[1:]), f"{bad} {st_anon}")
 
+        # CL88: the desk says when the last backup was made, from a note `backup` writes (nothing about readers)
+        st_b0, b0 = call(desk, "/api/desk/backup")
+        st_ba, _ = call(anon, "/api/desk/backup")
+        subprocess.run([py, "lab/server.py", "backup", str(tmp / "desk-backups")], cwd=room, check=True, capture_output=True)
+        st_b1, b1 = call(desk, "/api/desk/backup")
+        note = json.loads((room / "data" / "backup.json").read_text())
+        rs_now = json.loads((room / "data" / "readers.json").read_text())
+        note_txt = json.dumps(note)
+        (room / "data" / "backup.json").write_text(json.dumps({**note, "at": note["at"] - 3 * 86400}))
+        st_b2, b2 = call(desk, "/api/desk/backup")
+        (room / "data" / "backup.json").write_text(json.dumps(note))
+        check("the desk says when the last backup was made and how big it was, warns when it's old or missing, and the note holds nothing about readers",
+              st_b0 == 200 and b0["last"] is None and b0["stale"] and st_ba == 401
+              and st_b1 == 200 and b1["last"]["files"] > 5 and b1["last"]["bytes"] > 0 and not b1["stale"] and b1["last"]["with_key"] is False
+              and st_b2 == 200 and b2["stale"] and set(note) == {"at", "files", "bytes", "with_key", "name"}
+              and not any(r["email"] in note_txt or r["name"] in note_txt for r in rs_now.values()),
+              f"{b0} {b1} {b2.get('stale')}")
         call(desk, "/api/desk/reader-note", {"id": two["id"], "text": "Placeholder note for the second reader."})  # CL39, seen in the browser
         # QA95: a reader partway through with a "Finish by" day, seen at the desk (written directly: their session has ended by now)
         gl = json.loads((room / "data" / "goals.json").read_text(encoding="utf-8")) if (room / "data" / "goals.json").exists() else {}

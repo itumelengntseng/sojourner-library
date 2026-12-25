@@ -806,6 +806,16 @@ if (page === "desk") {
     $("#invites").innerHTML = (iv.data || []).map(i => `<tr><td><b>${esc(i.name)}</b>${i.kind === "reset" ? " · password reset" : ""}<br>${esc(i.email)}</td><td>${esc(new Date(i.exp * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"}))}</td>
       <td><button class="btn small" data-inv="${esc(i.id)}">Cancel<span class="sr"> the invitation for ${esc(i.name)}</span></button></td></tr>`).join("") || `<tr><td colspan="3">No invitations waiting.</td></tr>`;
     document.querySelectorAll("button[data-inv]").forEach(b => b.onclick = async () => { await api("/api/desk/invite/cancel", {id: b.dataset.inv}); load(); });
+    const bk = (await api("/api/desk/backup")).data || {};  // CL88
+    const bkb = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+    const bkAt = t => { const d = new Date(t * 1000), today = new Date(); const yd = new Date(today); yd.setDate(today.getDate() - 1);
+      const tm = d.toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"});
+      return d.toDateString() === today.toDateString() ? `today ${tm}` : d.toDateString() === yd.toDateString() ? `yesterday ${tm}`
+        : `${d.toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"})} ${tm}`; };
+    $("#bkline").innerHTML = bk.last
+      ? `Last backup: ${esc(bkAt(bk.last.at))}, ${esc(bk.last.files)} file${bk.last.files === 1 ? "" : "s"}, ${esc(bkb(bk.last.bytes || 0))}${bk.last.with_key ? " · with the master key (keep that zip offline)" : ""}.`
+        + (bk.stale ? ` <span class="warn">That is more than ${esc(bk.days)} days ago: make one now.</span>` : "")
+      : `<span class="warn">No backup has been made from this room yet.</span> Make one with <code>python lab/server.py backup &lt;folder&gt;</code>.`;
     const pl = await api("/api/desk/pulse");
     const pd = pl.data || {}, starts = pd.week_starts || [];
     const wk = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
