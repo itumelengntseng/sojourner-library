@@ -6,7 +6,11 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 // Playwright is not a project dependency: use the machine's install (`npm i -g playwright` locally).
 const { chromium } = require("playwright");
-const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+// Loading axe also waits (up to 3 s) for the page's <title>: just after a soft navigation or a refresh, Next
+// streams the new <title> in a moment later, and axe could catch the page in between (runs 46 and 48 saw
+// document-title once each, never twice in a row). A page with no title at all still fails after the wait.
+const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8") +
+  ";\nnew Promise(async (done) => { for (let i = 0; i < 60 && !document.title.trim(); i++) await new Promise((t) => setTimeout(t, 50)); done(true); })";
 const BASE = process.env.QA_BASE ?? "http://localhost:3200";
 const WIDTHS = [375, 1280];
 

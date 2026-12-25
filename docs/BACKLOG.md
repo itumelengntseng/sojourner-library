@@ -272,9 +272,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA121 (25 Dec) QA pass across both houses after CL85, CL86 and L47.
 
 ### Proposals, run 54 (25 Dec; each adds something a reader or Itu can use)
-- [ ] CL87 `server.py restore <zip> [--key <file>]` makes the restore drill one step: it runs check-backup first, then unpacks into `data/` only when the room has no data yet (no readers.json), and puts the offline key in place. Acceptance: refuses when data/ already holds readers (never overwrites or deletes reader data); refuses a backup check-backup refuses; the restored room opens and a test reader reads a page; DEPLOY.md uses it; tests.
-- [ ] L48 The Writer's Room's "Send to Chainline" can compare the work with the edition Itu sent last time: he picks that earlier edition file (Markdown, read in the browser only, nothing uploaded) and sees which chapters are new, gone, renamed or reworded (word counts), like Chainline's `--check` (CL85). Acceptance: owner-only; nothing saved on the server; no chapter text shown; unit tests; QA step.
-- [ ] QA122 QA pass across both houses after CL87 and L48.
+- [x] CL87 (25 Dec) `server.py restore <zip> [--key <file>]` makes the restore drill one step: it runs check-backup first, then unpacks into `data/` only when the room has no data yet (no readers.json), and puts the offline key in place. Acceptance: refuses when data/ already holds readers (never overwrites or deletes reader data); refuses a backup check-backup refuses; the restored room opens and a test reader reads a page; DEPLOY.md uses it; tests.
+- [x] L48 (25 Dec) The Writer's Room's "Send to Chainline" can compare the work with the edition Itu sent last time: he picks that earlier edition file (Markdown, read in the browser only, nothing uploaded) and sees which chapters are new, gone, renamed or reworded (word counts), like Chainline's `--check` (CL85). Acceptance: owner-only; nothing saved on the server; no chapter text shown; unit tests; QA step.
+- [x] QA122 (25 Dec) QA pass across both houses after CL87 and L48.
+
+### Proposals, run 55 (25 Dec; each adds something a reader or Itu can use)
+- [ ] CL88 The desk says when the last backup was made and how big it was ("Last backup: today 02:00, 41 files"), from a small note `backup` writes into data/ (no reader data in it), and warns when there's none from the last two days. Acceptance: desk-only; nothing about readers in the note; a room with no backup says so plainly; axe clean at 375px; tests.
+- [ ] L49 The Writer's Room's backup download (C31) gets a check like Chainline's: pick a backup zip and the room says how many works and chapters (and words) it holds and whether each would re-import unchanged (`roundTrips`), read in the browser only. Acceptance: owner-only; nothing uploaded or saved; no chapter text shown; a damaged zip refused plainly; unit tests; QA step.
+- [ ] QA123 QA pass across both houses after CL88 and L49.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
