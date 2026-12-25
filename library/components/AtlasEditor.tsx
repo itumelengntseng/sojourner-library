@@ -5,6 +5,7 @@ import { saveAtlasAction, type AtlasState } from "@/app/writers-room/atlas/actio
 import { checkAtlas, parseForForm, placeholderLine, toAtlasText, type AtlasKind } from "@/lib/atlas";
 import { LineageForm, TimelineForm } from "./AtlasForms";
 import { ATLAS_HANDOFF_KEY, readAtlasHandoff } from "@/lib/backupCheck";
+import { useLeaveGuard } from "@/lib/leaveGuard";
 
 const initial: AtlasState = { ok: false, message: "" };
 
@@ -27,6 +28,14 @@ export function AtlasEditor({ kind, text, works, canSave, placeholdersOnly = fal
     setFromBackup(h.exported ? h.exported.slice(0, 10) : "");
   }, [kind]);
   useEffect(() => { if (fromBackup !== null) note.current?.focus(); }, [fromBackup]);
+  // L56: changes not yet saved are named beside Save, and leaving the page asks first
+  const [saved, setSaved] = useState(text);
+  useEffect(() => { setSaved(text); }, [text]);
+  const lastBody = useRef(body);
+  lastBody.current = body;
+  useEffect(() => { if (state.ok) setSaved(lastBody.current); }, [state]);
+  const dirty = body !== saved;
+  useLeaveGuard(dirty);
   const check = useMemo(() => checkAtlas(kind, body, knownWorks), [kind, body, knownWorks]);
   const count = check.ok ? ("people" in check.value ? `${check.value.people.length} people` : `${check.value.places.length} places · ${check.value.events.length} events`) : null;
   const id = `atlas-${kind}`;
@@ -70,6 +79,7 @@ export function AtlasEditor({ kind, text, works, canSave, placeholdersOnly = fal
           {pending ? "Saving…" : kind === "lineage" ? "Save the family wall" : "Save the timeline"}
         </button>
         <button type="button" onClick={() => setBody(text)} className="font-sans text-sm text-sandstone underline underline-offset-2 hover:text-lamplight">Undo my changes</button>
+        {dirty && !pending && <span data-unsaved className="font-sans text-xs text-ember">Unsaved changes{canSave ? "" : " (this preview can't save them)"}</span>}
         {state.message && (
           <div role="status" className={`font-sans text-sm ${state.ok ? "text-lamplight" : "text-ember"}`}>
             {state.message}

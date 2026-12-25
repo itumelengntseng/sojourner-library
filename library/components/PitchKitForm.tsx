@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { saveKitAction, type KitState } from "@/app/pitch-room/actions";
 import { KIT_LIMITS, loglineWarning, type PitchKit } from "@/lib/pitch";
 import { KIT_HANDOFF_KEY, kitChecks, readKitHandoff } from "@/lib/backupCheck";
+import { kitFormSignature, kitSignature, useLeaveGuard } from "@/lib/leaveGuard";
 
 const initial: KitState = { ok: false, message: "" };
 const field = "w-full rounded border border-sandstone/40 bg-ink/60 px-3 py-2 font-sans text-sm text-paper";
@@ -29,9 +30,18 @@ export function PitchKitForm({ kit: inUse, canSave }: { kit: PitchKit; canSave: 
   }, [inUse.slug]);
   useEffect(() => { if (fromBackup) note.current?.focus(); }, [fromBackup]);
   const putBack = () => { setKit(inUse); setLogline(inUse.logline); setRound((n) => n + 1); setFromBackup(null); };
+  // L56: changes not yet saved are named beside Save, and leaving the page asks first
+  const form = useRef<HTMLFormElement>(null);
+  const [saved, setSaved] = useState(() => kitSignature(inUse));
+  const [current, setCurrent] = useState(saved);
+  const readForm = () => { const f = form.current; if (!f) return null; const d = new FormData(f); return kitFormSignature((n) => d.get(n)); };
+  useEffect(() => { const sig = readForm(); if (sig) setCurrent(sig); }, [round]);
+  useEffect(() => { if (state.ok) { const sig = readForm(); if (sig) { setSaved(sig); setCurrent(sig); } } }, [state]);
+  const dirty = current !== saved;
+  useLeaveGuard(dirty);
   const warn = loglineWarning(logline);
   return (
-    <form key={round} action={action} className="flex flex-col gap-5">
+    <form key={round} ref={form} action={action} onChange={() => { const sig = readForm(); if (sig) setCurrent(sig); }} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={kit.slug} />
       {fromBackup && (
         <div ref={note} tabIndex={-1} role="status" data-kit-from-backup className="rounded-sm border border-lamplight/50 px-3 py-2 font-sans text-xs text-lamplight">
@@ -86,6 +96,7 @@ export function PitchKitForm({ kit: inUse, canSave }: { kit: PitchKit; canSave: 
         <button type="submit" disabled={!canSave || pending} className="rounded bg-lamplight px-4 py-2 font-sans text-sm font-semibold text-ink hover:bg-ember disabled:cursor-not-allowed disabled:opacity-50">
           {pending ? "Saving…" : "Save the kit"}
         </button>
+        {dirty && !pending && <span data-unsaved className="font-sans text-xs text-ember">Unsaved changes{canSave ? "" : " (this preview can't save them)"}</span>}
         {state.message && (
           <div role="status" className={`font-sans text-sm ${state.ok ? "text-lamplight" : "text-ember"}`}>
             {state.message}

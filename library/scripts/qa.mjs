@@ -370,6 +370,37 @@ await page.setViewportSize({ width: 375, height: 900 });
   await page.goto(`${BASE}/writers-room`);
 }
 
+// L56: the kit and atlas editors say "Unsaved changes" and ask before the page is left; saved or untouched, they don't
+{
+  const asked = [];
+  const onDialog = async (d) => { asked.push(d.type()); await d.accept().catch(() => {}); };
+  page.on("dialog", onDialog);
+  await page.goto(`${BASE}/pitch-room/placeholder-work-one/edit`, { waitUntil: "networkidle" });
+  const before = await page.locator("[data-unsaved]").count();
+  await page.locator("textarea[name=synopsis]").fill("QA placeholder synopsis, changed and never saved.");
+  await page.locator("[data-unsaved]").waitFor({ timeout: 5000 }).catch(() => {});
+  const kitNote = await page.locator("[data-unsaved]").innerText().catch(() => "");
+  await page.evaluate(axeSource);
+  const uAxe = (await page.evaluate(async () => await axe.run({ include: [["#main"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  await page.goto(`${BASE}/writers-room/atlas`, { waitUntil: "networkidle" }).catch(() => {});
+  const kitAsked = asked.filter((t) => t === "beforeunload").length;
+  const atlasBefore = await page.locator("section[aria-labelledby='timeline-doc'] [data-unsaved]").count();
+  const tl = page.locator("section[aria-labelledby='timeline-doc']");
+  await tl.getByRole("button", { name: "Whole file (JSON)" }).click().catch(() => {});
+  const area = tl.locator("textarea[name=body]");
+  const orig = await area.inputValue().catch(() => "");
+  await area.fill(orig.replace("{", "{ ")).catch(() => {});
+  const atlasNote = await tl.locator("[data-unsaved]").innerText().catch(() => "");
+  await tl.getByRole("button", { name: "Undo my changes" }).click().catch(() => {});
+  const atlasAfterUndo = await tl.locator("[data-unsaved]").count();
+  await page.goto(`${BASE}/writers-room`, { waitUntil: "networkidle" }).catch(() => {});
+  page.off("dialog", onDialog);
+  if (before !== 0 || kitNote !== "Unsaved changes (this preview can't save them)" || kitAsked !== 1 || atlasBefore !== 0
+    || !/^Unsaved changes/.test(atlasNote) || atlasAfterUndo !== 0 || asked.length !== 1 || uAxe.length) {
+    failures++; console.log(`✗ Unsaved changes: kit before ${before}, note "${kitNote}", asked ${JSON.stringify(asked)}, atlas before ${atlasBefore}, note "${atlasNote}", after undo ${atlasAfterUndo}, axe ${uAxe.map((v) => v.id)}`);
+  } else console.log(`✓ The kit and atlas editors say "Unsaved changes" and ask before the page is left; untouched or undone, they let it go (axe clean at 375px)`);
+}
+
 // QA5: the re-import preview with a title already on the shelves, the glance tiles, the
 // end-of-chapter card on the last chapter, and "Recently returned" on the card.
 for (const width of WIDTHS) {
