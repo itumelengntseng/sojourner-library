@@ -403,6 +403,21 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_function("document.querySelector('#bkline').textContent.includes('Checked')")
         bk_fail = pg.inner_text("#bkline")
         bk_warn = pg.evaluate("!!document.querySelector('#bkline .warn')")
+        # CL94: a check that restored also says whether the room had moved on since that backup
+        fake["checked"] = {"at": int(time.time()) - 30, "ok": True,
+                           "room": {"moved": True, "readers_added": 2, "readers_gone": 0, "places": 0, "log_lines": 110, "quotes": 0, "books_changed": 1}}
+        pg.reload(wait_until="networkidle")
+        pg.wait_for_function("document.querySelector('#bkline').textContent.includes('moved on')")
+        bk_moved = pg.inner_text("#bkline")
+        fake["checked"]["room"] = {"moved": False, "readers_added": 0, "readers_gone": 0, "places": 0, "log_lines": 0, "quotes": 0, "books_changed": 0}
+        pg.reload(wait_until="networkidle")
+        pg.wait_for_function("document.querySelector('#bkline').textContent.includes('hadn')")
+        bk_same = pg.inner_text("#bkline")
+        pg.add_script_tag(content=axe)
+        res94 = pg.evaluate("""async () => (await axe.run('section:has(#bkline)', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        check("the desk's Backups line says whether the room had moved on since the checked backup, in counts only (CL94; axe clean)",
+              "it restores; the room had moved on since (2 readers added, 110 log lines more, 1 book changed), so back up again." in bk_moved
+              and "it restores, and the room hadn't changed since that backup." in bk_same and not res94, f"{bk_moved!r} {bk_same!r} {res94}")
         pg.unroute("**/api/desk/backup")
         pg.reload(wait_until="networkidle")
         pg.wait_for_selector("#work:not([hidden]) #readers tr")
@@ -1234,9 +1249,26 @@ def backup_check_check(room, py, tmp):
           and st_new["checked"] is None and st_old["checked"] is None and "desk now shows" not in r_old.stdout
           and st_fail["checked"] and st_fail["checked"]["ok"] is False and r_fail.returncode == 1
           and st_pass["checked"]["ok"] is True and r_pass.returncode == 0
-          and set(n_pass) == {"at", "files", "bytes", "with_key", "name", "checked"} and set(n_pass["checked"]) == {"at", "ok"}
+          and set(n_pass) == {"at", "files", "bytes", "with_key", "name", "checked"} and set(n_pass["checked"]) == {"at", "ok", "room"}
           and not any(r["email"] in readers_txt or r["name"] in readers_txt for r in readers.values()),
           f"{st_keyed} {st_new.get('checked')} {st_old.get('checked')} {st_fail.get('checked')} {st_pass.get('checked')}")
+    # CL94: the check's note also says whether the room had moved on since that backup, counts only
+    rm_same = n_pass["checked"].get("room") or {}
+    rd94 = json.loads(rd_path.read_text())
+    rd94["cl94-placeholder-reader"] = {"name": "CL94 Placeholder", "email": "cl94@example.invalid", "code": 9494, "status": "active", "devices": []}
+    rd_keep94 = rd_path.read_text()
+    rd_path.write_text(json.dumps(rd94))
+    r94 = srv("check-backup", str(nz))
+    n94 = note()
+    rd_path.write_text(rd_keep94)
+    rm_moved = n94.get("checked", {}).get("room") or {}
+    check("a check of the newest backup notes for the desk whether the room had moved on since, as a yes/no and counts only (CL94)",
+          rm_same.get("moved") is False and rm_same.get("readers_added") == 0
+          and r94.returncode == 0 and rm_moved.get("moved") is True and rm_moved.get("readers_added") == 1 and rm_moved.get("readers_gone") == 0
+          and set(rm_moved) <= {"moved", "readers_added", "readers_gone", "places", "log_lines", "quotes", "books_changed"}
+          and all(isinstance(v, int) for v in rm_moved.values())
+          and "CL94" not in json.dumps(n94) and "cl94@" not in json.dumps(n94),
+          f"{rm_same} {rm_moved}")
     check("a damaged, cut-short or foreign zip is refused plainly",
           r_dmg.returncode == 1 and "can't be restored" in r_dmg.stdout and "Traceback" not in r_dmg.stderr
           and r_trunc.returncode == 1 and "can't be restored" in r_trunc.stdout and "Traceback" not in r_trunc.stderr
@@ -1919,7 +1951,14 @@ def main():
         c93 = compare_backup_with_room(t93 / "a", t93 / "b")
         c93_same = compare_backup_with_room(t93 / "a", t93 / "a")
         c93_empty = compare_backup_with_room(t93 / "a", t93 / "c")
+        from server import room_diff, room_note  # noqa: E402
+        n94 = room_note(room_diff(t93 / "a", t93 / "b"))
+        n94_same = room_note(room_diff(t93 / "a", t93 / "a"))
+        n94_empty = room_note(room_diff(t93 / "a", t93 / "c"))
         shutil.rmtree(t93, ignore_errors=True)
+        check("what the desk keeps of a backup comparison: yes/no and counts only, no slugs or reader ids (CL94)",
+              n94 == {"moved": True, "readers_added": 2, "readers_gone": 1, "places": 0, "log_lines": 2, "quotes": 0, "books_changed": 3}
+              and n94_same["moved"] is False and n94_empty is None and "r3" not in json.dumps(n94) and "x" not in "".join(n94), str(n94))
         check("comparing a backup with the room: readers added and gone, log lines, books added, gone and repaged; unchanged; an empty room (CL93)",
               c93[1] == "    Readers: then 2, now 3 (2 added since, 1 no longer in the room)."
               and "activity log: then 0 lines, now 2" in c93[2]

@@ -816,10 +816,24 @@ if (page === "desk") {
       const tm = d.toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"});
       return d.toDateString() === today.toDateString() ? `today ${tm}` : d.toDateString() === yd.toDateString() ? `yesterday ${tm}`
         : `${d.toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"})} ${tm}`; };
+    // CL94: whether the room had moved on since that backup when it was checked (counts only)
+    const bkN = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+    const bkRoom = r => {
+      if (!r || typeof r.moved !== "boolean") return ".";
+      if (!r.moved) return ", and the room hadn't changed since that backup.";
+      const m = x => Math.abs(Number(x) || 0), parts = [];
+      if (m(r.readers_added)) parts.push(bkN(m(r.readers_added), "reader added", "readers added"));
+      if (m(r.readers_gone)) parts.push(bkN(m(r.readers_gone), "reader no longer in the room", "readers no longer in the room"));
+      if (m(r.log_lines)) parts.push(bkN(m(r.log_lines), "log line", "log lines") + (r.log_lines < 0 ? " fewer" : " more"));
+      if (m(r.places)) parts.push(bkN(m(r.places), "reading place", "reading places") + (r.places < 0 ? " fewer" : " more"));
+      if (m(r.quotes)) parts.push(bkN(m(r.quotes), "quote card", "quote cards") + (r.quotes < 0 ? " fewer" : " more"));
+      if (m(r.books_changed)) parts.push(bkN(m(r.books_changed), "book changed", "books changed"));
+      return `; <span class="warn">the room had moved on since${parts.length ? ` (${esc(parts.join(", "))})` : ""}, so back up again.</span>`;
+    };
     $("#bkline").innerHTML = bk.last
       ? `Last backup: ${esc(bkAt(bk.last.at))}, ${esc(bk.last.files)} file${bk.last.files === 1 ? "" : "s"}, ${esc(bkb(bk.last.bytes || 0))}${bk.last.with_key ? " · with the master key (keep that zip offline)" : ""}.`
         + (bk.stale ? ` <span class="warn">That is more than ${esc(bk.days)} days ago: make one now.</span>` : "")
-        + (bk.checked ? (bk.checked.ok ? ` Checked ${esc(bkAt(bk.checked.at))}: it restores.`
+        + (bk.checked ? (bk.checked.ok ? ` Checked ${esc(bkAt(bk.checked.at))}: it restores${bkRoom(bk.checked.room)}`
             : ` <span class="warn">Checked ${esc(bkAt(bk.checked.at))}: it can't be restored as it is. Make a new backup and check that one.</span>`)
           : ` Not checked yet: run <code>python lab/server.py check-backup &lt;zip&gt;</code> on it.`)  // CL89
       : `<span class="warn">No backup has been made from this room yet.</span> Make one with <code>python lab/server.py backup &lt;folder&gt;</code>.`;

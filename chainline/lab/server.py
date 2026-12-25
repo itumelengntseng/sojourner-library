@@ -2530,11 +2530,17 @@ def backup_status(now=None):
     last = {k: b[k] for k in ("at", "files", "bytes", "with_key") if k in b}
     ck = b.get("checked")  # CL89: set by check-backup on this same zip; a newer backup starts without it
     checked = {"at": ck["at"], "ok": bool(ck.get("ok"))} if isinstance(ck, dict) and isinstance(ck.get("at"), int) else None
+    rm = ck.get("room") if checked else None  # CL94: whether the room had moved on since that check's backup
+    if checked and isinstance(rm, dict) and isinstance(rm.get("moved"), bool):
+        checked["room"] = {k: rm[k] for k in ROOM_NOTE_KEYS if k in rm and isinstance(rm[k], (bool, int))}
     return {"last": last, "checked": checked,
             "stale": now - b["at"] > BACKUP_STALE_DAYS * 86400, "days": BACKUP_STALE_DAYS}
 
 
-def record_check(src, ok):
+ROOM_NOTE_KEYS = ("moved", "readers_added", "readers_gone", "places", "log_lines", "quotes", "books_changed")
+
+
+def record_check(src, ok, room=None):
     """CL89: when check-backup has just checked the newest backup this room made (same file name and
     size as the note backup wrote), note when and whether it restores, for the desk. Nothing else is
     kept: no reader data, no paths. Any other zip (an older backup, one from another room) changes
@@ -2544,15 +2550,20 @@ def record_check(src, ok):
     if not isinstance(b, dict) or not src.is_file() or src.name != b.get("name") or src.stat().st_size != b.get("bytes"):
         return False
     with LOCK:
-        save("backup.json", {**b, "checked": {"at": int(time.time()), "ok": bool(ok)}})
+        ck = {"at": int(time.time()), "ok": bool(ok)}
+        if isinstance(room, dict):  # CL94: whether the room had moved on since, counts only
+            ck["room"] = {k: (bool(v) if k == "moved" else int(v)) for k, v in room.items()
+                          if k in ROOM_NOTE_KEYS and isinstance(v, (bool, int))}
+        save("backup.json", {**b, "checked": ck})
     return True
 
 
-def check_backup(src, key_file=None, against_room=False):
+def check_backup(src, key_file=None, against_room=False, report=None):
     """CL86: prove a backup can be restored. Opens the zip in a temporary folder (the live data/ is
     never read or written) and says what it holds. With the key (in the zip, or --key <file>) it also
     unlocks the first page of every book, to show the key and the pages belong together. Returns
-    (ok, lines); no reader names, emails or book text are printed."""
+    (ok, lines); no reader names, emails or book text are printed. With against_room, a dict given as
+    report gets report["room"] = room_note(...) for the desk (CL94)."""
     import tempfile
     import zipfile
     src = Path(src)
@@ -2579,7 +2590,10 @@ def check_backup(src, key_file=None, against_room=False):
             z.extractall(tmp)
             ok, lines = _check_backup_folder(tmp / "data", key_file)
             if against_room:  # CL93: and the room as it stands, read only
-                lines += compare_backup_with_room(tmp / "data", DATA)
+                d = room_diff(tmp / "data", DATA)
+                lines += compare_backup_with_room(tmp / "data", DATA, d)
+                if report is not None:
+                    report["room"] = room_note(d)
             return ok, lines
         except Exception as e:  # damaged while unpacking
             return False, [f"This backup is damaged ({type(e).__name__}), so it can't be restored. Use another backup."]
@@ -2686,29 +2700,53 @@ def _room_counts(d):
             "books": {b["slug"]: b.get("pages") for b in shelf if isinstance(b, dict) and isinstance(b.get("slug"), str)}}
 
 
-def compare_backup_with_room(then_dir, now_dir):
+def room_diff(then_dir, now_dir):
+    """CL93/CL94: the backup against the room as it stands, as counts only (no names, emails or book
+    text). None when the room has no data yet."""
+    if not (now_dir / "readers.json").exists() and not (now_dir / "shelf.json").exists():
+        return None
+    a, b = _room_counts(then_dir), _room_counts(now_dir)
+    new_books = sorted(set(b["books"]) - set(a["books"]))
+    old_books = sorted(set(a["books"]) - set(b["books"]))
+    paged = [s for s in sorted(set(a["books"]) & set(b["books"])) if a["books"][s] != b["books"][s]]
+    d = {"then": a, "now": b, "added": len(b["readers"] - a["readers"]), "gone": len(a["readers"] - b["readers"]),
+         "new_books": new_books, "old_books": old_books, "paged": paged}
+    d["moved"] = bool(d["added"] or d["gone"] or a["places"] != b["places"] or a["log"] != b["log"]
+                      or a["quotes"] != b["quotes"] or new_books or old_books or paged)
+    return d
+
+
+def room_note(d):
+    """CL94: what the desk keeps of a comparison: yes/no and counts only, never names or slugs."""
+    if d is None:
+        return None
+    a, b = d["then"], d["now"]
+    return {"moved": d["moved"], "readers_added": d["added"], "readers_gone": d["gone"],
+            "places": b["places"] - a["places"], "log_lines": b["log"] - a["log"], "quotes": b["quotes"] - a["quotes"],
+            "books_changed": len(d["new_books"]) + len(d["old_books"]) + len(d["paged"])}
+
+
+def compare_backup_with_room(then_dir, now_dir, diff=None):
     """CL93: the backup against the room as it stands, in counts only (no names, emails or book text):
     readers added since or no longer in the room, reading places, log lines, quote cards, books and pages.
     Ends with whether the room has moved on since, so Itu knows to back up again."""
-    if not (now_dir / "readers.json").exists() and not (now_dir / "shelf.json").exists():
+    d = diff if diff is not None else room_diff(then_dir, now_dir)
+    if d is None:
         return ["  Against the room as it stands: this room has no data yet, so there is nothing to compare."]
-    a, b = _room_counts(then_dir), _room_counts(now_dir)
+    a, b = d["then"], d["now"]
     plural = lambda n, w: f"{n:,} {w}{'' if n == 1 else 's'}"
-    added, gone = len(b["readers"] - a["readers"]), len(a["readers"] - b["readers"])
     out = ["  Against the room as it stands:",
-           f"    Readers: then {len(a['readers']):,}, now {len(b['readers']):,} ({added:,} added since, {gone:,} no longer in the room).",
+           f"    Readers: then {len(a['readers']):,}, now {len(b['readers']):,} ({d['added']:,} added since, {d['gone']:,} no longer in the room).",
            f"    Reading places: then {a['places']:,}, now {b['places']:,} · activity log: then {plural(a['log'], 'line')}, now {b['log']:,} · "
            f"quote cards: then {a['quotes']:,}, now {b['quotes']:,}."]
-    new_books = sorted(set(b["books"]) - set(a["books"]))
-    old_books = sorted(set(a["books"]) - set(b["books"]))
-    paged = [f"{s} {a['books'][s]} → {b['books'][s]}" for s in sorted(set(a["books"]) & set(b["books"])) if a["books"][s] != b["books"][s]]
+    paged = [f"{s} {a['books'][s]} → {b['books'][s]}" for s in d["paged"]]
     book_line = f"    Books: then {len(a['books'])}, now {len(b['books'])}"
-    extra = [x for x in (new_books and f"added since: {', '.join(new_books)}", old_books and f"no longer on the shelf: {', '.join(old_books)}",
+    extra = [x for x in (d["new_books"] and f"added since: {', '.join(d['new_books'])}",
+                         d["old_books"] and f"no longer on the shelf: {', '.join(d['old_books'])}",
                          paged and f"pages changed: {', '.join(paged)}") if x]
     out.append(book_line + (f" ({'; '.join(extra)})" if extra else "") + ".")
-    moved = (added or gone or a["places"] != b["places"] or a["log"] != b["log"] or a["quotes"] != b["quotes"] or extra)
     out.append("  The room has moved on since this backup: back up again to keep what has changed."
-               if moved else "  The room hasn't changed since this backup.")
+               if d["moved"] else "  The room hasn't changed since this backup.")
     return out
 
 
@@ -2780,8 +2818,9 @@ def main():
         print("\n".join(lines))
         sys.exit(0 if ok else 1)
     if args.cmd == "check-backup":
-        ok, lines = check_backup(args.zip, args.key, against_room=True)
-        if record_check(args.zip, ok):
+        rep = {}
+        ok, lines = check_backup(args.zip, args.key, against_room=True, report=rep)
+        if record_check(args.zip, ok, rep.get("room")):
             lines.append("This is the newest backup from this room: the desk now shows it as checked.")
         print("\n".join(lines))
         sys.exit(0 if ok else 1)
