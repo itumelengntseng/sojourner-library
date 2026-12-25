@@ -70,7 +70,7 @@ To test from your phone while the room runs on your PC, use `python lab/server.p
 
 ## Your books
 
-To load new drafts, put the manuscript files in a folder called `manuscripts` (The Ledger as Markdown, Seriti and Figments as Word files, with the same names as before) and run `python lab/import_books.py manuscripts books`, then `python lab/prepare.py`. Your author's notes (About this draft, Revision notes, the contents list) stay out of the reader's text.
+To load new drafts, put the manuscript files in a folder called `manuscripts` (The Ledger as Markdown, Seriti and Figments as Word files, with the same names as before) and run `python lab/import_books.py manuscripts books`, then `python lab/prepare.py`. Before a new edition replaces a book, `python lab/import_books.py edition <file> books --check` says what would change (chapters added, removed, renamed, reworded or moved, and whether the free chapters move) and writes nothing. Your author's notes (About this draft, Revision notes, the contents list) stay out of the reader's text.
 
 
 Each book is a folder in `books/` with a `book.json` and its chapters as `.md` files, one chapter per file, with `## Chapter title` at the top. After any change, run `python lab/prepare.py` again. Your readers and keys stay.
@@ -95,6 +95,6 @@ The reading font is Literata and the label type is Archivo, both under the SIL O
 - **Both ways** (`/saga`): the saga in the order it happens or the order it was written (`saga.json`, yours to fill in). The last page of a book opens the next in the reader's order.
 - **Quote cards**: on the reading page, Quote → select up to 280 characters → a card image with the title, your name and "Read chapter one free in Chainline". 10 a month per reader, each logged with their mark.
 - **Accessible mode**: switched on per reader at the desk, for readers who use a screen reader: real text, a mark at every space, the same gate.
-- **Backups**: `python lab/server.py backup <folder>` zips `data/` without the master key (`--with-key` to include it; keep that zip offline). Going online: see `DEPLOY.md`.
+- **Backups**: `python lab/server.py backup <folder>` zips `data/` without the master key (`--with-key` to include it; keep that zip offline). `python lab/server.py check-backup <zip> [--key <offline master.key>]` proves a backup restores, without touching `data/`. Going online: see `DEPLOY.md`.
 
 `python chainline/tests/test_room.py --shots <folder>` also saves a 375px screenshot of each page.

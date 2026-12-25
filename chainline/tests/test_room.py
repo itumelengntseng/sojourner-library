@@ -1033,6 +1033,125 @@ def pages_check(base, slug, b_pages):
 
 
 
+def edition_check_check(room, py, tmp):
+    """CL85: `import_books.py edition <file> books --check` says what would change and writes nothing."""
+    import hashlib
+
+    def tree():
+        h = hashlib.sha256()
+        for f in sorted((room / "books").rglob("*")):
+            if f.is_file():
+                h.update(str(f.relative_to(room)).encode()); h.update(f.read_bytes())
+        return h.hexdigest()
+
+    def run(path, *extra):
+        return subprocess.run([py, "lab/import_books.py", "edition", str(path), "books", "--check", *extra],
+                              cwd=room, capture_output=True, text=True)
+    before = tree()
+    fresh = tmp / "placeholder-edition-three.md"
+    placeholder_edition(fresh, "Placeholder Edition Three", count=2)
+    r_new = run(fresh)
+    same = run(tmp / "placeholder-edition.md")
+    text = (tmp / "placeholder-edition.md").read_text(encoding="utf-8")
+    head, *chs = text.split("\n## ")
+    chs = ["## " + c for c in chs]
+    chs[1] = chs[1].replace("## Placeholder chapter 2", "## Placeholder chapter two", 1)
+    chs[2] = chs[2].replace("Placeholder paragraph 3 of chapter 3.", "Placeholder paragraph three, reworded, of chapter 3.")
+    chs = [chs[0], chs[1], chs[2].rstrip("\n"), "## Placeholder chapter 4\n\nPlaceholder words for a new chapter.\n"]
+    changed = tmp / "placeholder-edition-changed.md"
+    changed.write_text(head + "\n" + "\n".join(c.rstrip("\n") + "\n" for c in chs), encoding="utf-8")
+    r_ch = run(changed, "--slug", "placeholder-edition")
+    fewer = tmp / "placeholder-edition-fewer.md"
+    fewer.write_text(head + "\n" + "\n".join(c.rstrip("\n") + "\n" for c in [chs[0], chs[2]]), encoding="utf-8")
+    r_few = run(fewer, "--slug", "placeholder-edition")
+    import zipfile
+    zf = tmp / "placeholder-edition-free-two.zip"
+    with zipfile.ZipFile(zf, "w") as z:
+        z.write(tmp / "placeholder-edition.md", "placeholder-edition.md")
+        z.writestr("book.json", json.dumps({"title": "Placeholder Edition", "free_chapters": 2}))
+    r_zip = run(zf)
+    after = tree()
+    outs = r_new.stdout + same.stdout + r_ch.stdout + r_few.stdout + r_zip.stdout
+    check("an edition check writes nothing and never prints the book's text",
+          before == after and not (room / "books" / "placeholder-edition-three").exists()
+          and all(r.returncode == 0 for r in (r_new, same, r_ch, r_few, r_zip))
+          and "Placeholder paragraph" not in outs and "Itumeleng Ntseng" in outs, f"{before == after}")
+    check("an edition check says a new book is new, and the same edition changes nothing",
+          "a new book" in r_new.stdout and "2 chapters" in r_new.stdout
+          and "same, word for word" in same.stdout and "free chapters stay chapter one" in same.stdout,
+          (r_new.stdout + same.stdout)[-300:])
+    check("an edition check lists added, renamed, reworded and removed chapters with word counts",
+          '+ chapter 4 "Placeholder chapter 4" is new (6 words)' in r_ch.stdout
+          and 'renamed from "Placeholder chapter 2"' in r_ch.stdout
+          and "chapter 3" in r_ch.stdout and "reworded: 1,600 words → 1,601, about 2 words changed" in r_ch.stdout
+          and "would go" not in r_ch.stdout
+          and '- chapter 2 "Placeholder chapter 2" would go (1,600 words)' in r_few.stdout
+          and "was chapter 3" in r_few.stdout, (r_ch.stdout + r_few.stdout)[-600:])
+    check("an edition check says when the free chapters move",
+          "The free chapters move: chapter one → the first 2" in r_zip.stdout and "(16 free pages)" in r_zip.stdout,
+          r_zip.stdout[-300:])
+
+
+def backup_check_check(room, py, tmp):
+    """CL86: `server.py check-backup <zip>` proves a backup restores, and never touches the live data/."""
+    import hashlib
+    import zipfile
+
+    def tree():
+        h = hashlib.sha256()
+        for f in sorted((room / "data").rglob("*")):
+            if f.is_file():
+                h.update(str(f.relative_to(room)).encode()); h.update(f.read_bytes())
+        return h.hexdigest()
+
+    def srv(*a):
+        return subprocess.run([py, "lab/server.py", *a], cwd=room, capture_output=True, text=True)
+    bdir = tmp / "backups"
+    srv("backup", str(bdir))
+    srv("backup", str(bdir / "with-key"), "--with-key")
+    plain = next(p for p in bdir.glob("*.zip"))
+    keyed = next((bdir / "with-key").glob("*.zip"))
+    before = tree()
+    r_plain = srv("check-backup", str(plain))
+    r_keyed = srv("check-backup", str(keyed))
+    r_offline = srv("check-backup", str(plain), "--key", str(room / "data" / "keys" / "master.key"))
+    wrong = tmp / "wrong.key"
+    wrong.write_bytes(b"\x01" * 32)
+    r_wrong = srv("check-backup", str(plain), "--key", str(wrong))
+    damaged = tmp / "damaged.zip"
+    raw = bytearray(plain.read_bytes())
+    for k in range(200, min(len(raw) - 100, 4000)):
+        raw[k] ^= 0x5A
+    damaged.write_bytes(bytes(raw))
+    r_dmg = srv("check-backup", str(damaged))
+    trunc = tmp / "truncated.zip"
+    trunc.write_bytes(plain.read_bytes()[: len(raw) // 2])
+    r_trunc = srv("check-backup", str(trunc))
+    other = tmp / "other.zip"
+    with zipfile.ZipFile(other, "w") as z:
+        z.writestr("notes.txt", "placeholder")
+    r_other = srv("check-backup", str(other))
+    after = tree()
+    readers = json.loads((room / "data" / "readers.json").read_text())
+    log_n = sum(1 for _ in (room / "data" / "room.log").open(encoding="utf-8"))
+    outs = r_plain.stdout + r_keyed.stdout + r_offline.stdout
+    names_shown = any(r["email"] in outs or r["name"] in outs for r in readers.values())
+    check("a backup check opens the zip apart from the live room and says what it holds",
+          before == after and r_plain.returncode == 0 and r_plain.stdout.startswith("This backup can be restored.")
+          and f"Readers: {len(readers)} (" in r_plain.stdout and f"activity log: {log_n:,} lines" in r_plain.stdout
+          and "Master key: not in this backup" in r_plain.stdout and not names_shown,
+          r_plain.stdout[:400])
+    check("a backup check proves the key unlocks the pages, from the zip or an offline copy, and refuses a wrong key",
+          r_keyed.returncode == 0 and "Master key in this backup: it unlocks the first page of every book." in r_keyed.stdout
+          and r_offline.returncode == 0 and "from the file you gave: it unlocks" in r_offline.stdout
+          and r_wrong.returncode == 1 and "isn't this room's key" in r_wrong.stdout, r_wrong.stdout[-200:])
+    check("a damaged, cut-short or foreign zip is refused plainly",
+          r_dmg.returncode == 1 and "can't be restored" in r_dmg.stdout and "Traceback" not in r_dmg.stderr
+          and r_trunc.returncode == 1 and "can't be restored" in r_trunc.stdout and "Traceback" not in r_trunc.stderr
+          and r_other.returncode == 1 and "isn't a Chainline backup" in r_other.stdout,
+          (r_dmg.stdout + r_dmg.stderr[-200:] + r_trunc.stdout + r_other.stdout)[:500])
+
+
 def new_chapters_check(room, py, tmp):
     """CL20: a re-imported edition with more chapters tells a reader what's new since they last read."""
     subprocess.run([py, "lab/server.py", "add", "Serial Reader", "serial@example.com", "serialpass1"], cwd=room, check=True, capture_output=True)
@@ -1166,6 +1285,7 @@ def main():
         (room / "saga.json").write_text(json.dumps({"lived": ["placeholder-edition", "placeholder-edition-two"], "written": []}))
         gl = room / "books" / "placeholder-edition" / "glossary.json"
         check("an imported book's glossary starts empty", json.loads(gl.read_text())["words"] == {})
+        edition_check_check(room, py, tmp)
         # a placeholder sample, for this test only: the real meanings are the author's to write
         gl.write_text(json.dumps({"words": {"placeholder": GLOSS_SAMPLE, "no such word here": "unused"}}))
     out = subprocess.run([py, "lab/prepare.py"], cwd=room, check=True, capture_output=True, text=True).stdout
@@ -2359,6 +2479,7 @@ def main():
             check("page checks ran", False, f"{type(e).__name__}: {str(e)[:300]}")
         srv.terminate()
         srv.wait()
+        backup_check_check(room, py, tmp)
         if not books_arg:
             new_chapters_check(room, py, tmp)
         online_check(room, py, slug)

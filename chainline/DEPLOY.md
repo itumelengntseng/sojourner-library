@@ -28,7 +28,8 @@ reader's phone ──HTTPS──> Caddy (port 443, free certificate) ──> pyt
 
 - **Nightly** (`deploy/backup.cron`): `python lab/server.py backup /var/backups/chainline` writes `chainline-backup-<date>.zip` of `data/` without the key: readers (passwords are scrypt hashes), progress, holdings, quote counts, the activity log and the locked pages.
 - **Off the server, weekly**: copy the newest zip somewhere else (Itu's computer with `scp`, or the provider's own backup add-on). A server can be lost whole.
-- **Restore drill (once, before readers come)**: on a fresh machine, unzip a backup into `chainline/`, put the offline key back in `data/keys/`, run the room, sign in as a test reader, read a page, and trace it at the desk.
+- **Check a backup (any time, a few seconds)**: `python lab/server.py check-backup <zip> --key <your offline master.key>` opens the zip in a temporary folder (the live `data/` is never touched) and says how many readers, reading places and log lines it holds, whether the desk password and reading fonts are in it, and whether your offline key unlocks its pages. A damaged or cut-short zip is refused plainly. Run it on the newest zip after each weekly copy off the server.
+- **Restore drill (once, before readers come)**: first run `check-backup` on the zip you'll use (above). Then, on a fresh machine, unzip it into `chainline/`, put the offline key back in `data/keys/`, run the room, sign in as a test reader, read a page, and trace it at the desk.
 
 ## Costs (approximate; check the price at signup)
 

@@ -5,11 +5,14 @@ the reader's text. Nothing is rewritten: only headings and breaks are mapped.
 
 Two ways in:
 
-    python lab/import_books.py edition <file.md or .zip> books [--slug the-ledger]
+    python lab/import_books.py edition <file.md or .zip> books [--slug the-ledger] [--check]
         An edition sent from the Library: the Writer's Room "Download Markdown"
         file (front matter, "# Title", "## Chapter"), or the "Send to Chainline"
         zip, which also carries the book's card (colour, subtitle, blurb, free
         chapters). This is the normal road.
+        --check says what the edition would change (chapters added, removed,
+        renamed, reworded or moved, and the free chapters) and writes nothing.
+        It prints chapter numbers, titles and word counts, never the book's text.
 
     python lab/import_books.py drafts <folder> books
         The three December drafts as you sent them (The Ledger .md, Seriti and
@@ -32,17 +35,13 @@ def clean_italics(t):
     return t.replace("*", "")
 
 
-def write_book(out, slug, meta, chapters):
-    d = out / slug
-    d.mkdir(parents=True, exist_ok=True)
-    for old in d.glob("ch*.md"):
-        old.unlink()
-    for n, (title, lines) in enumerate(chapters, 1):
-        body = "\n\n".join(l for l in lines if l is not None)
-        (d / f"ch{n:02d}.md").write_text(f"## {title}\n\n{body}\n", encoding="utf-8")
-    # the free chapters (chapter one unless the card says more): count the pages they make, as prepare.py will
+def chapter_body(lines):
+    return "\n\n".join(l for l in lines if l is not None)
+
+
+def free_of(meta, chapters):
+    """The free chapters (chapter one unless the card says more) and the pages they make, as prepare.py will."""
     free = max(1, min(int(meta.get("free_chapters") or 1), len(chapters)))
-    meta["free_chapters"] = free
     pages = 0
     for _, lines in chapters[:free]:
         n, count = 1, 0
@@ -52,6 +51,18 @@ def write_book(out, slug, meta, chapters):
                 n, count = n + 1, 0
             count += w
         pages += n
+    return free, pages
+
+
+def write_book(out, slug, meta, chapters):
+    d = out / slug
+    d.mkdir(parents=True, exist_ok=True)
+    for old in d.glob("ch*.md"):
+        old.unlink()
+    for n, (title, lines) in enumerate(chapters, 1):
+        (d / f"ch{n:02d}.md").write_text(f"## {title}\n\n{chapter_body(lines)}\n", encoding="utf-8")
+    free, pages = free_of(meta, chapters)
+    meta["free_chapters"] = free
     meta["free_pages"] = pages
     meta["words"] = sum(len(l.split()) for _, ls in chapters for l in ls if l != "---")
     meta["chapter_count"] = len(chapters)
@@ -222,7 +233,143 @@ def read_send(src):
     return text, card, words
 
 
-def edition(src, out, slug=None):
+def shelved_chapters(d):
+    """The chapters a book folder holds now: [(title, words list)], in order."""
+    out = []
+    for f in sorted(d.glob("ch*.md")):
+        text = f.read_text(encoding="utf-8")
+        first, _, body = text.partition("\n")
+        title = first[3:].strip() if first.startswith("## ") else f.stem
+        out.append((title, [w for w in body.split() if w != "---"]))
+    return out
+
+
+def _plural(n, one, many=None):
+    return f"{n:,} {one if n == 1 else (many or one + 's')}"
+
+
+def _moved(seq):
+    """The old places that changed order: everything outside the longest run kept in order."""
+    import bisect
+    tails, tail_at, prev = [], [], [None] * len(seq)
+    for k, v in enumerate(seq):
+        pos = bisect.bisect_left(tails, v)
+        if pos == len(tails):
+            tails.append(v); tail_at.append(k)
+        else:
+            tails[pos] = v; tail_at[pos] = k
+        prev[k] = tail_at[pos - 1] if pos else None
+    keep, k = set(), tail_at[-1] if tail_at else None
+    while k is not None:
+        keep.add(seq[k]); k = prev[k]
+    return set(seq) - keep
+
+
+def compare(old, new):
+    """What would change, chapter by chapter. old/new: [(title, words)]. Returns a list of plain lines
+    (numbers, titles and counts only) and a summary dict for tests."""
+    import difflib
+    pairs, used_old, used_new = [], set(), set()
+    # 1. the same title
+    for j, (t, _) in enumerate(new):
+        i = next((i for i, (ot, _) in enumerate(old) if ot == t and i not in used_old), None)
+        if i is not None:
+            pairs.append((i, j)); used_old.add(i); used_new.add(j)
+    # 2. the same words under a new title
+    for j, (_, w) in enumerate(new):
+        if j in used_new:
+            continue
+        i = next((i for i, (_, ow) in enumerate(old) if ow == w and i not in used_old), None)
+        if i is not None:
+            pairs.append((i, j)); used_old.add(i); used_new.add(j)
+    # 3. the same place, a new title and mostly the same words
+    for j, (_, w) in enumerate(new):
+        if j in used_new or j >= len(old) or j in used_old:
+            continue
+        if difflib.SequenceMatcher(None, old[j][1], w, autojunk=False).ratio() >= 0.5:
+            pairs.append((j, j)); used_old.add(j); used_new.add(j)
+    pairs.sort(key=lambda p: p[1])
+    by_new = {j: i for i, j in pairs}
+    lines, summary = [], {"added": [], "removed": [], "renamed": [], "reworded": [], "moved": [], "same": []}
+    moved = _moved([i for i, _ in pairs])
+    for j, (t, w) in enumerate(new):
+        if j not in by_new:
+            summary["added"].append(j + 1)
+            lines.append(f"  + chapter {j + 1} \"{t}\" is new ({_plural(len(w), 'word')})")
+            continue
+        i = by_new[j]
+        ot, ow = old[i]
+        notes = []
+        if ot != t:
+            summary["renamed"].append(j + 1)
+            notes.append(f"renamed from \"{ot}\"")
+        if ow != w:
+            sm = difflib.SequenceMatcher(None, ow, w, autojunk=False)
+            changed = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal")
+            summary["reworded"].append(j + 1)
+            notes.append(f"reworded: {_plural(len(ow), 'word')} → {len(w):,}, about {_plural(changed, 'word')} changed")
+        if i in moved:
+            summary["moved"].append(j + 1)
+            notes.append(f"moved from chapter {i + 1}")
+        elif i != j:
+            notes.append(f"was chapter {i + 1}")
+        if notes:
+            lines.append(f"  ~ chapter {j + 1} \"{t}\": " + "; ".join(notes))
+        else:
+            summary["same"].append(j + 1)
+    for i, (t, w) in enumerate(old):
+        if i not in used_old:
+            summary["removed"].append(i + 1)
+            lines.append(f"  - chapter {i + 1} \"{t}\" would go ({_plural(len(w), 'word')})")
+    return lines, summary
+
+
+def check_edition(out, slug, meta, chapters, keep):
+    """--check: say what the import would change, and write nothing."""
+    d = out / slug
+    new = [(t, [w for w in chapter_body(ls).split() if w != "---"]) for t, ls in chapters]
+    words = sum(len(w) for _, w in new)
+    free, pages = free_of(meta, chapters)
+    print(f"Check only: nothing has been written.")
+    if not d.exists() or not any(d.glob("ch*.md")):
+        print(f"{slug}: a new book, \"{meta['title']}\" by {meta['author']}: {_plural(len(new), 'chapter')}, "
+              f"{_plural(words, 'word')}; {'chapter one is' if free == 1 else f'the first {free} chapters are'} free "
+              f"({_plural(pages, 'page')}).")
+        return {"new": True}
+    old = shelved_chapters(d)
+    lines, summary = compare(old, new)
+    old_words = sum(len(w) for _, w in old)
+    print(f"{slug}: \"{meta['title']}\" by {meta['author']} is on the shelf with {_plural(len(old), 'chapter')}, "
+          f"{_plural(old_words, 'word')}; this edition has {_plural(len(new), 'chapter')}, {_plural(words, 'word')}.")
+    if lines:
+        print("\n".join(lines))
+    else:
+        print("  The chapters are the same, word for word.")
+    old_free = keep.get("free_chapters") or 1
+    old_pages = keep.get("free_pages")
+    if old_free != free:
+        print(f"  The free chapters move: {'chapter one' if old_free == 1 else f'the first {old_free}'} → "
+              f"{'chapter one' if free == 1 else f'the first {free}'} ({_plural(pages, 'free page')}).")
+        summary["free_moves"] = True
+    elif old_pages is not None and old_pages != pages:
+        print(f"  The free chapters stay {'chapter one' if free == 1 else f'the first {free}'}, "
+              f"now {_plural(pages, 'page')} (was {old_pages:,}).")
+        summary["free_moves"] = False
+    else:
+        print(f"  The free chapters stay {'chapter one' if free == 1 else f'the first {free}'}.")
+        summary["free_moves"] = False
+    touched = [n for n in range(1, free + 1) if n not in summary["same"]] + [n for n in summary["removed"] if n <= old_free]
+    if touched:
+        print(f"  What readers get free changes (chapter{'s' if len(set(touched)) > 1 else ''} "
+              f"{', '.join(str(n) for n in sorted(set(touched)))}).")
+    summary["free_touched"] = sorted(set(touched))
+    for k in ("colour", "subtitle", "blurb"):
+        if k in meta and keep.get(k) != meta.get(k) and k in keep:
+            print(f"  The card's {k} changes.")
+    return summary
+
+
+def edition(src, out, slug=None, check=False):
     src, out = Path(src), Path(out)
     card, words = {}, {}
     if src.suffix.lower() == ".zip":
@@ -244,6 +391,11 @@ def edition(src, out, slug=None):
     chapters = ledger_text(text)
     if not chapters:
         sys.exit("No '## Chapter' headings found, so there is nothing to shelve.")
+    if check:
+        summary = check_edition(out, slug, meta, chapters, keep)
+        if words:
+            print(f"  The zip brings a glossary of {_plural(len(words), 'word')} from the Library, which would replace this book's.")
+        return summary
     write_book(out, slug, meta, chapters)
     if words:  # the Library's glossary replaces this book's; an empty one leaves it alone
         (out / slug / "glossary.json").write_text(json.dumps({"note": GLOSSARY_NOTE, "from": "the Library", "words": words},
@@ -278,7 +430,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if len(a) >= 3 and a[0] == "edition":
         slug = a[a.index("--slug") + 1] if "--slug" in a else None
-        edition(a[1], a[2], slug)
+        edition(a[1], a[2], slug, check="--check" in a)
     elif len(a) == 3 and a[0] == "drafts":
         drafts(a[1], a[2])
     else:

@@ -19,6 +19,7 @@ import os
 import random
 import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -2452,6 +2453,121 @@ def backup(folder, with_key=False):
     return f"Backed up {n} files to {name}" + ("" if with_key else " (without the master key).")
 
 
+def check_backup(src, key_file=None):
+    """CL86: prove a backup can be restored. Opens the zip in a temporary folder (the live data/ is
+    never read or written) and says what it holds. With the key (in the zip, or --key <file>) it also
+    unlocks the first page of every book, to show the key and the pages belong together. Returns
+    (ok, lines); no reader names, emails or book text are printed."""
+    import tempfile
+    import zipfile
+    src = Path(src)
+    if not src.is_file():
+        return False, [f"There's no file at {src}."]
+    try:
+        z = zipfile.ZipFile(src)
+    except (zipfile.BadZipFile, OSError):
+        return False, ["This isn't a readable zip, so it can't be restored. Use another backup."]
+    with z:
+        names = [n for n in z.namelist() if not n.endswith("/")]
+        if not names or any(not n.startswith("data/") or ".." in Path(n).parts or n.startswith("/") for n in names):
+            return False, ["This zip isn't a Chainline backup: everything in one sits under data/."]
+        if sum(z.getinfo(n).file_size for n in names) > 4_000_000_000:
+            return False, ["This zip is too large to be a Chainline backup."]
+        try:
+            bad = z.testzip()
+        except Exception:  # zlib errors, cut-short files: any of them means the zip doesn't read back
+            bad = "a file in it"
+        if bad:
+            return False, [f"This backup is damaged ({bad} doesn't read back whole), so it can't be restored. Use another backup."]
+        tmp = Path(tempfile.mkdtemp(prefix="chainline-check-"))
+        try:
+            z.extractall(tmp)
+            return _check_backup_folder(tmp / "data", key_file)
+        except Exception as e:  # damaged while unpacking
+            return False, [f"This backup is damaged ({type(e).__name__}), so it can't be restored. Use another backup."]
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _check_backup_folder(d, key_file):
+    lines, ok = [], True
+
+    def js(name, default):
+        f = d / name
+        if not f.exists():
+            return default
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            nonlocal ok
+            ok = False
+            lines.append(f"  ✗ {name} is in the backup but doesn't read: it can't be restored as it is.")
+            return default
+    plural = lambda n, w: f"{n:,} {w}{'' if n == 1 else 's'}"
+    readers = js("readers.json", None)
+    shelf = js("shelf.json", None)
+    progress = js("progress.json", {})
+    if readers is None or shelf is None:
+        missing = [n for n, v in (("readers.json", readers), ("shelf.json", shelf)) if v is None]
+        ok = False
+        lines.append(f"  ✗ The backup has no {' or '.join(missing)}, so the room can't open from it.")
+    readers = readers if isinstance(readers, dict) else {}
+    shelf = shelf if isinstance(shelf, list) else []
+    active = sum(1 for r in readers.values() if isinstance(r, dict) and r.get("status", "active") == "active")
+    places = sum(len(v) for v in progress.values() if isinstance(v, dict)) if isinstance(progress, dict) else 0
+    log = d / "room.log"
+    log_lines = sum(1 for _ in log.open(encoding="utf-8", errors="replace")) if log.exists() else 0
+    lines.append(f"  Readers: {readers and len(readers) or 0} ({active} active); reading places kept: {places:,}; "
+                 f"activity log: {plural(log_lines, 'line')}.")
+    lines.append(f"  Desk password: {'set' if (d / 'desk.json').exists() else 'not in the backup (run setup again after restoring)'}.")
+    books = []
+    for b in shelf:
+        slug = b.get("slug") if isinstance(b, dict) else None
+        if not slug:
+            continue
+        n = len(list((d / "books" / slug).glob("*.bin"))) if (d / "books" / slug).is_dir() else 0
+        books.append((slug, b.get("pages"), n))
+    short = [s for s, want, n in books if isinstance(want, int) and n != want]
+    lines.append(f"  Books: {len(books)}, locked pages: {sum(n for _, _, n in books):,}"
+                 + (f" (missing pages in: {', '.join(short)})" if short else "") + ".")
+    if short:
+        ok = False
+    fonts = len(list((d / "fonts").glob("room*.ttf"))) if (d / "fonts").is_dir() else 0
+    lines.append(f"  Reading fonts: {fonts}" + ("" if fonts >= FONT_POOL else
+                 " (rebuild them after restoring: python lab/prepare.py)") + ".")
+    key = None
+    kf = d / "keys" / "master.key"
+    if kf.exists():
+        key, where = kf.read_bytes(), "in this backup"
+    elif key_file:
+        try:
+            key, where = Path(key_file).read_bytes(), "from the file you gave"
+        except OSError:
+            ok = False
+            lines.append(f"  ✗ The key file {key_file} can't be read.")
+    if key is None:
+        if not key_file:
+            lines.append("  Master key: not in this backup (as it should be for nightly backups). To restore, put your "
+                         "offline copy in data/keys/master.key; to prove it fits, run this again with --key <file>.")
+    else:
+        bad = []
+        for slug, _, n in books:
+            if not n:
+                continue
+            blob = (d / "books" / slug / "0000.bin").read_bytes()
+            try:
+                AESGCM(derive(key, f"book:{slug}")).decrypt(blob[:12], blob[12:], f"{slug}:0".encode())
+            except Exception:  # wrong key or a damaged page
+                bad.append(slug)
+        if bad:
+            ok = False
+            lines.append(f"  ✗ Master key {where} doesn't unlock the pages of: {', '.join(bad)}. It isn't this room's key.")
+        else:
+            lines.append(f"  Master key {where}: it unlocks the first page of every book.")
+    lines.insert(0, "This backup can be restored." if ok else "This backup can't be restored as it is.")
+    return ok, lines
+
+
 def main():
     ap = argparse.ArgumentParser(description="Your private reading room.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2468,8 +2584,15 @@ def main():
     bk = sub.add_parser("backup", help="zip data/ (readers, progress, logs, locked pages) into a folder")
     bk.add_argument("folder")
     bk.add_argument("--with-key", action="store_true", help="also include the master key (keep that zip offline)")
+    ck = sub.add_parser("check-backup", help="prove a backup zip can be restored, without touching data/")
+    ck.add_argument("zip")
+    ck.add_argument("--key", help="your offline copy of master.key, to prove it unlocks this backup's pages")
     args = ap.parse_args()
 
+    if args.cmd == "check-backup":
+        ok, lines = check_backup(args.zip, args.key)
+        print("\n".join(lines))
+        sys.exit(0 if ok else 1)
     if args.cmd == "backup":
         print(backup(Path(args.folder), args.with_key))
         return
