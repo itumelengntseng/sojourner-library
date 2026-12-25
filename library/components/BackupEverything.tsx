@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { BACKUP_KEY, backupNote, parseLastBackup } from "@/lib/backupNote";
 import { backupExtrasLine, backupHeadline, backupManuscript, backupWorkLine, checkBackup, compareWithShelves, IMPORT_EVENT, shelfDiffHeadline, shelfDiffLine, type BackupReport } from "@/lib/backupCheck";
 import type { ShelvedWork } from "@/lib/manuscript";
+import { atlasDiffHeadline, atlasDiffLine, compareAtlas, type AtlasDigest } from "@/lib/atlasCompare";
 
 function read(): string | null {
   try { return window.localStorage.getItem(BACKUP_KEY); } catch { return null; }
@@ -14,8 +15,9 @@ function write(v: string) {
 /** C31's "Back up everything" button with C35's per-browser "last backed up" line.
  *  L49: "Check a backup" reads a downloaded zip in this browser and says what it holds and whether it would restore.
  *  L50: and compares it with the shelves as they stand (titles and counts only), so the Keeper knows whether to back up again.
- *  L51: any work in it can be put into "Shelve a manuscript", where the usual preview shows what saving would change. */
-export function BackupEverything({ shelf }: { shelf?: Record<string, ShelvedWork> }) {
+ *  L51: any work in it can be put into "Shelve a manuscript", where the usual preview shows what saving would change.
+ *  L52: and its family wall and timeline are compared with the copies in use (names and counts only). */
+export function BackupEverything({ shelf, atlas }: { shelf?: Record<string, ShelvedWork>; atlas?: AtlasDigest }) {
   const [last, setLast] = useState<number | null | undefined>(undefined); // undefined = not read yet
   useEffect(() => { setLast(parseLastBackup(read(), Date.now())); }, []);
   const note = last === undefined ? null : backupNote(last, Date.now());
@@ -47,7 +49,7 @@ export function BackupEverything({ shelf }: { shelf?: Record<string, ShelvedWork
         {note && <>{note.text}{note.remind && <> <span className="text-ember">{note.remind}</span></>}</>}
       </p>
       <div className="mt-2 text-xs" data-backup-check>
-        <label htmlFor="backup-check" className="block text-sandstone">Check a backup: pick a downloaded backup zip to see what it holds, whether it would restore, and what has changed on the shelves since. It is read in this browser only; nothing is uploaded.</label>
+        <label htmlFor="backup-check" className="block text-sandstone">Check a backup: pick a downloaded backup zip to see what it holds, whether it would restore, and what has changed on the shelves, the family wall and the timeline since. It is read in this browser only; nothing is uploaded.</label>
         <input id="backup-check" type="file" accept=".zip,application/zip" onChange={(e) => check(e.target.files?.[0])}
           className="mt-1 block w-full text-sandstone file:mr-2 file:rounded-sm file:border file:border-timber file:bg-stone-wall/70 file:px-2 file:py-1 file:text-paper" />
         <div aria-live="polite" className="mt-1 text-sandstone" data-backup-result>
@@ -70,6 +72,16 @@ export function BackupEverything({ shelf }: { shelf?: Record<string, ShelvedWork
                         {d.rows.some((x) => x.state !== "same") && (
                           <ul className="mt-1 list-disc pl-4">{d.rows.filter((x) => x.state !== "same").map((x) => <li key={x.slug + x.state}>{shelfDiffLine(x)}</li>)}</ul>
                         )}
+                      </div>
+                    );
+                  })()}
+                  {atlas && report.atlas && (() => {
+                    const d = compareAtlas(report.atlas, atlas);
+                    const lines = d.rows.map(atlasDiffLine).filter((x): x is string => !!x);
+                    return (
+                      <div className="mt-2" data-backup-atlas={d.same ? "same" : "changed"}>
+                        <p className={d.same ? "text-paper" : "text-ember"}>{atlasDiffHeadline(d)}</p>
+                        {lines.length > 0 && <ul className="mt-1 list-disc pl-4">{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
                       </div>
                     );
                   })()}

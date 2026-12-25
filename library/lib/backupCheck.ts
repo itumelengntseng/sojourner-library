@@ -3,6 +3,7 @@
 // only, never chapter text. Pure, so it is unit-tested; nothing is uploaded or saved.
 import { parseManuscript, type ShelvedWork } from "./manuscript";
 import { crc32 } from "./zip";
+import { backupAtlasDigest, type AtlasDigest } from "./atlasCompare";
 
 export interface ZipFile { name: string; data: Uint8Array }
 
@@ -42,6 +43,8 @@ export interface BackupReport {
   setAside: { file: string; chapters: number }[];
   /** library/*.json and atlas/*.json: present and readable, missing, or unreadable. */
   extras: { name: string; state: "ok" | "missing" | "unreadable"; count?: number }[];
+  /** L52: the backup's family wall and timeline as names and fingerprints (no notes or relations), to compare with the copies in use. */
+  atlas?: Partial<AtlasDigest>;
 }
 
 const EXTRAS = ["library/works.json", "library/halls.json", "library/pitch-kits.json", "atlas/lineage.json", "atlas/timeline.json"];
@@ -82,7 +85,9 @@ export function checkBackup(bytes: Uint8Array): BackupReport {
     } catch { return { name, state: "unreadable" }; }
   });
   const ok = works.length > 0 && works.every((w) => !w.problems.length) && extras.every((x) => x.state === "ok");
-  return { ok, ...(exported ? { exported } : {}), works, setAside, extras };
+  const raw = (name: string) => { const d = by.get(name); return d ? text(d) : null; };
+  const atlas = backupAtlasDigest(raw("atlas/lineage.json"), raw("atlas/timeline.json"));
+  return { ok, ...(exported ? { exported } : {}), works, setAside, extras, atlas };
 }
 
 const n = (v: number) => v.toLocaleString("en-GB");
