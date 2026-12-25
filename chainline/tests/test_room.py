@@ -373,6 +373,13 @@ def pages_check(base, slug, b_pages):
             Path(SHOTS, "quote-card-image.png").write_bytes(__import__("base64").b64decode(src.split(",", 1)[1]))
         check("the reading page makes and shows a quote card image", src.startswith("data:image/png") and len(src) > 20000
               and "more card" in pg.inner_text("#qleft"), f"{len(src)} bytes")
+        # CL90: Your room lists the quote card just made, as a link to its page, with how many are left
+        look("/room", "your room with a quote card", "#quotes li a")
+        qlinks = pg.evaluate("[...document.querySelectorAll('#quotes li a')].map(a => a.getAttribute('href'))")
+        qline = pg.inner_text("#quotes")
+        check("Your room's quote cards each open their page, with how many are left this month (CL90)",
+              " made this month · " in qline and " left" in qline and qlinks and all(h.startswith(f"/read?book={slug}&p=") for h in qlinks),
+              f"{qline[:200]!r} {qlinks[:3]}")
         look("/desk", "desk (closed)", "#in:not([hidden])")
         pg.fill("#dpw", "deskpass123")
         pg.click("#in button")
@@ -1553,6 +1560,15 @@ def main():
         logged = [json.loads(x) for x in (room / "data" / "room.log").read_text().splitlines() if '"quote"' in x]
         check("ten quote cards a month, each logged with the reader's mark", st == 429 and len(logged) == 10
               and all(e.get("mark") and e.get("chars") for e in logged), f"{st}, {len(logged)} logged")
+        # CL90: Your room lists the reader's quote cards (where, never the words), newest first, each opening its page
+        st_r, rq = call(q, "/api/room")
+        qd = rq.get("quotes", {}) if st_r == 200 else {}
+        qtxt = json.dumps(qd)
+        check("Your room lists a reader's quote cards: book, page and chapter, how many are left, and never the words (CL90)",
+              st_r == 200 and qd.get("this_month") == 10 and qd.get("left") == 0 and qd.get("a_month") == 10
+              and len(qd.get("made", [])) == 10 and all(x["slug"] == slug and x["page"] == qn and x["chapter"] for x in qd["made"])
+              and [x["at"] for x in qd["made"]] == sorted((x["at"] for x in qd["made"]), reverse=True)
+              and para[:30] not in qtxt and " ".join(para[:30].split()) not in qtxt, qtxt[:300])
 
         # CL7: both ways
         st, sg = call(q, "/api/saga")

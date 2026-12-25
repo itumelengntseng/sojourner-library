@@ -57,6 +57,7 @@ FIND_MARKS_AFTER = 600   # CL68: ...and only within 10 minutes of one of their s
 DESK_FIND_SHOWN = 200   # CL64: lines the desk lists for one search across the books
 DESK_FIND_SENTENCE = 280  # CL64: characters of a sentence shown around the words
 QUOTES_A_MONTH = 10     # quote cards per reader per calendar month
+QUOTES_LISTED = 20      # CL90: the newest quote cards listed in Your room
 BOOKMARKS_PER_BOOK = 20
 BOOKMARK_NOTE_MAX = 80  # CL35: a reader's own note on a bookmark, plain text
 RESET_DAYS = 3          # a password-reset link works once, for this many days
@@ -996,6 +997,22 @@ class Handler(BaseHTTPRequestHandler):
                 ch = lambda n: b["chapters"][pos[raw[n]]] if pos[raw[n]] < len(b["chapters"]) else f"Chapter {pos[raw[n]] + 1}"
                 bookmarks.append({"slug": b["slug"], "title": b["title"], "author": b["author"],
                                   "marks": [{"page": n, "chapter": ch(n), "note": notes.get(str(n), "")} for n in pages]})
+        # CL90: the quote cards this reader made (where, never what: the room doesn't keep the words), newest first
+        month = time.strftime("%Y-%m")
+        my_quotes = load("quotes.json", {}).get(s["reader"], [])
+        by_slug = {b["slug"]: b for b in ROOM.shelf}
+        made = []
+        for x in sorted((q for q in my_quotes if isinstance(q, dict)), key=lambda q: q.get("at", 0), reverse=True)[:QUOTES_LISTED]:
+            b = by_slug.get(x.get("book"))
+            n = x.get("page")
+            if not b or not isinstance(n, int) or not 0 <= n < b["pages"]:
+                continue  # a book gone from the shelf, or a page a re-import took away
+            raw = chapter_pages(b["slug"])
+            pos = {c: i for i, c in enumerate(sorted(set(raw)))}
+            chap = b["chapters"][pos[raw[n]]] if pos[raw[n]] < len(b["chapters"]) else f"Chapter {pos[raw[n]] + 1}"
+            made.append({"slug": b["slug"], "title": b["title"], "page": n, "chapter": chap, "at": x.get("at"), "chars": x.get("chars")})
+        used = sum(1 for q in my_quotes if isinstance(q, dict) and q.get("month") == month)
+        quotes = {"made": made, "this_month": used, "left": max(0, QUOTES_A_MONTH - used), "a_month": QUOTES_A_MONTH}
         info = r.get("device_info", {})
         devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
@@ -1014,7 +1031,7 @@ class Handler(BaseHTTPRequestHandler):
                 mine_note["seen"] = int(time.time())
                 save("reader_notes.json", notes)
         for_you = {"text": mine_note["text"], "at": mine_note["at"], "answered": bool(mine_note.get("answered"))} if mine_note else None
-        return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "bookmarks": bookmarks, "note_for_you": for_you,
+        return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "bookmarks": bookmarks, "quotes": quotes, "note_for_you": for_you,
                                "devices": devices, "max": MAX_DEVICES,
                                "reading": reading,
                                "remove_wait_days": -(-wait // 86400)})

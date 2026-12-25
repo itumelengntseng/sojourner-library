@@ -284,7 +284,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 56 (25 Dec; each adds something a reader or Itu can use)
 - [x] CL89 (25 Dec) The desk's Backups line also says whether the newest backup has been checked: `check-backup` (CL86) records in `data/backup.json` when it last proved that zip restores, and the desk shows "checked today: it restores" or "not checked yet". Acceptance: desk-only; nothing about readers in the note; a failed check is shown plainly; a newer backup resets it; tests.
 - [x] L50 (25 Dec) The Writer's Room's "Check a backup" (L49) also compares the backup with the shelves as they stand: works on the shelves that aren't in it, and works whose words have changed since (chapters and words then and now), so Itu knows whether to back up again. Acceptance: owner-only; read in the browser only; titles and counts only; unit tests; QA step.
-- [ ] QA124 QA pass across both houses after CL89 and L50.
+- [x] QA124 (25 Dec) QA pass across both houses after CL89 and L50.
+
+### Proposals, run 57 (25 Dec; each adds something a reader or Itu can use)
+- [x] CL90 (25 Dec) "Your room" lists the reader's quote cards: this month's count and how many are left, and the newest 20 cards by book, page and chapter, each opening its page (the room keeps where a card came from, never its words). Acceptance: signed-in reader only; no quote text stored or shown; a page a re-import took away is skipped; axe clean at 375px; tests.
+- [ ] L51 "Check a backup" can put one work's manuscript from the backup into "Shelve a manuscript" (for a work changed since, not in the shelves, or any work), so Itu restores it through the import preview he already knows: nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the preview shows what the re-import would change; unit tests; QA step.
+- [ ] QA125 QA pass across both houses after CL90 and L51.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
