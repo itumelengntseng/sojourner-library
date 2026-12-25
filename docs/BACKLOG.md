@@ -265,11 +265,16 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L46 (24 Dec) The Writer's Room's "Find across your works" can be narrowed to the works shared with readers ("Shared works only"), leaving out drafts kept for Itu alone, so he can check what readers can actually meet. Acceptance: owner-only; the count says so; the download follows; unit tests; QA step.
 - [x] QA120 (24 Dec) QA pass across both houses after CL84 and L46.
 
-### Ideas for run 53 (not started; chosen away from search, which runs 36–52 have covered well)
-- CL85 Before an edition replaces a book, `import_books.py edition <file> <books> --check` says what would change and writes nothing: chapters added, removed, renamed or reworded (with word counts), and whether the free chapters move. Acceptance: no file touched; a new book says so; no book text printed; tests on placeholder editions.
-- CL86 `server.py check-backup <zip>` proves a backup can be restored: opens it in a temporary folder and says how many readers, places and log lines it holds, and whether the key is in it. Acceptance: the live `data/` is never touched; a damaged zip is refused plainly; DEPLOY.md's restore drill uses it; tests.
-- L47 (hardening) Migration 0016: a fixed `search_path` on the 7 helper functions Supabase's security check names, and no direct calls to the trigger function `guard_reader_role()`. Acceptance: behaviour unchanged (PGlite tests for loans, invites and the role guard); written only, applying it goes under NEEDS ITU.
-- QA121 QA pass across both houses after CL85, CL86 and L47.
+### Proposals, run 53 (25 Dec; chosen away from search, which runs 36–52 have covered well)
+- [x] CL85 (25 Dec) Before an edition replaces a book, `import_books.py edition <file> <books> --check` says what would change and writes nothing: chapters added, removed, renamed or reworded (with word counts), and whether the free chapters move. Acceptance: no file touched; a new book says so; no book text printed; tests on placeholder editions.
+- [x] CL86 (25 Dec) `server.py check-backup <zip>` proves a backup can be restored: opens it in a temporary folder and says how many readers, places and log lines it holds, and whether the key is in it. Acceptance: the live `data/` is never touched; a damaged zip is refused plainly; DEPLOY.md's restore drill uses it; tests.
+- [x] L47 (25 Dec; applying → NEEDS ITU 1) Migration 0016: a fixed `search_path` on the 7 helper functions Supabase's security check names, and no direct calls to the trigger function `guard_reader_role()`. Acceptance: behaviour unchanged (PGlite tests for loans, invites and the role guard); written only, applying it goes under NEEDS ITU.
+- [x] QA121 (25 Dec) QA pass across both houses after CL85, CL86 and L47.
+
+### Proposals, run 54 (25 Dec; each adds something a reader or Itu can use)
+- [ ] CL87 `server.py restore <zip> [--key <file>]` makes the restore drill one step: it runs check-backup first, then unpacks into `data/` only when the room has no data yet (no readers.json), and puts the offline key in place. Acceptance: refuses when data/ already holds readers (never overwrites or deletes reader data); refuses a backup check-backup refuses; the restored room opens and a test reader reads a page; DEPLOY.md uses it; tests.
+- [ ] L48 The Writer's Room's "Send to Chainline" can compare the work with the edition Itu sent last time: he picks that earlier edition file (Markdown, read in the browser only, nothing uploaded) and sees which chapters are new, gone, renamed or reworded (word counts), like Chainline's `--check` (CL85). Acceptance: owner-only; nothing saved on the server; no chapter text shown; unit tests; QA step.
+- [ ] QA122 QA pass across both houses after CL87 and L48.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
