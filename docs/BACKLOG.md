@@ -299,7 +299,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 59 (25 Dec; each adds something a reader or Itu can use)
 - [x] CL92 (done run 50) The desk's Pulse says, per book, which pages readers make quote cards from: "Most quoted · N cards from M readers" and the top 5 pages (page, chapter, cards, readers), from where the room keeps each card (never its words), so Itu sees which passages travel. Acceptance: desk-only; a page a re-import took away or a reader no longer on the desk is left out; nothing when no cards; pure function tested; axe clean at 375px.
 - [x] L53 (done run 50) "Check a backup" also compares the backup's halls and pitch kits with those in use: halls added, gone or renamed, and which works' pitch kits changed since or aren't in it, so Itu knows every part of the library a backup would bring back. Acceptance: owner-only; read in the browser only; names and counts only, never kit text; unit tests; QA step.
-- [ ] QA127 QA pass across both houses after CL92 and L53.
+- [x] QA127 (done run 50) QA pass across both houses after CL92 and L53.
+
+### Proposals, run 60 (25 Dec; each adds something a reader or Itu can use)
+- [ ] CL93 `server.py check-backup <zip>` also compares the backup with the room as it stands (readers, reading places, log lines, books and their pages then and now; readers added since or no longer in the room, by count only), and ends "Back up again to keep …" when the room has moved on, so Itu knows whether a backup is current. Acceptance: read-only (the live data/ is only read); no reader names, emails or book text printed; tests.
+- [ ] L54 "Check a backup" can put the backup's family wall or timeline into the Writer's Room's atlas editor ("Put in the family wall editor"), as L51 does for manuscripts, so Itu restores an older atlas through the editor's own checks; nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the editor's validation shows; unit tests; QA step.
+- [ ] QA128 QA pass across both houses after CL93 and L54.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
