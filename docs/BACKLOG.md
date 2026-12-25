@@ -302,7 +302,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA127 (done run 50) QA pass across both houses after CL92 and L53.
 
 ### Proposals, run 60 (25 Dec; each adds something a reader or Itu can use)
-- [ ] CL93 `server.py check-backup <zip>` also compares the backup with the room as it stands (readers, reading places, log lines, books and their pages then and now; readers added since or no longer in the room, by count only), and ends "Back up again to keep …" when the room has moved on, so Itu knows whether a backup is current. Acceptance: read-only (the live data/ is only read); no reader names, emails or book text printed; tests.
+- [x] CL93 (done run 50) `server.py check-backup <zip>` also compares the backup with the room as it stands (readers, reading places, log lines, books and their pages then and now; readers added since or no longer in the room, by count only), and ends "Back up again to keep …" when the room has moved on, so Itu knows whether a backup is current. Acceptance: read-only (the live data/ is only read); no reader names, emails or book text printed; tests.
 - [ ] L54 "Check a backup" can put the backup's family wall or timeline into the Writer's Room's atlas editor ("Put in the family wall editor"), as L51 does for manuscripts, so Itu restores an older atlas through the editor's own checks; nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the editor's validation shows; unit tests; QA step.
 - [ ] QA128 QA pass across both houses after CL93 and L54.
 

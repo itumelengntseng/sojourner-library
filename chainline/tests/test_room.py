@@ -1195,6 +1195,26 @@ def backup_check_check(room, py, tmp):
           r_keyed.returncode == 0 and "Master key in this backup: it unlocks the first page of every book." in r_keyed.stdout
           and r_offline.returncode == 0 and "from the file you gave: it unlocks" in r_offline.stdout
           and r_wrong.returncode == 1 and "isn't this room's key" in r_wrong.stdout, r_wrong.stdout[-200:])
+    # CL93: the check also compares the backup with the room as it stands, in counts only
+    same_room = "The room hasn't changed since this backup." in r_plain.stdout and "Against the room as it stands:" in r_plain.stdout
+    log_path = room / "data" / "room.log"
+    log_keep = log_path.read_bytes()
+    rd_path = room / "data" / "readers.json"
+    rd_keep = rd_path.read_text()
+    rds = json.loads(rd_keep)
+    rds["cl93-placeholder-reader"] = {"name": "CL93 Placeholder", "email": "cl93@example.invalid", "code": 9393, "status": "active", "devices": []}
+    rd_path.write_text(json.dumps(rds))
+    with log_path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"t": "2026-12-25 12:00:00", "event": "login", "reader": "cl93-placeholder-reader"}) + "\n")
+    r_moved = srv("check-backup", str(plain))
+    rd_path.write_text(rd_keep)
+    log_path.write_bytes(log_keep)
+    check("a backup check compares the backup with the room as it stands: unchanged, then a reader and a log line added since, in counts only (CL93)",
+          same_room and r_moved.returncode == 0 and "(1 added since, 0 no longer in the room)" in r_moved.stdout
+          and f"activity log: then {log_n:,} lines, now {log_n + 1:,}" in r_moved.stdout
+          and "The room has moved on since this backup: back up again" in r_moved.stdout
+          and "CL93 Placeholder" not in r_moved.stdout and "cl93@example.invalid" not in r_moved.stdout and before == after,
+          r_moved.stdout[-500:])
     # CL89: the desk says whether the newest backup was checked; an older zip, or a newer backup, says nothing yet
     st_keyed = note().get("checked")
     newer = tmp / "backups-89"
@@ -1887,6 +1907,25 @@ def main():
         check("the pulse gives each book its finishers in the last 30 days and how long they took",
               all(k in bk for k in ("finished30", "finishers", "median_days")) and bk["finishers"] == bk.get("finished")
               and bk["finished30"] <= bk["finishers"] and (bk["median_days"] is None) == (bk["finishers"] == 0), str({k: bk.get(k) for k in ("finished", "finished30", "finishers", "median_days")}))
+        # CL93: a backup against the room as it stands, in counts only
+        from server import compare_backup_with_room  # noqa: E402
+        import tempfile as _tf
+        t93 = Path(_tf.mkdtemp())
+        (t93 / "a").mkdir(); (t93 / "b").mkdir(); (t93 / "c").mkdir()
+        (t93 / "a" / "readers.json").write_text(json.dumps({"r1": {}, "r2": {}})); (t93 / "b" / "readers.json").write_text(json.dumps({"r1": {}, "r3": {}, "r4": {}}))
+        (t93 / "a" / "shelf.json").write_text(json.dumps([{"slug": "x", "pages": 10}, {"slug": "z", "pages": 2}]))
+        (t93 / "b" / "shelf.json").write_text(json.dumps([{"slug": "x", "pages": 12}, {"slug": "y", "pages": 3}]))
+        (t93 / "b" / "room.log").write_text("{}\n{}\n")
+        c93 = compare_backup_with_room(t93 / "a", t93 / "b")
+        c93_same = compare_backup_with_room(t93 / "a", t93 / "a")
+        c93_empty = compare_backup_with_room(t93 / "a", t93 / "c")
+        shutil.rmtree(t93, ignore_errors=True)
+        check("comparing a backup with the room: readers added and gone, log lines, books added, gone and repaged; unchanged; an empty room (CL93)",
+              c93[1] == "    Readers: then 2, now 3 (2 added since, 1 no longer in the room)."
+              and "activity log: then 0 lines, now 2" in c93[2]
+              and c93[3] == "    Books: then 2, now 2 (added since: y; no longer on the shelf: z; pages changed: x 10 → 12)."
+              and c93[-1].startswith("  The room has moved on") and c93_same[-1] == "  The room hasn't changed since this backup."
+              and len(c93_empty) == 1 and "no data yet" in c93_empty[0], "\n".join(c93))
         # CL92: the pages readers make quote cards from
         from server import most_quoted  # noqa: E402
         cards = {"a": [{"book": "b1", "page": 4}, {"book": "b1", "page": 4}, {"book": "b1", "page": 2}, {"book": "b2", "page": 0}],
