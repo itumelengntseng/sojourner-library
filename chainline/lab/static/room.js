@@ -326,6 +326,16 @@ if (page === "reader") {
     $("#tocmarks").innerHTML = marks.length ? `<h3 class="tocsub">Your bookmarks</h3><ol>${marks.map(p => `<li><button type="button" class="tocitem" data-p="${esc(p)}">
       <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span>${marknotes[p] ? `<span class="tm marknote">“${esc(marknotes[p])}”</span>` : ""}</button></li>`).join("")}</ol><p class="tm">Write a note on a bookmark under the page's running head, or in <a href="/room#marks">Your room</a>.</p><h3 class="tocsub">Chapters</h3>` : "";
     document.querySelectorAll(".tocitem").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
+    // CL95: go straight to a page by its number; a page this reader can't open says which chapter and why
+    $("#gopof").textContent = `(1–${data.pages})`; $("#gopmsg").textContent = ""; $("#gopn").value = "";
+    $("#gopf").onsubmit = e => {
+      e.preventDefault();
+      const say = t => { $("#gopmsg").textContent = t; }, raw = $("#gopn").value.trim(), want = Number(raw);
+      if (!/^[0-9]+$/.test(raw) || want < 1 || want > data.pages) { say(`Type a page number from 1 to ${data.pages}.`); $("#gopn").focus(); return; }
+      let ch = data.chapters[0]; data.chapters.forEach(c => { if (c.start <= want - 1) ch = c; });
+      if (ch && !ch.open) { say(`Page ${want} is in ${ch.title}, which ${ch.why === "sign in" ? "opens when you sign in" : "opens with the book"}.`); return; }
+      closeContents(); show(want - 1);
+    };
     $("#tocbox").hidden = false;
     (document.querySelector(".tocitem[aria-current]") || $("#tocclose")).focus();
   }

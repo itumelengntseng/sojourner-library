@@ -172,6 +172,24 @@ def pages_check(base, slug, b_pages):
               and toc_tm and all(" · about " in t and " min" in t for t in toc_tm), f"{left} | {toc_tm[:2]}")
         by = pg.inner_text("#by")
         check("the reading page names the author", by == "Itumeleng Ntseng", by)
+        # CL95: Contents' "Go to page": a number goes straight there; a closed page says which chapter and why
+        pg.click("#toc")
+        pg.wait_for_selector("#tocbox:not([hidden]) .tocitem")
+        gop_of = pg.inner_text("#gopof")
+        pg.fill("#gopn", "abc"); pg.press("#gopn", "Enter")
+        gop_bad = pg.inner_text("#gopmsg")
+        pg.fill("#gopn", "9"); pg.press("#gopn", "Enter")
+        gop_closed = pg.inner_text("#gopmsg")
+        gop_axe = pg.evaluate("""async () => (await axe.run('#tocbox', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        gop_wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        pg.fill("#gopn", "3"); pg.press("#gopn", "Enter")
+        pg.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 3 of')")
+        gop_where = pg.inner_text("#where")
+        check("Contents' Go to page goes straight to a page by number; a closed page says its chapter and why; a bad number says the range (axe clean, no sideways scroll at 375px)",
+              gop_of.startswith("(1–") and gop_bad.startswith("Type a page number from 1 to ")
+              and gop_closed == "Page 9 is in Placeholder chapter 2, which opens when you sign in."
+              and gop_where.startswith("Page 3 of") and pg.is_hidden("#tocbox") and not gop_axe and gop_wide <= 0,
+              f"{gop_of!r} {gop_bad!r} {gop_closed!r} {gop_where!r} {gop_axe} {gop_wide}")
         look("/login", "sign-in page", "#f")
         look("/privacy", "privacy page", "main h1")
         if WELCOME:
