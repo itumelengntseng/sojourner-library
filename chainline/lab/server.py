@@ -1000,19 +1000,8 @@ class Handler(BaseHTTPRequestHandler):
         # CL90: the quote cards this reader made (where, never what: the room doesn't keep the words), newest first
         month = time.strftime("%Y-%m")
         my_quotes = load("quotes.json", {}).get(s["reader"], [])
-        by_slug = {b["slug"]: b for b in ROOM.shelf}
-        made = []
-        for x in sorted((q for q in my_quotes if isinstance(q, dict)), key=lambda q: q.get("at", 0), reverse=True)[:QUOTES_LISTED]:
-            b = by_slug.get(x.get("book"))
-            n = x.get("page")
-            if not b or not isinstance(n, int) or not 0 <= n < b["pages"]:
-                continue  # a book gone from the shelf, or a page a re-import took away
-            raw = chapter_pages(b["slug"])
-            pos = {c: i for i, c in enumerate(sorted(set(raw)))}
-            chap = b["chapters"][pos[raw[n]]] if pos[raw[n]] < len(b["chapters"]) else f"Chapter {pos[raw[n]] + 1}"
-            made.append({"slug": b["slug"], "title": b["title"], "page": n, "chapter": chap, "at": x.get("at"), "chars": x.get("chars")})
         used = sum(1 for q in my_quotes if isinstance(q, dict) and q.get("month") == month)
-        quotes = {"made": made, "this_month": used, "left": max(0, QUOTES_A_MONTH - used), "a_month": QUOTES_A_MONTH}
+        quotes = {"made": quote_cards(my_quotes), "this_month": used, "left": max(0, QUOTES_A_MONTH - used), "a_month": QUOTES_A_MONTH}
         info = r.get("device_info", {})
         devices = [{"handle": handle(d), "label": info.get(d, {}).get("label", "A device"),
                     "last": info.get(d, {}).get("last"), "current": d == s.get("device")} for d in r["devices"]]
@@ -1176,7 +1165,8 @@ class Handler(BaseHTTPRequestHandler):
                           "page": min(pr["page"], b["pages"] - 1) + 1 if pr else None, "furthest": min(pr.get("furthest", 0), b["pages"] - 1) + 1 if pr else None,
                           "pages": b["pages"]})
         month = time.strftime("%Y-%m")
-        quotes = [x for x in load("quotes.json", {}).get(rid, []) if x.get("month") == month]
+        all_quotes = load("quotes.json", {}).get(rid, [])
+        quotes = [x for x in all_quotes if isinstance(x, dict) and x.get("month") == month]
         info = r.get("device_info", {})
         titles = {b["slug"]: b["title"] for b in ROOM.shelf}
         asks = sorted((v for v in load("requests.json", {}).values() if v["reader"] == rid and v["status"] == "open"),
@@ -1192,6 +1182,7 @@ class Handler(BaseHTTPRequestHandler):
             "answers": load("note_answers.json", {}).get(rid, [])[-3:][::-1],
             "days": [{"day": d, "pages": per_day[d], "goal": marks57[d]} for d in days], "refused": refused, **summary57,
             "books": books, "quotes_this_month": len(quotes), "quotes_left": max(0, QUOTES_A_MONTH - len(quotes)),
+            "quotes": quote_cards(all_quotes),  # CL91: which passages they made cards from (where, never the words)
             "devices": [{"label": info.get(d, {}).get("label", "A device"), "last": info.get(d, {}).get("last")} for d in r["devices"]]})
 
     def quiet_note(self, b):
@@ -1643,6 +1634,25 @@ def saga():
         out[order + "_set"] = bool(given)
     return out
 
+
+
+def quote_cards(cards, limit=QUOTES_LISTED):
+    """CL90/CL91: a reader's quote cards, newest first, as where they came from (book, page, chapter, when).
+    The room never keeps a card's words. A card whose book left the shelf, or whose page a re-import took away, is skipped."""
+    by_slug = {b["slug"]: b for b in ROOM.shelf}
+    made = []
+    for x in sorted((q for q in cards if isinstance(q, dict)), key=lambda q: q.get("at", 0), reverse=True):
+        if len(made) >= limit:
+            break
+        b = by_slug.get(x.get("book"))
+        n = x.get("page")
+        if not b or not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < b["pages"]:
+            continue
+        raw = chapter_pages(b["slug"])
+        pos = {c: i for i, c in enumerate(sorted(set(raw)))}
+        chap = b["chapters"][pos[raw[n]]] if pos[raw[n]] < len(b["chapters"]) else f"Chapter {pos[raw[n]] + 1}"
+        made.append({"slug": b["slug"], "title": b["title"], "page": n, "chapter": chap, "at": x.get("at"), "chars": x.get("chars")})
+    return made
 
 def chapter_pages(slug):
     """Which chapter each page of a book belongs to (cached)."""

@@ -690,6 +690,13 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_selector("#lall:not([hidden])")
         pg.wait_for_function("[...document.querySelectorAll('#log tr td:nth-child(3)')].every(td => td.textContent.startsWith('Test Reader'))")
         alone = pg.eval_on_selector_all("#log tr td:nth-child(3)", "els => els.map(e => e.textContent)")
+        rdq = pg.inner_text("#rdquotes") if pg.query_selector("#rdquotes") else ""
+        if SHOTS and pg.query_selector("#rdquotes"):
+            pg.locator("#rdquotes").screenshot(path=str(Path(SHOTS) / "desk-one-reader-quotes.png"))
+        pg.add_script_tag(content=axe)
+        res_rdq = pg.evaluate("""async () => (await axe.run('#rdetail', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        check("the desk's One reader lists where the reader's quote cards came from: book, page, chapter and day (CL91; axe clean)",
+              rdq and " · page " in rdq and "chapter" in rdq.lower() and not res_rdq, f"{rdq[:200]!r} {res_rdq}")
         rd_text = pg.inner_text("#rdetail")
         pg.click("#lall")
         pg.wait_for_selector("#lall[hidden]", state="attached")
@@ -1569,6 +1576,21 @@ def main():
               and len(qd.get("made", [])) == 10 and all(x["slug"] == slug and x["page"] == qn and x["chapter"] for x in qd["made"])
               and [x["at"] for x in qd["made"]] == sorted((x["at"] for x in qd["made"]), reverse=True)
               and para[:30] not in qtxt and " ".join(para[:30].split()) not in qtxt, qtxt[:300])
+
+        # CL91: the desk's One reader lists the same cards (where, never the words); a page a re-import took away is skipped
+        tid91 = next(x for x in call(desk, "/api/desk/readers")[1] if x["name"] == "Test Reader")["id"]
+        qpath = room / "data" / "quotes.json"
+        qkeep = qpath.read_text()
+        qall = json.loads(qkeep)
+        qall.setdefault(tid91, []).append({"book": slug, "page": 99999, "chars": 40, "at": int(time.time()) + 5})
+        qpath.write_text(json.dumps(qall))
+        st_d, dq = call(desk, f"/api/desk/reader?id={tid91}")
+        st_dn, _ = call(q, f"/api/desk/reader?id={tid91}")
+        qpath.write_text(qkeep)
+        dtxt = json.dumps(dq.get("quotes", []))
+        check("the desk's One reader lists the reader's quote cards as Your room does, skipping a page that's gone, never the words (CL91)",
+              st_d == 200 and st_dn == 401 and dq.get("quotes") == qd.get("made") and len(dq["quotes"]) == 10
+              and all(x["page"] < 99999 for x in dq["quotes"]) and para[:30] not in dtxt, f"{st_d} {st_dn} {dtxt[:200]}")
 
         # CL7: both ways
         st, sg = call(q, "/api/saga")
