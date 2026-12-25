@@ -304,7 +304,12 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 60 (25 Dec; each adds something a reader or Itu can use)
 - [x] CL93 (done run 50) `server.py check-backup <zip>` also compares the backup with the room as it stands (readers, reading places, log lines, books and their pages then and now; readers added since or no longer in the room, by count only), and ends "Back up again to keep …" when the room has moved on, so Itu knows whether a backup is current. Acceptance: read-only (the live data/ is only read); no reader names, emails or book text printed; tests.
 - [x] L54 (done run 50) "Check a backup" can put the backup's family wall or timeline into the Writer's Room's atlas editor ("Put in the family wall editor"), as L51 does for manuscripts, so Itu restores an older atlas through the editor's own checks; nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the editor's validation shows; unit tests; QA step.
-- [ ] QA128 QA pass across both houses after CL93 and L54.
+- [x] QA128 (done run 50) QA pass across both houses after CL93 and L54.
+
+### Proposals, run 61 (25 Dec; each adds something a reader or Itu can use)
+- [ ] CL94 The desk's Backups line also says whether the room had moved on since the newest backup when it was checked (from CL93's comparison, recorded with the check: "Checked today 14:02: it restores; the room has moved on since, so back up again"). Acceptance: desk-only; the note holds a yes/no and counts only, nothing about readers by name; a newer backup starts unchecked as before; tests.
+- [ ] L55 "Check a backup" can put a pitch kit from the backup into that work's kit editor ("Put in the kit editor", beside a kit changed since or not in use, from L53), through this tab's session store as L54 does, so Itu restores a kit through the editor's own checks; nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the editor's checks show; unit tests; QA step.
+- [ ] QA129 QA pass across both houses after CL94 and L55.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
