@@ -423,6 +423,15 @@ def pages_check(base, slug, b_pages):
         check("the desk's Pulse lists a reader finishing soon: their day, the minutes a day, and whether today is on track",
               "finish by" in soon_line and "(3 days)" in soon_line and "a day" in soon_line
               and ("on track today" in soon_line or "more today to stay on track" in soon_line) and "share met on " in soon_line, soon_line[:400])
+        # CL92 in the browser: the Pulse's most quoted pages
+        mq_line = " ".join(pg.inner_text("#pulse .quoted").replace("\u00a0", " ").split()) if pg.query_selector("#pulse .quoted") else ""
+        if SHOTS and pg.query_selector("#pulse .quoted"):
+            pg.locator(".pulse:has(.quoted)").first.screenshot(path=str(Path(SHOTS) / "desk-pulse-most-quoted.png"))
+        pg.add_script_tag(content=axe)
+        res_mq = pg.evaluate("""async () => (await axe.run('.pulse:has(.quoted)', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""") if mq_line else ["none"]
+        check("the desk's Pulse lists a book's most quoted pages with their chapter, cards and readers (CL92; axe clean)",
+              "most quoted · " in pg.inner_text("#pulse").lower() and mq_line.startswith("page") and " card" in mq_line and " reader" in mq_line and not res_mq,
+              f"{mq_line[:200]} {res_mq}")
         # CL38 in the browser: a reader gone quiet is listed, and "See" opens them in One reader
         qline = " ".join(pg.inner_text("#pulse .quiet").split()) if pg.query_selector("#pulse .quiet") else ""
         if pg.query_selector("#pulse .quiet button[data-oner]"):
@@ -1878,6 +1887,22 @@ def main():
         check("the pulse gives each book its finishers in the last 30 days and how long they took",
               all(k in bk for k in ("finished30", "finishers", "median_days")) and bk["finishers"] == bk.get("finished")
               and bk["finished30"] <= bk["finishers"] and (bk["median_days"] is None) == (bk["finishers"] == 0), str({k: bk.get(k) for k in ("finished", "finished30", "finishers", "median_days")}))
+        # CL92: the pages readers make quote cards from
+        from server import most_quoted  # noqa: E402
+        cards = {"a": [{"book": "b1", "page": 4}, {"book": "b1", "page": 4}, {"book": "b1", "page": 2}, {"book": "b2", "page": 0}],
+                 "b": [{"book": "b1", "page": 2}, {"book": "b1", "page": 4}, {"book": "b1", "page": 99}, {"book": "gone", "page": 1},
+                       {"book": "b1", "page": "4"}, {"book": "b1", "page": True}, "junk"],
+                 "left": [{"book": "b1", "page": 4}], "c": [{"book": "b1", "page": n} for n in range(7)]}
+        mq = most_quoted(cards, {"b1": 10, "b2": 3}, {"a": {}, "b": {}, "c": {}})
+        check("most quoted: per book the cards, the readers and the top pages, most cards first then the earlier page; gone pages, books and readers left out (CL92)",
+              mq["b1"] == {"cards": 12, "readers": 3, "pages": [{"page": 4, "cards": 4, "readers": 3}, {"page": 2, "cards": 3, "readers": 3},
+                                                                {"page": 0, "cards": 1, "readers": 1}, {"page": 1, "cards": 1, "readers": 1}, {"page": 3, "cards": 1, "readers": 1}]}
+              and mq["b2"] == {"cards": 1, "readers": 1, "pages": [{"page": 0, "cards": 1, "readers": 1}]} and "gone" not in mq
+              and most_quoted({}, {"b1": 10}, {}) == {}, json.dumps(mq))
+        check("the pulse says which pages of a book readers quote, with their chapter, counting from 1 (CL92)",
+              bk.get("quoted") is not None and bk["quoted"]["cards"] >= 10 and bk["quoted"]["pages"]
+              and bk["quoted"]["pages"][0]["page"] >= 1 and all(q["chapter"] for q in bk["quoted"]["pages"])
+              and all(isinstance(q["page"], int) for q in bk["quoted"]["pages"]), json.dumps(bk.get("quoted"))[:300])
         # CL38: readers gone quiet — no page in 14+ days, not finished
         from server import quiet_readers  # noqa: E402
         qv = [("2026-12-01 09:00:00", "a", "b1", 3), ("2026-12-02 09:00:00", "a", "b1", 5),

@@ -296,6 +296,11 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] L52 (done run 50) "Check a backup" also compares the backup's family wall and timeline with the copies in use (people, places and events then and now; which names were added or are gone), so Itu knows whether the atlas changed since. Acceptance: owner-only; read in the browser only; names and counts only, no notes or descriptions; unit tests; QA step.
 - [x] QA126 (done run 50) QA pass across both houses after CL91 and L52.
 
+### Proposals, run 59 (25 Dec; each adds something a reader or Itu can use)
+- [x] CL92 (done run 50) The desk's Pulse says, per book, which pages readers make quote cards from: "Most quoted · N cards from M readers" and the top 5 pages (page, chapter, cards, readers), from where the room keeps each card (never its words), so Itu sees which passages travel. Acceptance: desk-only; a page a re-import took away or a reader no longer on the desk is left out; nothing when no cards; pure function tested; axe clean at 375px.
+- [ ] L53 "Check a backup" also compares the backup's halls and pitch kits with those in use: halls added, gone or renamed, and which works' pitch kits changed since or aren't in it, so Itu knows every part of the library a backup would bring back. Acceptance: owner-only; read in the browser only; names and counts only, never kit text; unit tests; QA step.
+- [ ] QA127 QA pass across both houses after CL92 and L53.
+
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
 

@@ -2281,6 +2281,33 @@ def goal_tally(results, goals, today, days=30):
     return out
 
 
+QUOTED_TOP = 5  # CL92: the most quoted pages listed per book on the Pulse
+
+
+def most_quoted(cards_by_reader, pages_by_book, people, top=QUOTED_TOP):
+    """CL92: per book, the pages readers make quote cards from: total cards and readers, and the top pages
+    ({page (0-based), cards, readers}), most cards first, then the earlier page. From where the room keeps each
+    card (book, page), never its words. Cards on a page the book no longer has, or by a reader no longer on the
+    desk, are left out. Pure."""
+    per = {}
+    for rid, cards in (cards_by_reader or {}).items():
+        if rid not in people or not isinstance(cards, list):
+            continue
+        for c in cards:
+            if not isinstance(c, dict):
+                continue
+            slug, n = c.get("book"), c.get("page")
+            if slug not in pages_by_book or not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < pages_by_book[slug]:
+                continue
+            per.setdefault(slug, {}).setdefault(n, []).append(rid)
+    out = {}
+    for slug, pages in per.items():
+        ranked = sorted(pages.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:top]
+        out[slug] = {"cards": sum(len(v) for v in pages.values()), "readers": len({r for v in pages.values() for r in v}),
+                     "pages": [{"page": n, "cards": len(v), "readers": len(set(v))} for n, v in ranked]}
+    return out
+
+
 def pulse():
     """Where signed-in readers stop: each reader's furthest page per book (from room.log),
     counted by chapter; and (CL31) who is reading now and pages per week.
@@ -2310,6 +2337,7 @@ def pulse():
     people = load("readers.json", {})
     finishing = finishing_soon(timed, people, time.strftime("%Y-%m-%d"))
     tally = goal_tally(load("goal_results.json", {}), load("goals.json", {}), time.strftime("%Y-%m-%d"))  # CL55
+    quoted = most_quoted(load("quotes.json", {}), {b["slug"]: b["pages"] for b in ROOM.shelf}, people)  # CL92
     out = []
     for b in ROOM.shelf:
         slug, last = b["slug"], b["pages"] - 1
@@ -2338,6 +2366,8 @@ def pulse():
                               for q in quiet.get(slug, []) if q["reader"] in people],
                     "finishing": finishing.get(slug, []),
                     "finish_by_30": tally.get(slug, {"met": 0, "missed": 0}),
+                    "quoted": {**quoted[slug], "pages": [{**q, "page": q["page"] + 1, "chapter": titles[chs[q["page"]]] if chs[q["page"]] < len(titles) else ""}
+                                                         for q in quoted[slug]["pages"]]} if slug in quoted else None,
                     "chapters": [{"title": t, "stopped": stopped[i], "reached": reached[i]} for i, t in enumerate(titles)]})
     return {"books": out, "active7": now["active7"], "active30": now["active30"], "week_starts": now["week_starts"]}
 

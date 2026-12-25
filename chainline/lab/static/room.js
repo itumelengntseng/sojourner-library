@@ -846,6 +846,9 @@ if (page === "desk") {
     const soon = bk => (bk.finishing || []).length ? `<p class="kicker" style="margin:10px 0 4px">Finishing soon · ${esc(bk.finishing.length)} (a "Finish by" day in the next 7 days)</p>
       <ul class="plain soon">${bk.finishing.map(f => `<li><span><b>${esc(f.name)}</b> · finish by ${esc(nobr(goalDay(f.date)))}${f.days === 1 ? " (today)" : ` (${esc(f.days)} days)`} · about ${esc(nobr(hm(f.per_day)))} a day · ${f.on_track ? "on track today" : `${esc(nobr(hm(f.more_min)))} more today to stay on track`}${f.goal_run_days ? ` · <span class="run">share met on ${esc(f.goal_met_days)} of ${esc(f.goal_run_days)} day${f.goal_run_days === 1 ? "" : "s"}${f.goal_streak > 1 ? `, ${esc(f.goal_streak)} in a row` : ""}</span>` : ""}</span>
         <button type="button" class="btn small" data-oner="${esc(f.reader)}">See ${esc(f.name)}<span class="sr"> in One reader</span></button></li>`).join("")}</ul>` : "";
+    // CL92: the pages readers make quote cards from (where, never the words)
+    const quoted = bk => bk.quoted ? `<p class="kicker" style="margin:10px 0 4px">Most quoted · ${esc(bk.quoted.cards)} card${bk.quoted.cards === 1 ? "" : "s"} from ${esc(ppl(bk.quoted.readers))}</p>
+      <ol class="plain quoted">${bk.quoted.pages.map(q => `<li><b>${esc(nobr(`page ${q.page}`))}</b>${q.chapter ? ` · ${esc(q.chapter)}` : ""}${nobr(` · ${q.cards} card${q.cards === 1 ? "" : "s"}`)}${nobr(` · ${ppl(q.readers)}`)}</li>`).join("")}</ol>` : "";
     // CL36: how long a book takes readers, from first page to last
     const days = d => d < 1 ? "under a day" : `${d} day${d === 1 ? "" : "s"}`;
     const took = bk => `${esc(bk.finished30)} finished in the last 30 days · ${bk.finishers
@@ -858,6 +861,7 @@ if (page === "desk") {
         <p class="facts">${took(bk)}</p>
         ${bk.finish_by_30 && (bk.finish_by_30.met || bk.finish_by_30.missed) ? `<p class="facts finish-by-30">“Finish by” days in the last 30 days: ${esc(bk.finish_by_30.met)} met · ${esc(bk.finish_by_30.missed)} missed</p>` : ""}
         ${bk.notes_back && bk.notes_back.noted ? `<p class="facts notes-back">After your notes to readers gone quiet: ${esc(bk.notes_back.back)} of ${esc(ppl(bk.notes_back.noted))} came back and read on</p>` : ""}
+        ${quoted(bk)}
         ${soon(bk)}
         ${quiet(bk)}
         ${weeks(bk)}
