@@ -277,9 +277,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA122 (25 Dec) QA pass across both houses after CL87 and L48.
 
 ### Proposals, run 55 (25 Dec; each adds something a reader or Itu can use)
-- [ ] CL88 The desk says when the last backup was made and how big it was ("Last backup: today 02:00, 41 files"), from a small note `backup` writes into data/ (no reader data in it), and warns when there's none from the last two days. Acceptance: desk-only; nothing about readers in the note; a room with no backup says so plainly; axe clean at 375px; tests.
-- [ ] L49 The Writer's Room's backup download (C31) gets a check like Chainline's: pick a backup zip and the room says how many works and chapters (and words) it holds and whether each would re-import unchanged (`roundTrips`), read in the browser only. Acceptance: owner-only; nothing uploaded or saved; no chapter text shown; a damaged zip refused plainly; unit tests; QA step.
-- [ ] QA123 QA pass across both houses after CL88 and L49.
+- [x] CL88 (25 Dec) The desk says when the last backup was made and how big it was ("Last backup: today 02:00, 41 files"), from a small note `backup` writes into data/ (no reader data in it), and warns when there's none from the last two days. Acceptance: desk-only; nothing about readers in the note; a room with no backup says so plainly; axe clean at 375px; tests.
+- [x] L49 (25 Dec) The Writer's Room's backup download (C31) gets a check like Chainline's: pick a backup zip and the room says how many works and chapters (and words) it holds and whether each would re-import unchanged (`roundTrips`), read in the browser only. Acceptance: owner-only; nothing uploaded or saved; no chapter text shown; a damaged zip refused plainly; unit tests; QA step.
+- [x] QA123 (25 Dec) QA pass across both houses after CL88 and L49.
+
+### Proposals, run 56 (25 Dec; each adds something a reader or Itu can use)
+- [ ] CL89 The desk's Backups line also says whether the newest backup has been checked: `check-backup` (CL86) records in `data/backup.json` when it last proved that zip restores, and the desk shows "checked today: it restores" or "not checked yet". Acceptance: desk-only; nothing about readers in the note; a failed check is shown plainly; a newer backup resets it; tests.
+- [ ] L50 The Writer's Room's "Check a backup" (L49) also compares the backup with the shelves as they stand: works on the shelves that aren't in it, and works whose words have changed since (chapters and words then and now), so Itu knows whether to back up again. Acceptance: owner-only; read in the browser only; titles and counts only; unit tests; QA step.
+- [ ] QA124 QA pass across both houses after CL89 and L50.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
