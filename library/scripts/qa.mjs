@@ -158,6 +158,28 @@ for (const width of WIDTHS) {
   await page.evaluate(() => localStorage.removeItem("soj:last-backup"));
 }
 await page.setViewportSize({ width: 375, height: 900 });
+// L49: "Check a backup" reads the zip just downloaded (whole, every manuscript would shelve again), and refuses a damaged one
+{
+  await page.goto(`${BASE}/writers-room`);
+  const zipBuf = await (await page.request.get(`${BASE}/writers-room/backup`)).body();
+  const pick = page.getByLabel(/^Check a backup/);
+  const result = page.locator("[data-backup-result]");
+  await pick.setInputFiles({ name: "sojourner-library-backup.zip", mimeType: "application/zip", buffer: zipBuf });
+  await result.locator("[data-backup-ok]").waitFor({ timeout: 10000 }).catch(() => {});
+  const good = await result.innerText();
+  const okFlag = await result.locator("[data-backup-ok]").getAttribute("data-backup-ok").catch(() => null);
+  const items = await result.locator("li").count();
+  await page.evaluate(axeSource);
+  const bAxe = (await page.evaluate(async () => await axe.run({ include: [["[data-backup-check]"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const bOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const broken = Buffer.from(zipBuf); broken[400] ^= 0x5a;
+  await pick.setInputFiles({ name: "damaged.zip", mimeType: "application/zip", buffer: broken });
+  await result.filter({ hasText: "damaged" }).waitFor({ timeout: 10000 }).catch(() => {});
+  const bad = await result.innerText();
+  if (okFlag !== "yes" || !/reads back whole: 3 works/.test(good) || items !== 3 || !/Also in it, and readable/.test(good) || !/damaged/.test(bad) || bAxe.length || bOver > 0) {
+    failures++; console.log(`✗ Check a backup: "${good.slice(0, 200)}" (${okFlag}, ${items} works) then "${bad.slice(0, 120)}" axe ${bAxe.map((v) => v.id)} overflow ${bOver}`);
+  } else console.log(`✓ Check a backup reads the downloaded zip back whole ("${good.split("\n")[0].slice(0, 70)}…") and refuses a damaged one (axe clean at 375px)`);
+}
 
 // QA5: the re-import preview with a title already on the shelves, the glance tiles, the
 // end-of-chapter card on the last chapter, and "Recently returned" on the card.
