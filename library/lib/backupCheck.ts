@@ -4,6 +4,7 @@
 import { parseManuscript, type ShelvedWork } from "./manuscript";
 import { crc32 } from "./zip";
 import { backupAtlasDigest, type AtlasDigest } from "./atlasCompare";
+import { backupPartsDigest, type PartsDigest } from "./backupParts";
 
 export interface ZipFile { name: string; data: Uint8Array }
 
@@ -45,6 +46,8 @@ export interface BackupReport {
   extras: { name: string; state: "ok" | "missing" | "unreadable"; count?: number }[];
   /** L52: the backup's family wall and timeline as names and fingerprints (no notes or relations), to compare with the copies in use. */
   atlas?: Partial<AtlasDigest>;
+  /** L53: the backup's halls and pitch kits as names and fingerprints (never a kit's words or a hall's note). */
+  parts?: Partial<PartsDigest>;
 }
 
 const EXTRAS = ["library/works.json", "library/halls.json", "library/pitch-kits.json", "atlas/lineage.json", "atlas/timeline.json"];
@@ -87,7 +90,15 @@ export function checkBackup(bytes: Uint8Array): BackupReport {
   const ok = works.length > 0 && works.every((w) => !w.problems.length) && extras.every((x) => x.state === "ok");
   const raw = (name: string) => { const d = by.get(name); return d ? text(d) : null; };
   const atlas = backupAtlasDigest(raw("atlas/lineage.json"), raw("atlas/timeline.json"));
-  return { ok, ...(exported ? { exported } : {}), works, setAside, extras, atlas };
+  // L53: a kit is named by its work's title in the backup's works list (or its manuscript), else its address
+  const titles: Record<string, string> = {};
+  for (const w of works) titles[w.file.replace(/^manuscripts\//, "").replace(/\.md$/, "")] = w.title;
+  try {
+    const list = JSON.parse(raw("library/works.json") ?? "[]");
+    if (Array.isArray(list)) for (const w of list) if (w && typeof w.slug === "string" && typeof w.title === "string") titles[w.slug] = w.title;
+  } catch { /* the extras line already says it doesn't read */ }
+  const parts = backupPartsDigest(raw("library/halls.json"), raw("library/pitch-kits.json"), titles);
+  return { ok, ...(exported ? { exported } : {}), works, setAside, extras, atlas, parts };
 }
 
 const n = (v: number) => v.toLocaleString("en-GB");

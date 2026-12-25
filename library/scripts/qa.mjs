@@ -250,6 +250,8 @@ await page.setViewportSize({ width: 375, height: 900 });
   await result.locator("[data-backup-atlas]").waitFor({ timeout: 10000 }).catch(() => {});
   const sameFlag = await result.locator("[data-backup-atlas]").getAttribute("data-backup-atlas").catch(() => null);
   const sameText = await result.locator("[data-backup-atlas]").innerText().catch(() => "");
+  const partsFlag = await result.locator("[data-backup-parts]").getAttribute("data-backup-parts").catch(() => null);
+  const partsSame = await result.locator("[data-backup-parts]").innerText().catch(() => "");
   const { crc32 } = await import("node:zlib");
   const lineage = { title: "The family wall", isPlaceholder: true, people: [
     { id: "placeholder-elder-a", name: "Placeholder Elder A", isPlaceholder: true, parents: [], partners: [], appearsIn: [] },
@@ -257,7 +259,10 @@ await page.setViewportSize({ width: 375, height: 900 });
   const timeline = { isPlaceholder: true, places: [], events: [] };
   const files = [["README.txt", "The Sojourner Library — backup\nAll works by Itumeleng Ntseng. Exported 2026-01-01T10:00:00.000Z.\n"],
     ["manuscripts/qa-placeholder-old.md", "# QA Placeholder Old\n\n## Chapter 1\n\nPlaceholder words.\n"],
-    ["atlas/lineage.json", JSON.stringify(lineage)], ["atlas/timeline.json", JSON.stringify(timeline)]].map(([n, d]) => [Buffer.from(n), Buffer.from(d)]);
+    ["atlas/lineage.json", JSON.stringify(lineage)], ["atlas/timeline.json", JSON.stringify(timeline)],
+    // L53: an older hall list (one renamed since, one gone) and no pitch kits kept yet
+    ["library/halls.json", JSON.stringify([{ id: "main", name: "QA Old Hall Name", note: "", position: 0 }, { id: "qa-gone-hall", name: "QA Gone Hall", note: "QA hall note, never shown.", position: 1 }])],
+    ["library/pitch-kits.json", "[]"]].map(([n, d]) => [Buffer.from(n), Buffer.from(d)]);
   const locals = [], centrals = [];
   let off = 0;
   for (const [n, d] of files) {
@@ -272,6 +277,13 @@ await page.setViewportSize({ width: 375, height: 900 });
   await pick.setInputFiles({ name: "older-backup.zip", mimeType: "application/zip", buffer: Buffer.concat([...locals, cd, end]) });
   await result.locator("[data-backup-atlas='changed']").waitFor({ timeout: 10000 }).catch(() => {});
   const oldText = await result.locator("[data-backup-atlas]").innerText().catch(() => "");
+  const partsOld = await result.locator("[data-backup-parts]").innerText().catch(() => "");
+  if (partsFlag !== "same" || !/The halls and pitch kits match those in use \(1 hall, 3 pitch kits\)/.test(partsSame)
+    || !/The halls: then 2 halls, now 1 hall · gone QA Gone Hall · renamed QA Old Hall Name → The Main Hall\./.test(partsOld)
+    || !/The pitch kits: then 0 pitch kits, now 3 pitch kits · not in this backup: Placeholder Work One, Placeholder Work Two, Placeholder Work Three\./.test(partsOld)
+    || /QA hall note/.test(partsOld)) {
+    failures++; console.log(`✗ Backup's halls and pitch kits: "${partsSame.slice(0, 200)}" (${partsFlag}) then "${partsOld.slice(0, 400)}"`);
+  } else console.log(`✓ Check a backup compares its halls and pitch kits with those in use: the fresh zip matches; an older one names the renamed and gone hall and the kits not in it`);
   await page.evaluate(axeSource);
   const aAxe = (await page.evaluate(async () => await axe.run({ include: [["[data-backup-check]"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
   const aOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

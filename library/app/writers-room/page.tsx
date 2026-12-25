@@ -15,6 +15,7 @@ import { replaceHref, replaceNote, replaceTarget } from "@/lib/replaceManuscript
 import { waitingForWords } from "@/lib/waiting";
 import { loadAtlas } from "@/lib/atlasStore";
 import { atlasDigest } from "@/lib/atlasCompare";
+import { partsDigest } from "@/lib/backupParts";
 import { roomPitches } from "@/lib/pitchStore";
 
 // Owner-only: always render per request (reads the session).
@@ -84,7 +85,8 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
         )}
       </section>
 
-      <BackupEverything shelf={room.shelf} atlas={atlasDigest(atlas.lineage, atlas.timeline)} />
+      <BackupEverything shelf={room.shelf} atlas={atlasDigest(atlas.lineage, atlas.timeline)}
+        parts={partsDigest(room.halls, pitches.filter((p) => !live || p.stored).map((p) => p.kit), Object.fromEntries(room.works.map((w) => [w.slug, w.title])))} />
 
       <section aria-labelledby="import" className="mt-10 rounded-sm border border-timber-dark bg-stone-floor/60 p-5">
         <h2 id="import" className="text-xl text-paper">Shelve a manuscript</h2>

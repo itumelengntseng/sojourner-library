@@ -13,7 +13,7 @@ export const ATLAS_PARTS: AtlasPart[] = ["people", "places", "events"];
 export type AtlasDigest = Record<AtlasPart, AtlasEntry[]>;
 
 /** A short fingerprint (FNV-1a, 32 bit) of an entry, so the page carries no notes or relations. */
-function fingerprint(v: unknown): string {
+export function fingerprint(v: unknown): string {
   const s = JSON.stringify(v);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -58,22 +58,27 @@ export interface AtlasDiffRow {
 }
 export interface AtlasDiff { rows: AtlasDiffRow[]; same: boolean }
 
+/** L52/L53: two lists of entries by id: added, gone, renamed, and the names of those changed otherwise. */
+export function diffEntries(old: AtlasEntry[], cur: AtlasEntry[]) {
+  const was = new Map(old.map((e) => [e.id, e]));
+  const ids = new Set(cur.map((e) => e.id));
+  const added: string[] = [], renamed: { from: string; to: string }[] = [], changed: string[] = [];
+  for (const e of cur) {
+    const b = was.get(e.id);
+    if (!b) { added.push(e.name); continue; }
+    if (b.name !== e.name) renamed.push({ from: b.name, to: e.name });
+    else if (b.fp !== e.fp) changed.push(e.name);
+  }
+  const gone = old.filter((e) => !ids.has(e.id)).map((e) => e.name);
+  return { then: old.length, now: cur.length, added, gone, renamed, changed };
+}
+
 export function compareAtlas(backup: Partial<AtlasDigest>, now: AtlasDigest): AtlasDiff {
   const rows = ATLAS_PARTS.map((part): AtlasDiffRow => {
     const cur = now[part], old = backup[part];
     if (!old) return { part, comparable: false, then: 0, now: cur.length, added: [], gone: [], renamed: [], changed: 0 };
-    const was = new Map(old.map((e) => [e.id, e]));
-    const ids = new Set(cur.map((e) => e.id));
-    const added: string[] = [], renamed: AtlasDiffRow["renamed"] = [];
-    let changed = 0;
-    for (const e of cur) {
-      const b = was.get(e.id);
-      if (!b) { added.push(e.name); continue; }
-      if (b.name !== e.name) renamed.push({ from: b.name, to: e.name });
-      else if (b.fp !== e.fp) changed++;
-    }
-    const gone = old.filter((e) => !ids.has(e.id)).map((e) => e.name);
-    return { part, comparable: true, then: old.length, now: cur.length, added, gone, renamed, changed };
+    const d = diffEntries(old, cur);
+    return { part, comparable: true, ...d, changed: d.changed.length };
   });
   const same = rows.every((r) => r.comparable && !r.added.length && !r.gone.length && !r.renamed.length && !r.changed);
   return { rows, same };
@@ -82,7 +87,7 @@ export function compareAtlas(backup: Partial<AtlasDigest>, now: AtlasDigest): At
 const NOUN: Record<AtlasPart, [string, string]> = { people: ["person", "people"], places: ["place", "places"], events: ["event", "events"] };
 const count = (part: AtlasPart, v: number) => `${v.toLocaleString("en-GB")} ${NOUN[part][v === 1 ? 0 : 1]}`;
 const MAX_NAMES = 8;
-const names = (list: string[]) => list.length <= MAX_NAMES ? list.join(", ") : `${list.slice(0, MAX_NAMES).join(", ")} and ${list.length - MAX_NAMES} more`;
+export const names = (list: string[]) => list.length <= MAX_NAMES ? list.join(", ") : `${list.slice(0, MAX_NAMES).join(", ")} and ${list.length - MAX_NAMES} more`;
 
 export function atlasDiffHeadline(d: AtlasDiff): string {
   const all = d.rows.map((r) => count(r.part, r.now)).join(", ");
