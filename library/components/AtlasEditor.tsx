@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { saveAtlasAction, type AtlasState } from "@/app/writers-room/atlas/actions";
 import { checkAtlas, parseForForm, placeholderLine, toAtlasText, type AtlasKind } from "@/lib/atlas";
 import { LineageForm, TimelineForm } from "./AtlasForms";
+import { ATLAS_HANDOFF_KEY, readAtlasHandoff } from "@/lib/backupCheck";
 
 const initial: AtlasState = { ok: false, message: "" };
 
@@ -13,6 +14,19 @@ export function AtlasEditor({ kind, text, works, canSave, placeholdersOnly = fal
   const [mode, setMode] = useState<"form" | "json">("form");
   const [state, action, pending] = useActionState(saveAtlasAction, initial);
   const [body, setBody] = useState(text);
+  // L54: a family wall or timeline handed over from "Check a backup" (this tab only); taken once, never saved by itself
+  const [fromBackup, setFromBackup] = useState<string | null>(null);
+  const note = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    let h = null;
+    try { h = readAtlasHandoff(window.sessionStorage.getItem(ATLAS_HANDOFF_KEY), kind); } catch { /* storage off */ }
+    if (!h) return;
+    try { window.sessionStorage.removeItem(ATLAS_HANDOFF_KEY); } catch { /* storage off */ }
+    setBody(h.text);
+    if (!(kind === "lineage" ? parseForForm("lineage", h.text) : parseForForm("timeline", h.text))) setMode("json");
+    setFromBackup(h.exported ? h.exported.slice(0, 10) : "");
+  }, [kind]);
+  useEffect(() => { if (fromBackup !== null) note.current?.focus(); }, [fromBackup]);
   const check = useMemo(() => checkAtlas(kind, body, knownWorks), [kind, body, knownWorks]);
   const count = check.ok ? ("people" in check.value ? `${check.value.people.length} people` : `${check.value.places.length} places · ${check.value.events.length} events`) : null;
   const id = `atlas-${kind}`;
@@ -24,6 +38,11 @@ export function AtlasEditor({ kind, text, works, canSave, placeholdersOnly = fal
   return (
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="kind" value={kind} />
+      {fromBackup !== null && (
+        <p ref={note} tabIndex={-1} role="status" data-atlas-from-backup className="rounded-sm border border-lamplight/50 px-3 py-2 font-sans text-xs text-lamplight">
+          {kind === "lineage" ? "This is the family wall" : "This is the timeline"} from your backup{fromBackup ? ` made ${fromBackup}` : ""}. Check it below, then {kind === "lineage" ? "Save the family wall" : "Save the timeline"} to bring it back; “Undo my changes” puts back the copy in use. Nothing is saved until you press Save.
+        </p>
+      )}
       {/* C222: what's still placeholder in this copy, live as the Keeper edits. */}
       {check.ok && <p className="font-sans text-xs text-sandstone" data-placeholder-line>{placeholderLine(check.value)}</p>}
       <div role="group" aria-label="How to edit" className="flex gap-1">{tab("form", "One at a time")}{tab("json", "Whole file (JSON)")}</div>

@@ -194,3 +194,31 @@ export function backupManuscript(bytes: Uint8Array, file: string): string | null
   if (!f) return null;
   try { return new TextDecoder("utf-8", { fatal: true }).decode(f.data); } catch { return null; }
 }
+
+// ── L54: a backup's family wall or timeline, into the atlas editor ──
+
+/** This tab's hand-over from "Check a backup" to the atlas editor (sessionStorage; never the address or the server). */
+export const ATLAS_HANDOFF_KEY = "soj:atlas-from-backup";
+export type AtlasHandoff = { kind: "lineage" | "timeline"; text: string; exported?: string };
+
+/** The text of a backup's atlas/lineage.json or atlas/timeline.json, laid out as the editor shows JSON; null when
+ *  it isn't in the zip or isn't readable text. A file that isn't JSON is given as it is, so the editor says why. */
+export function backupAtlasText(bytes: Uint8Array, kind: "lineage" | "timeline"): string | null {
+  const z = readStoredZip(bytes);
+  if ("error" in z) return null;
+  const f = z.files.find((x) => x.name === `atlas/${kind}.json`);
+  if (!f) return null;
+  let t: string;
+  try { t = new TextDecoder("utf-8", { fatal: true }).decode(f.data); } catch { return null; }
+  try { return JSON.stringify(JSON.parse(t), null, 2) + "\n"; } catch { return t; }
+}
+
+/** Reads (safely) a hand-over left in this tab for one editor; anything else is ignored. */
+export function readAtlasHandoff(raw: string | null, kind: "lineage" | "timeline"): AtlasHandoff | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || v.kind !== kind || typeof v.text !== "string" || v.text.length > 400_000) return null;
+    return { kind, text: v.text, ...(typeof v.exported === "string" ? { exported: v.exported.slice(0, 40) } : {}) };
+  } catch { return null; }
+}

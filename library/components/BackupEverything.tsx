@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { BACKUP_KEY, backupNote, parseLastBackup } from "@/lib/backupNote";
-import { backupExtrasLine, backupHeadline, backupManuscript, backupWorkLine, checkBackup, compareWithShelves, IMPORT_EVENT, shelfDiffHeadline, shelfDiffLine, type BackupReport } from "@/lib/backupCheck";
+import { ATLAS_HANDOFF_KEY, backupAtlasText, backupExtrasLine, backupHeadline, backupManuscript, backupWorkLine, checkBackup, compareWithShelves, IMPORT_EVENT, shelfDiffHeadline, shelfDiffLine, type BackupReport } from "@/lib/backupCheck";
 import type { ShelvedWork } from "@/lib/manuscript";
 import { atlasDiffHeadline, atlasDiffLine, compareAtlas, type AtlasDigest } from "@/lib/atlasCompare";
 import { compareParts, partsHeadline, partsLine, type PartsDigest } from "@/lib/backupParts";
@@ -40,6 +40,15 @@ export function BackupEverything({ shelf, atlas, parts }: { shelf?: Record<strin
     if (!md) { setHanded(`${title} couldn't be read from this backup.`); return; }
     window.dispatchEvent(new CustomEvent(IMPORT_EVENT, { detail: { md } }));
     setHanded(`${title} from this backup is in “Shelve a manuscript” below. Check the preview there; nothing is saved until you press Save to the library.`);
+  };
+  // L54: hand the backup's family wall or timeline to the atlas editor (this tab only), where its checks run; nothing is saved
+  const toEditor = (kind: "lineage" | "timeline") => {
+    const text = bytes.current && backupAtlasText(bytes.current, kind);
+    const label = kind === "lineage" ? "The family wall" : "The timeline";
+    if (!text) { setHanded(`${label} couldn't be read from this backup.`); return; }
+    try { window.sessionStorage.setItem(ATLAS_HANDOFF_KEY, JSON.stringify({ kind, text, ...(report?.exported ? { exported: report.exported } : {}) })); }
+    catch { setHanded("This browser won't keep it for the editor (private mode?)."); return; }
+    window.location.assign(`/writers-room/atlas#${kind === "lineage" ? "lineage-doc" : "timeline-doc"}`);
   };
   return (
     <div className="mt-4 font-sans text-sm">
@@ -90,10 +99,18 @@ export function BackupEverything({ shelf, atlas, parts }: { shelf?: Record<strin
                   {atlas && report.atlas && (() => {
                     const d = compareAtlas(report.atlas, atlas);
                     const lines = d.rows.map(atlasDiffLine).filter((x): x is string => !!x);
+                    const has = (name: string) => report.extras.some((x) => x.name === name && x.state !== "missing");
                     return (
                       <div className="mt-2" data-backup-atlas={d.same ? "same" : "changed"}>
                         <p className={d.same ? "text-paper" : "text-ember"}>{atlasDiffHeadline(d)}</p>
                         {lines.length > 0 && <ul className="mt-1 list-disc pl-4">{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
+                        {(has("atlas/lineage.json") || has("atlas/timeline.json")) && (
+                          <p className="mt-1">To bring one back, open it in its editor, where the usual checks run; nothing is saved until you press Save there:{" "}
+                            {has("atlas/lineage.json") && <button type="button" data-backup-atlas-edit="lineage" onClick={() => toEditor("lineage")} className="text-lamplight underline underline-offset-2 hover:text-paper">Put in the family wall editor</button>}
+                            {has("atlas/lineage.json") && has("atlas/timeline.json") && " · "}
+                            {has("atlas/timeline.json") && <button type="button" data-backup-atlas-edit="timeline" onClick={() => toEditor("timeline")} className="text-lamplight underline underline-offset-2 hover:text-paper">Put in the timeline editor</button>}
+                          </p>
+                        )}
                       </div>
                     );
                   })()}

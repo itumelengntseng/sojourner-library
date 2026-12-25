@@ -294,6 +294,33 @@ await page.setViewportSize({ width: 375, height: 900 });
   } else console.log(`✓ Check a backup compares its family wall and timeline with the copies in use: the fresh zip matches; an older one names who was added and who is gone (axe clean at 375px)`);
 }
 
+// L54: the backup's family wall goes into its editor, where the checks run; nothing is saved
+{
+  const pick = page.getByLabel(/^Check a backup/);
+  const result = page.locator("[data-backup-result]");
+  const zipBuf = await (await page.request.get(`${BASE}/writers-room/backup`)).body();
+  await pick.setInputFiles({ name: "sojourner-library-backup.zip", mimeType: "application/zip", buffer: zipBuf });
+  await result.locator("[data-backup-atlas-edit]").first().waitFor({ timeout: 10000 }).catch(() => {});
+  const editButtons = await result.locator("[data-backup-atlas-edit]").count();
+  await result.locator("[data-backup-atlas-edit='lineage']").click().catch(() => {});
+  await page.waitForURL(/\/writers-room\/atlas/, { timeout: 15000 }).catch(() => {});
+  await page.locator("[data-atlas-from-backup]").waitFor({ timeout: 10000 }).catch(() => {});
+  const fromNote = await page.locator("[data-atlas-from-backup]").innerText().catch(() => "");
+  const focusNote = await page.evaluate(() => document.activeElement?.hasAttribute("data-atlas-from-backup") ?? false);
+  const lineageStatus = await page.locator("section[aria-labelledby='lineage-doc'] [role=status][aria-live=polite]").innerText().catch(() => "");
+  const timelineNote = await page.locator("section[aria-labelledby='timeline-doc'] [data-atlas-from-backup]").count();
+  const left = await page.evaluate(() => sessionStorage.getItem("soj:atlas-from-backup"));
+  const inAddress = /lineage|people|Placeholder/.test(new URL(page.url()).search);
+  await page.evaluate(axeSource);
+  const eAxe = (await page.evaluate(async () => await axe.run({ include: [["#main"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const eOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (editButtons !== 2 || !/^This is the family wall from your backup made \d{4}-\d{2}-\d{2}\. Check it below/.test(fromNote) || !focusNote
+    || !/Checks out — 7 people\./.test(lineageStatus) || timelineNote !== 0 || left !== null || inAddress || eAxe.length || eOver > 0) {
+    failures++; console.log(`✗ Backup → family wall editor: ${editButtons} buttons, note "${fromNote.slice(0, 120)}", focus ${focusNote}, status "${lineageStatus}", timeline note ${timelineNote}, left ${left === null ? "none" : "some"}, axe ${eAxe.map((v) => v.id)} overflow ${eOver}`);
+  } else console.log(`✓ Check a backup puts its family wall into the editor, which says where it came from and checks it (7 people); taken once, nothing saved (axe clean at 375px)`);
+  await page.goto(`${BASE}/writers-room`);
+}
+
 // QA5: the re-import preview with a title already on the shelves, the glance tiles, the
 // end-of-chapter card on the last chapter, and "Recently returned" on the card.
 for (const width of WIDTHS) {
