@@ -307,9 +307,19 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA128 (done run 50) QA pass across both houses after CL93 and L54.
 
 ### Proposals, run 61 (25 Dec; each adds something a reader or Itu can use)
-- [ ] CL94 The desk's Backups line also says whether the room had moved on since the newest backup when it was checked (from CL93's comparison, recorded with the check: "Checked today 14:02: it restores; the room has moved on since, so back up again"). Acceptance: desk-only; the note holds a yes/no and counts only, nothing about readers by name; a newer backup starts unchecked as before; tests.
-- [ ] L55 "Check a backup" can put a pitch kit from the backup into that work's kit editor ("Put in the kit editor", beside a kit changed since or not in use, from L53), through this tab's session store as L54 does, so Itu restores a kit through the editor's own checks; nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the editor's checks show; unit tests; QA step.
-- [ ] QA129 QA pass across both houses after CL94 and L55.
+- [x] CL94 (done run 51) The desk's Backups line also says whether the room had moved on since the newest backup when it was checked (from CL93's comparison, recorded with the check: "Checked today 14:02: it restores; the room has moved on since, so back up again"). Acceptance: desk-only; the note holds a yes/no and counts only, nothing about readers by name; a newer backup starts unchecked as before; tests.
+- [x] L55 (done run 51) "Check a backup" can put a pitch kit from the backup into that work's kit editor ("Put in the kit editor", beside a kit changed since or not in use, from L53), through this tab's session store as L54 does, so Itu restores a kit through the editor's own checks; nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the editor's checks show; unit tests; QA step.
+- [x] QA129 (done run 51) QA pass across both houses after CL94 and L55.
+
+### Proposals, run 62 (25 Dec; away from backups; each adds something a reader or Itu can use)
+- [x] CL95 (done run 51) Contents on the reading page has "Go to page": a reader types a page number and goes straight there; a page in a chapter they can't open yet says which chapter and why (sign in / with the book); a bad number says the range. Acceptance: every visitor; no new endpoint, the page still goes through the gate; axe clean, no sideways scroll at 375px; tests.
+- [x] L56 (done run 51) The pitch kit editor and the family wall & timeline editors say "Unsaved changes" beside Save, and leaving the page with changes not yet saved asks the browser's "Leave site?" first, so Itu doesn't lose an afternoon's edits to a stray tap. Acceptance: owner-only pages; untouched, saved or undone asks nothing; nothing stored; unit tests; QA step.
+- [x] QA130 (done run 51) QA pass across both houses after CL95 and L56.
+
+### Proposals, run 63 (25 Dec; each adds something a reader or Itu can use)
+- [ ] CL96 After a jump on the reading page (Go to page, a chapter or bookmark in Contents, a found page), a one-tap "Back to page 12" under the running head returns the reader to where they were, as a book's "back" finger does; it goes once they turn a page from there by hand. Acceptance: every visitor; kept in the page only (not the server); keyboard reachable; axe clean at 375px; tests.
+- [ ] L57 The Writer's Room's other editors keep unsaved work as L56 does: the glossary editor (L4) and "Shelve a manuscript" (pasted or picked text not yet saved) say "Unsaved changes" and ask before the page is left. Acceptance: owner-only; untouched, saved or cleared asks nothing; nothing stored; unit tests; QA step.
+- [ ] QA131 QA pass across both houses after CL96 and L57.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
