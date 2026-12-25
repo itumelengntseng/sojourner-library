@@ -86,3 +86,21 @@ export function partsLine(r: PartsRow): string | null {
     r.gone.length && `only in this backup: ${names(r.gone)}`].filter(Boolean);
   return bits.length ? `The pitch kits: then ${kits(r.then)}, now ${kits(r.now)} · ${bits.join(" · ")}.` : null;
 }
+
+// ── L55: a pitch kit from a backup, into that work's kit editor ──
+
+export interface KitToRestore { slug: string; title: string; state: "changed" | "not in use" }
+
+/** The backup's kits that differ from those in use (changed since) or that aren't in use now, by work address
+ *  and title only. Each can go to its work's kit editor, where the editor's checks run before anything is saved. */
+export function kitsToRestore(backup: Partial<PartsDigest>, now: PartsDigest): KitToRestore[] {
+  if (!backup.kits) return [];
+  const cur = new Map(now.kits.map((e) => [e.id, e]));
+  const out: KitToRestore[] = [];
+  for (const e of backup.kits) {
+    const c = cur.get(e.id);
+    if (!c) out.push({ slug: e.id, title: e.name, state: "not in use" });
+    else if (c.fp !== e.fp) out.push({ slug: e.id, title: c.name, state: "changed" });
+  }
+  return out;
+}

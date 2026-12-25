@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { saveKitAction, type KitState } from "@/app/pitch-room/actions";
 import { KIT_LIMITS, loglineWarning, type PitchKit } from "@/lib/pitch";
+import { KIT_HANDOFF_KEY, kitChecks, readKitHandoff } from "@/lib/backupCheck";
 
 const initial: KitState = { ok: false, message: "" };
 const field = "w-full rounded border border-sandstone/40 bg-ink/60 px-3 py-2 font-sans text-sm text-paper";
@@ -10,13 +11,36 @@ const label = "flex flex-col gap-1 font-sans text-xs uppercase tracking-wider te
 const hint = "font-sans text-[0.7rem] normal-case tracking-normal text-sandstone/90";
 
 /** The Keeper's editor for one pitch kit. Every field is the author's to fill; nothing is suggested. */
-export function PitchKitForm({ kit, canSave }: { kit: PitchKit; canSave: boolean }) {
+export function PitchKitForm({ kit: inUse, canSave }: { kit: PitchKit; canSave: boolean }) {
   const [state, action, pending] = useActionState(saveKitAction, initial);
-  const [logline, setLogline] = useState(kit.logline);
+  // L55: a kit handed over from "Check a backup" (this tab only); taken once, never saved by itself
+  const [kit, setKit] = useState(inUse);
+  const [fromBackup, setFromBackup] = useState<{ made: string; errors: string[]; missing: string[] } | null>(null);
+  const [round, setRound] = useState(0); // remounts the fields when the kit shown changes
+  const [logline, setLogline] = useState(inUse.logline);
+  const note = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let h = null;
+    try { h = readKitHandoff(window.sessionStorage.getItem(KIT_HANDOFF_KEY), inUse.slug); } catch { /* storage off */ }
+    if (!h) return;
+    try { window.sessionStorage.removeItem(KIT_HANDOFF_KEY); } catch { /* storage off */ }
+    setKit(h.kit); setLogline(h.kit.logline); setRound((n) => n + 1);
+    setFromBackup({ made: h.exported ? h.exported.slice(0, 10) : "", ...kitChecks(h.kit) });
+  }, [inUse.slug]);
+  useEffect(() => { if (fromBackup) note.current?.focus(); }, [fromBackup]);
+  const putBack = () => { setKit(inUse); setLogline(inUse.logline); setRound((n) => n + 1); setFromBackup(null); };
   const warn = loglineWarning(logline);
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form key={round} action={action} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={kit.slug} />
+      {fromBackup && (
+        <div ref={note} tabIndex={-1} role="status" data-kit-from-backup className="rounded-sm border border-lamplight/50 px-3 py-2 font-sans text-xs text-lamplight">
+          <p>This is the pitch kit from your backup{fromBackup.made ? ` made ${fromBackup.made}` : ""}. Check it below, then Save the kit to bring it back; <button type="button" onClick={putBack} className="underline underline-offset-2 hover:text-paper">Put back the kit in use</button> undoes it. Nothing is saved until you press Save the kit.</p>
+          {fromBackup.errors.length > 0
+            ? <><p className="mt-1 text-ember" data-kit-backup-checks="no">Before it can be saved:</p><ul className="list-disc pl-5 text-ember">{fromBackup.errors.map((e) => <li key={e}>{e}</li>)}</ul></>
+            : <p className="mt-1" data-kit-backup-checks="ok">It passes the kit&apos;s checks{fromBackup.missing.length ? `; still to fill in: ${fromBackup.missing.join(", ")}` : ""}.</p>}
+        </div>
+      )}
       {/* C228: while the kit is still a placeholder, say so at the top and point to the tick at the foot. */}
       {kit.isPlaceholder && <p data-kit-placeholder className="rounded-sm border border-ember/50 px-3 py-2 font-sans text-sm text-ember">This kit is still a placeholder — tick <a href="#own-words" className="underline underline-offset-2">“This kit is in my own words”</a> at the foot when it is.</p>}
       <label className={label}>Logline

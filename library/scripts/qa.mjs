@@ -321,6 +321,55 @@ await page.setViewportSize({ width: 375, height: 900 });
   await page.goto(`${BASE}/writers-room`);
 }
 
+// L55: a pitch kit changed since the backup goes into its work's kit editor, where the kit's checks run; nothing is saved
+{
+  const pick = page.getByLabel(/^Check a backup/);
+  const result = page.locator("[data-backup-result]");
+  const { crc32 } = await import("node:zlib");
+  const oldKit = { slug: "placeholder-work-two", isPlaceholder: true, logline: "QA placeholder logline from an older backup.",
+    synopsis: "Placeholder synopsis.", themes: ["Placeholder theme"], comparables: [], audience: "", formats: [],
+    sample: "Placeholder excerpt.", authorNote: "Placeholder note from the author.", contact: "" };
+  const files = [["README.txt", "The Sojourner Library — backup\nAll works by Itumeleng Ntseng. Exported 2026-01-02T10:00:00.000Z.\n"],
+    ["manuscripts/placeholder-work-two.md", "# Placeholder Work Two\n\n## Chapter 1\n\nPlaceholder words.\n"],
+    ["library/pitch-kits.json", JSON.stringify([oldKit, { ...oldKit, slug: "qa-gone-work", logline: "QA placeholder." }])]].map(([n, d]) => [Buffer.from(n), Buffer.from(d)]);
+  const locals = [], centrals = [];
+  let off = 0;
+  for (const [n, d] of files) {
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc32(d), 14);
+    h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc32(d), 16);
+    c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+    locals.push(h, n, d); centrals.push(c, n); off += 30 + n.length + d.length;
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  await pick.setInputFiles({ name: "older-kit-backup.zip", mimeType: "application/zip", buffer: Buffer.concat([...locals, cd, end]) });
+  await result.locator("[data-backup-kits]").waitFor({ timeout: 10000 }).catch(() => {});
+  const kitsText = await result.locator("[data-backup-kits]").innerText().catch(() => "");
+  const kitButtons = await result.locator("[data-backup-kit-edit]").count();
+  await page.evaluate(axeSource);
+  const kAxe = (await page.evaluate(async () => await axe.run({ include: [["[data-backup-check]"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  await result.locator("[data-backup-kit-edit='placeholder-work-two']").click().catch(() => {});
+  await page.waitForURL(/\/pitch-room\/placeholder-work-two\/edit/, { timeout: 15000 }).catch(() => {});
+  await page.locator("[data-kit-from-backup]").waitFor({ timeout: 10000 }).catch(() => {});
+  const fromNote = await page.locator("[data-kit-from-backup]").innerText().catch(() => "");
+  const focusNote = await page.evaluate(() => document.activeElement?.hasAttribute("data-kit-from-backup") ?? false);
+  const logline = await page.locator("textarea[name=logline]").inputValue().catch(() => "");
+  const left = await page.evaluate(() => sessionStorage.getItem("soj:kit-from-backup"));
+  const inAddress = /logline|QA/.test(new URL(page.url()).search);
+  await page.evaluate(axeSource);
+  const eAxe = (await page.evaluate(async () => await axe.run({ include: [["#main"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const eOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.getByRole("button", { name: "Put back the kit in use" }).click().catch(() => {});
+  const putBack = await page.locator("textarea[name=logline]").inputValue().catch(() => "");
+  if (kitButtons !== 1 || !/Placeholder Work Two \(changed since\): Put in the kit editor/.test(kitsText) || !/qa-gone-work \(not in use now\): its work isn.t on the shelves/.test(kitsText)
+    || !/^This is the pitch kit from your backup made 2026-01-02\. Check it below/.test(fromNote) || !/It passes the kit.s checks\./.test(fromNote) || !focusNote
+    || logline !== oldKit.logline || /QA placeholder logline/.test(putBack) || left !== null || inAddress || kAxe.length || eAxe.length || eOver > 0) {
+    failures++; console.log(`✗ Backup → kit editor: ${kitButtons} buttons "${kitsText.slice(0, 200)}", note "${fromNote.slice(0, 160)}", focus ${focusNote}, logline "${logline.slice(0, 60)}", put back "${putBack.slice(0, 60)}", left ${left === null ? "none" : "some"}, axe ${kAxe.map((v) => v.id)} ${eAxe.map((v) => v.id)} overflow ${eOver}`);
+  } else console.log(`✓ Check a backup puts a pitch kit changed since into its kit editor, which says where it came from and that it passes the kit's checks; a kit whose work is gone says shelve it first; taken once, nothing saved (axe clean at 375px)`);
+  await page.goto(`${BASE}/writers-room`);
+}
+
 // QA5: the re-import preview with a title already on the shelves, the glance tiles, the
 // end-of-chapter card on the last chapter, and "Recently returned" on the card.
 for (const width of WIDTHS) {

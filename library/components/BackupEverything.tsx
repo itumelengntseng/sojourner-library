@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { BACKUP_KEY, backupNote, parseLastBackup } from "@/lib/backupNote";
-import { ATLAS_HANDOFF_KEY, backupAtlasText, backupExtrasLine, backupHeadline, backupManuscript, backupWorkLine, checkBackup, compareWithShelves, IMPORT_EVENT, shelfDiffHeadline, shelfDiffLine, type BackupReport } from "@/lib/backupCheck";
+import { ATLAS_HANDOFF_KEY, backupAtlasText, backupKit, KIT_HANDOFF_KEY, backupExtrasLine, backupHeadline, backupManuscript, backupWorkLine, checkBackup, compareWithShelves, IMPORT_EVENT, shelfDiffHeadline, shelfDiffLine, type BackupReport } from "@/lib/backupCheck";
 import type { ShelvedWork } from "@/lib/manuscript";
 import { atlasDiffHeadline, atlasDiffLine, compareAtlas, type AtlasDigest } from "@/lib/atlasCompare";
-import { compareParts, partsHeadline, partsLine, type PartsDigest } from "@/lib/backupParts";
+import { compareParts, kitsToRestore, partsHeadline, partsLine, type PartsDigest } from "@/lib/backupParts";
 
 function read(): string | null {
   try { return window.localStorage.getItem(BACKUP_KEY); } catch { return null; }
@@ -50,6 +50,14 @@ export function BackupEverything({ shelf, atlas, parts }: { shelf?: Record<strin
     catch { setHanded("This browser won't keep it for the editor (private mode?)."); return; }
     window.location.assign(`/writers-room/atlas#${kind === "lineage" ? "lineage-doc" : "timeline-doc"}`);
   };
+  // L55: hand one work's pitch kit from the backup to that work's kit editor (this tab only); nothing is saved
+  const toKitEditor = (slug: string, title: string) => {
+    const kit = bytes.current && backupKit(bytes.current, slug);
+    if (!kit) { setHanded(`The pitch kit for ${title} couldn't be read from this backup.`); return; }
+    try { window.sessionStorage.setItem(KIT_HANDOFF_KEY, JSON.stringify({ slug, kit, ...(report?.exported ? { exported: report.exported } : {}) })); }
+    catch { setHanded("This browser won't keep it for the editor (private mode?)."); return; }
+    window.location.assign(`/pitch-room/${slug}/edit`);
+  };
   return (
     <div className="mt-4 font-sans text-sm">
       <a href="/writers-room/backup" download
@@ -93,6 +101,21 @@ export function BackupEverything({ shelf, atlas, parts }: { shelf?: Record<strin
                       <div className="mt-2" data-backup-parts={d.same ? "same" : "changed"}>
                         <p className={d.same ? "text-paper" : "text-ember"}>{partsHeadline(d)}</p>
                         {lines.length > 0 && <ul className="mt-1 list-disc pl-4">{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
+                        {(() => {
+                          const ks = kitsToRestore(report.parts, parts);
+                          if (!ks.length) return null;
+                          return (
+                            <div className="mt-1" data-backup-kits>
+                              <p>To bring a pitch kit back, open it in its work&apos;s kit editor, where the usual checks run; nothing is saved until you press Save the kit there:</p>
+                              <ul className="mt-1 list-disc pl-4">{ks.map((k) => (
+                                <li key={k.slug}>{k.title} ({k.state === "changed" ? "changed since" : "not in use now"}):{" "}
+                                  {!shelf || k.slug in shelf
+                                    ? <button type="button" data-backup-kit-edit={k.slug} onClick={() => toKitEditor(k.slug, k.title)} className="text-lamplight underline underline-offset-2 hover:text-paper">Put in the kit editor<span className="sr-only">: {k.title}</span></button>
+                                    : <span>its work isn&apos;t on the shelves, so shelve it first (above).</span>}
+                                </li>))}</ul>
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })()}

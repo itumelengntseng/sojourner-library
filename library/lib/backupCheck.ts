@@ -5,6 +5,7 @@ import { parseManuscript, type ShelvedWork } from "./manuscript";
 import { crc32 } from "./zip";
 import { backupAtlasDigest, type AtlasDigest } from "./atlasCompare";
 import { backupPartsDigest, type PartsDigest } from "./backupParts";
+import { kitFromForm, kitStatus, type PitchKit } from "./pitch";
 
 export interface ZipFile { name: string; data: Uint8Array }
 
@@ -221,4 +222,69 @@ export function readAtlasHandoff(raw: string | null, kind: "lineage" | "timeline
     if (!v || v.kind !== kind || typeof v.text !== "string" || v.text.length > 400_000) return null;
     return { kind, text: v.text, ...(typeof v.exported === "string" ? { exported: v.exported.slice(0, 40) } : {}) };
   } catch { return null; }
+}
+
+// ── L55: a backup's pitch kit, into that work's kit editor ──
+
+/** This tab's hand-over from "Check a backup" to one work's kit editor (sessionStorage; never the address or the server). */
+export const KIT_HANDOFF_KEY = "soj:kit-from-backup";
+export type KitHandoff = { slug: string; kit: PitchKit; exported?: string };
+
+const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.length <= max ? v : null);
+const strList = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.length <= 200 && v.every((x) => typeof x === "string" && x.length <= 2000) ? (v as string[]) : null;
+
+/** A kit as the editor takes it, from either shape the backup may hold (a library row, or a preview file kit);
+ *  null when any field isn't the right kind. Lengths over the editor's limits are kept, so its checks say so. */
+export function kitFromBackupRow(r: unknown, slug: string): PitchKit | null {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+  const o = r as Record<string, unknown>;
+  const row = typeof o.work_slug === "string";
+  if ((row ? o.work_slug : o.slug) !== slug) return null;
+  const t = (k: string) => (o[k] === undefined || o[k] === null ? "" : str(o[k], 100_000));
+  const l = (k: string) => (o[k] === undefined || o[k] === null ? [] : strList(o[k]));
+  const ph = row ? o.is_placeholder : o.isPlaceholder;
+  const kit = {
+    slug, isPlaceholder: ph !== false,
+    logline: t("logline"), synopsis: t("synopsis"), themes: l("themes"), comparables: l("comparables"), audience: t("audience"),
+    formats: l("formats"), sample: t("sample"), authorNote: t(row ? "author_note" : "authorNote"), contact: t("contact"),
+  };
+  return Object.values(kit).some((v) => v === null) ? null : (kit as PitchKit);
+}
+
+/** One work's pitch kit in a checked backup's library/pitch-kits.json, or null (not in it, or not readable). */
+export function backupKit(bytes: Uint8Array, slug: string): PitchKit | null {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return null;
+  const z = readStoredZip(bytes);
+  if ("error" in z) return null;
+  const f = z.files.find((x) => x.name === "library/pitch-kits.json");
+  if (!f) return null;
+  let list: unknown;
+  try { list = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(f.data)); } catch { return null; }
+  if (!Array.isArray(list)) return null;
+  for (const r of list) { const k = kitFromBackupRow(r, slug); if (k) return k; }
+  return null;
+}
+
+/** Reads (safely) a hand-over left in this tab for one work's kit editor; anything else is ignored. */
+export function readKitHandoff(raw: string | null, slug: string): KitHandoff | null {
+  if (!raw || raw.length > 400_000) return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || v.slug !== slug) return null;
+    const kit = kitFromBackupRow(v.kit, slug);
+    if (!kit) return null;
+    return { slug, kit, ...(typeof v.exported === "string" ? { exported: v.exported.slice(0, 40) } : {}) };
+  } catch { return null; }
+}
+
+/** The kit editor's own checks on a kit, as Save would run them: what would stop it saving, and what is still missing. */
+export function kitChecks(kit: PitchKit): { errors: string[]; missing: string[] } {
+  const form: Record<string, string> = {
+    logline: kit.logline, synopsis: kit.synopsis, themes: kit.themes.join("\n"), comparables: kit.comparables.join("\n"),
+    audience: kit.audience, formats: kit.formats.join("\n"), sample: kit.sample, authorNote: kit.authorNote, contact: kit.contact,
+    ...(kit.isPlaceholder ? {} : { ownWords: "on" }),
+  };
+  const r = kitFromForm(kit.slug, (n) => form[n]);
+  return { errors: r.ok ? [] : r.errors, missing: kitStatus(kit).missing };
 }
