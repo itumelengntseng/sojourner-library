@@ -294,7 +294,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 ### Proposals, run 58 (25 Dec; each adds something a reader or Itu can use)
 - [x] CL91 (done run 50) The desk's One reader view lists that reader's quote cards (book, page, chapter, when; the newest 20), not only the count, so Itu sees which passages a reader is sharing before deciding on a pause. Acceptance: desk-only; no quote words (the room never kept them); a page a re-import took away is skipped; axe clean at 375px; tests.
 - [x] L52 (done run 50) "Check a backup" also compares the backup's family wall and timeline with the copies in use (people, places and events then and now; which names were added or are gone), so Itu knows whether the atlas changed since. Acceptance: owner-only; read in the browser only; names and counts only, no notes or descriptions; unit tests; QA step.
-- [ ] QA126 QA pass across both houses after CL91 and L52.
+- [x] QA126 (done run 50) QA pass across both houses after CL91 and L52.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.

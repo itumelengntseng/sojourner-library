@@ -696,7 +696,9 @@ def pages_check(base, slug, b_pages):
         pg.add_script_tag(content=axe)
         res_rdq = pg.evaluate("""async () => (await axe.run('#rdetail', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         check("the desk's One reader lists where the reader's quote cards came from: book, page, chapter and day (CL91; axe clean)",
-              rdq and " · page " in rdq and "chapter" in rdq.lower() and not res_rdq, f"{rdq[:200]!r} {res_rdq}")
+              rdq and "\u00a0·\u00a0page\u00a0" in rdq and "chapter" in rdq.lower() and not res_rdq
+              and pg.evaluate("[...document.querySelectorAll('#rdquotes li')].every(li => !/(^|\\n)\\s*·/.test(li.innerText))"),
+              f"{rdq[:200]!r} {res_rdq}")
         rd_text = pg.inner_text("#rdetail")
         pg.click("#lall")
         pg.wait_for_selector("#lall[hidden]", state="attached")
