@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { BACKUP_KEY, backupNote, parseLastBackup } from "@/lib/backupNote";
-import { backupExtrasLine, backupHeadline, backupWorkLine, checkBackup, type BackupReport } from "@/lib/backupCheck";
+import { backupExtrasLine, backupHeadline, backupWorkLine, checkBackup, compareWithShelves, shelfDiffHeadline, shelfDiffLine, type BackupReport } from "@/lib/backupCheck";
+import type { ShelvedWork } from "@/lib/manuscript";
 
 function read(): string | null {
   try { return window.localStorage.getItem(BACKUP_KEY); } catch { return null; }
@@ -11,8 +12,9 @@ function write(v: string) {
 }
 
 /** C31's "Back up everything" button with C35's per-browser "last backed up" line.
- *  L49: "Check a backup" reads a downloaded zip in this browser and says what it holds and whether it would restore. */
-export function BackupEverything() {
+ *  L49: "Check a backup" reads a downloaded zip in this browser and says what it holds and whether it would restore.
+ *  L50: and compares it with the shelves as they stand (titles and counts only), so the Keeper knows whether to back up again. */
+export function BackupEverything({ shelf }: { shelf?: Record<string, ShelvedWork> }) {
   const [last, setLast] = useState<number | null | undefined>(undefined); // undefined = not read yet
   useEffect(() => { setLast(parseLastBackup(read(), Date.now())); }, []);
   const note = last === undefined ? null : backupNote(last, Date.now());
@@ -36,7 +38,7 @@ export function BackupEverything() {
         {note && <>{note.text}{note.remind && <> <span className="text-ember">{note.remind}</span></>}</>}
       </p>
       <div className="mt-2 text-xs" data-backup-check>
-        <label htmlFor="backup-check" className="block text-sandstone">Check a backup: pick a downloaded backup zip to see what it holds and whether it would restore. It is read in this browser only; nothing is uploaded.</label>
+        <label htmlFor="backup-check" className="block text-sandstone">Check a backup: pick a downloaded backup zip to see what it holds, whether it would restore, and what has changed on the shelves since. It is read in this browser only; nothing is uploaded.</label>
         <input id="backup-check" type="file" accept=".zip,application/zip" onChange={(e) => check(e.target.files?.[0])}
           className="mt-1 block w-full text-sandstone file:mr-2 file:rounded-sm file:border file:border-timber file:bg-stone-wall/70 file:px-2 file:py-1 file:text-paper" />
         <div aria-live="polite" className="mt-1 text-sandstone" data-backup-result>
@@ -48,6 +50,17 @@ export function BackupEverything() {
                 <>
                   <ul className="mt-1 list-disc pl-4">{report.works.map((w) => <li key={w.file} className={w.problems.length ? "text-ember" : ""}>{backupWorkLine(w)}</li>)}</ul>
                   <p className="mt-1">{backupExtrasLine(report)}</p>
+                  {shelf && (() => {
+                    const d = compareWithShelves(report, shelf);
+                    return (
+                      <div className="mt-2" data-backup-shelves={d.upToDate ? "same" : "changed"}>
+                        <p className={d.upToDate ? "text-paper" : "text-ember"}>{shelfDiffHeadline(d)}</p>
+                        {d.rows.some((x) => x.state !== "same") && (
+                          <ul className="mt-1 list-disc pl-4">{d.rows.filter((x) => x.state !== "same").map((x) => <li key={x.slug + x.state}>{shelfDiffLine(x)}</li>)}</ul>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </>
               )}
             </>

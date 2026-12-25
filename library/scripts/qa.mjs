@@ -180,6 +180,41 @@ await page.setViewportSize({ width: 375, height: 900 });
     failures++; console.log(`✗ Check a backup: "${good.slice(0, 200)}" (${okFlag}, ${items} works) then "${bad.slice(0, 120)}" axe ${bAxe.map((v) => v.id)} overflow ${bOver}`);
   } else console.log(`✓ Check a backup reads the downloaded zip back whole ("${good.split("\n")[0].slice(0, 70)}…") and refuses a damaged one (axe clean at 375px)`);
 }
+// L50: the same check compares the backup with the shelves as they stand: the fresh zip matches; an older one doesn't
+{
+  const pick = page.getByLabel(/^Check a backup/);
+  const result = page.locator("[data-backup-result]");
+  const zipBuf = await (await page.request.get(`${BASE}/writers-room/backup`)).body();
+  await pick.setInputFiles({ name: "sojourner-library-backup.zip", mimeType: "application/zip", buffer: zipBuf });
+  await result.locator("[data-backup-shelves]").waitFor({ timeout: 10000 }).catch(() => {});
+  const sameFlag = await result.locator("[data-backup-shelves]").getAttribute("data-backup-shelves").catch(() => null);
+  const sameText = await result.innerText();
+  // a small stored zip, as an older backup holding one work that is no longer shelved and none of today's
+  const { crc32 } = await import("node:zlib");
+  const files = [["README.txt", "The Sojourner Library — backup\nAll works by Itumeleng Ntseng. Exported 2026-01-01T10:00:00.000Z.\n"],
+    ["manuscripts/qa-placeholder-old.md", "# QA Placeholder Old\n\n## Chapter 1\n\nPlaceholder words.\n"]].map(([n, d]) => [Buffer.from(n), Buffer.from(d)]);
+  const locals = [], centrals = [];
+  let off = 0;
+  for (const [n, d] of files) {
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc32(d), 14);
+    h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc32(d), 16);
+    c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+    locals.push(h, n, d); centrals.push(c, n); off += 30 + n.length + d.length;
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  await pick.setInputFiles({ name: "older-backup.zip", mimeType: "application/zip", buffer: Buffer.concat([...locals, cd, end]) });
+  await result.locator("[data-backup-shelves='changed']").waitFor({ timeout: 10000 }).catch(() => {});
+  const oldText = await result.innerText();
+  await page.evaluate(axeSource);
+  const sAxe = (await page.evaluate(async () => await axe.run({ include: [["[data-backup-check]"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const sOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (sameFlag !== "same" || !/every work matches this backup \(3 works\)/.test(sameText) || !/3 not in it/.test(oldText)
+    || !/QA Placeholder Old: in this backup \(1 chapter, 2 words\) but no longer on the shelves/.test(oldText) || /Placeholder words\./.test(oldText) || sAxe.length || sOver > 0) {
+    failures++; console.log(`✗ Backup against the shelves: "${sameText.slice(-200)}" (${sameFlag}) then "${oldText.slice(-300)}" axe ${sAxe.map((v) => v.id)} overflow ${sOver}`);
+  } else console.log(`✓ Check a backup compares it with the shelves: the fresh zip matches all 3 works; an older one names what isn't in it (axe clean at 375px)`);
+}
 
 // QA5: the re-import preview with a title already on the shelves, the glance tiles, the
 // end-of-chapter card on the last chapter, and "Recently returned" on the card.

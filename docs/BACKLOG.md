@@ -283,7 +283,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 56 (25 Dec; each adds something a reader or Itu can use)
 - [x] CL89 (25 Dec) The desk's Backups line also says whether the newest backup has been checked: `check-backup` (CL86) records in `data/backup.json` when it last proved that zip restores, and the desk shows "checked today: it restores" or "not checked yet". Acceptance: desk-only; nothing about readers in the note; a failed check is shown plainly; a newer backup resets it; tests.
-- [ ] L50 The Writer's Room's "Check a backup" (L49) also compares the backup with the shelves as they stand: works on the shelves that aren't in it, and works whose words have changed since (chapters and words then and now), so Itu knows whether to back up again. Acceptance: owner-only; read in the browser only; titles and counts only; unit tests; QA step.
+- [x] L50 (25 Dec) The Writer's Room's "Check a backup" (L49) also compares the backup with the shelves as they stand: works on the shelves that aren't in it, and works whose words have changed since (chapters and words then and now), so Itu knows whether to back up again. Acceptance: owner-only; read in the browser only; titles and counts only; unit tests; QA step.
 - [ ] QA124 QA pass across both houses after CL89 and L50.
 
 ### Parked (placeholder-only polish; don't start)

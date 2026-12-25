@@ -83,7 +83,7 @@ export default async function WritersRoom({ searchParams }: { searchParams: Prom
         )}
       </section>
 
-      <BackupEverything />
+      <BackupEverything shelf={room.shelf} />
 
       <section aria-labelledby="import" className="mt-10 rounded-sm border border-timber-dark bg-stone-floor/60 p-5">
         <h2 id="import" className="text-xl text-paper">Shelve a manuscript</h2>

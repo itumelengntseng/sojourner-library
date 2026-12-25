@@ -1,7 +1,7 @@
 // L49: check a "Back up everything" zip (C31) in the browser before trusting it: does it read back whole,
 // how many works, chapters and words it holds, and would each manuscript shelve again. Titles and counts
 // only, never chapter text. Pure, so it is unit-tested; nothing is uploaded or saved.
-import { parseManuscript } from "./manuscript";
+import { parseManuscript, type ShelvedWork } from "./manuscript";
 import { crc32 } from "./zip";
 
 export interface ZipFile { name: string; data: Uint8Array }
@@ -31,7 +31,9 @@ export function readStoredZip(bytes: Uint8Array): { files: ZipFile[] } | { error
   return { files };
 }
 
-export interface BackupWork { file: string; title: string; chapters: number; words: number; placeholder: boolean; problems: string[] }
+export interface BackupWork { file: string; title: string; chapters: number; words: number; placeholder: boolean; problems: string[];
+  /** L50: each chapter's title and word count, to compare with the shelves (no text). */
+  parts?: { title: string; words: number }[] }
 export interface BackupReport {
   ok: boolean;
   error?: string;
@@ -68,7 +70,7 @@ export function checkBackup(bytes: Uint8Array): BackupReport {
       problems.push(...parsed.warnings.filter((w) => !/has no text yet/.test(w)));
     }
     works.push({ file: f.name, title: parsed?.title ?? f.name.slice(12, -3), chapters: parsed?.chapters.length ?? 0, words: parsed?.words ?? 0,
-      placeholder: !!parsed?.placeholderFile, problems });
+      placeholder: !!parsed?.placeholderFile, problems, parts: (parsed?.chapters ?? []).map((c) => ({ title: c.title, words: c.words })) });
   }
   const extras: BackupReport["extras"] = EXTRAS.map((name) => {
     const d = by.get(name);
@@ -106,4 +108,58 @@ export function backupExtrasLine(r: BackupReport): string {
   const bad = r.extras.filter((x) => x.state !== "ok");
   return bad.length ? `Not usable: ${bad.map((x) => `${label[x.name]} (${x.state})`).join(", ")}.`
     : `Also in it, and readable: ${r.extras.map((x) => label[x.name]).join(", ")}.`;
+}
+
+// ── L50: the backup against the shelves as they stand ──
+
+export interface ShelfDiffRow {
+  slug: string;
+  title: string;
+  /** same: every chapter's title and words match; changed: they don't; missing: on the shelves, not in the backup;
+   *  gone: in the backup, no longer on the shelves. */
+  state: "same" | "changed" | "missing" | "gone";
+  then?: { chapters: number; words: number };
+  now?: { chapters: number; words: number };
+  setAside?: boolean;
+}
+export interface ShelfDiff { rows: ShelfDiffRow[]; same: number; changed: number; missing: number; gone: number; upToDate: boolean }
+
+/** Compares a checked backup with the shelves (every shelved work, set-aside works too; set-aside chapters left out,
+ *  as the backup's main manuscript leaves them out). Titles and counts only. */
+export function compareWithShelves(r: BackupReport, shelf: Record<string, ShelvedWork>): ShelfDiff {
+  const inBackup = new Map(r.works.map((w) => [w.file.replace(/^manuscripts\//, "").replace(/\.md$/, ""), w]));
+  const rows: ShelfDiffRow[] = [];
+  for (const [slug, s] of Object.entries(shelf)) {
+    const kept = [...s.chapters].filter((c) => !c.archived).sort((a, b) => a.position - b.position);
+    const now = { chapters: kept.length, words: kept.reduce((t, c) => t + c.words, 0) };
+    const b = inBackup.get(slug);
+    inBackup.delete(slug);
+    if (!b) { rows.push({ slug, title: s.title, state: "missing", now, ...(s.setAside ? { setAside: true } : {}) }); continue; }
+    const parts = b.parts ?? [];
+    const same = parts.length === kept.length && parts.every((p, i) => p.title === kept[i].title && p.words === kept[i].words);
+    rows.push({ slug, title: s.title, state: same ? "same" : "changed", then: { chapters: b.chapters, words: b.words }, now, ...(s.setAside ? { setAside: true } : {}) });
+  }
+  for (const [slug, b] of inBackup) rows.push({ slug, title: b.title, state: "gone", then: { chapters: b.chapters, words: b.words } });
+  const order = { changed: 0, missing: 1, gone: 2, same: 3 } as const;
+  rows.sort((a, b) => order[a.state] - order[b.state] || a.title.localeCompare(b.title));
+  const count = (st: ShelfDiffRow["state"]) => rows.filter((x) => x.state === st).length;
+  const d = { rows, same: count("same"), changed: count("changed"), missing: count("missing"), gone: count("gone") };
+  return { ...d, upToDate: d.changed === 0 && d.missing === 0 };
+}
+
+const cw = (x: { chapters: number; words: number }) => `${n(x.chapters)} chapter${x.chapters === 1 ? "" : "s"}, ${n(x.words)} word${x.words === 1 ? "" : "s"}`;
+
+export function shelfDiffHeadline(d: ShelfDiff): string {
+  if (!d.rows.length) return "There is nothing on the shelves to compare with.";
+  if (d.upToDate) return `Against the shelves as they stand: every work matches this backup (${d.same} work${d.same === 1 ? "" : "s"})${d.gone ? `, and ${d.gone} in it ${d.gone === 1 ? "is" : "are"} no longer on the shelves` : ""}. No need to back up again.`;
+  const parts = [d.changed && `${d.changed} changed since`, d.missing && `${d.missing} not in it`, d.same && `${d.same} unchanged`, d.gone && `${d.gone} no longer on the shelves`].filter(Boolean);
+  return `Against the shelves as they stand: ${parts.join(", ")}. Back up again to keep the newer words.`;
+}
+
+export function shelfDiffLine(x: ShelfDiffRow): string {
+  const aside = x.setAside ? " (set aside)" : "";
+  if (x.state === "same") return `${x.title}${aside}: unchanged, ${cw(x.now!)}.`;
+  if (x.state === "changed") return `${x.title}${aside}: changed since: then ${cw(x.then!)}; now ${cw(x.now!)}.`;
+  if (x.state === "missing") return `${x.title}${aside}: not in this backup; on the shelves now with ${cw(x.now!)}.`;
+  return `${x.title}: in this backup (${cw(x.then!)}) but no longer on the shelves.`;
 }
