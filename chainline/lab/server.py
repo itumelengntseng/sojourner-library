@@ -2547,8 +2547,8 @@ def _check_backup_folder(d, key_file):
             lines.append(f"  ✗ The key file {key_file} can't be read.")
     if key is None:
         if not key_file:
-            lines.append("  Master key: not in this backup (as it should be for nightly backups). To restore, put your "
-                         "offline copy in data/keys/master.key; to prove it fits, run this again with --key <file>.")
+            lines.append("  Master key: not in this backup (as it should be for nightly backups). To restore, use "
+                         "restore <zip> --key <your offline master.key>; to prove the key fits, run this again with --key <file>.")
     else:
         bad = []
         for slug, _, n in books:
@@ -2566,6 +2566,45 @@ def _check_backup_folder(d, key_file):
             lines.append(f"  Master key {where}: it unlocks the first page of every book.")
     lines.insert(0, "This backup can be restored." if ok else "This backup can't be restored as it is.")
     return ok, lines
+
+
+def restore(src, key_file=None):
+    """CL87: the restore drill in one step. Checks the backup first (check_backup), then unpacks it into
+    data/ only when this room has no data at all, and puts the key in place. It never overwrites or
+    deletes anything: a room that already has a data/ folder with files in it is refused."""
+    import tempfile
+    import zipfile
+    if DATA.exists() and any(p.is_file() for p in DATA.rglob("*")):
+        return False, ["This room already has a data/ folder with files in it, so restore won't touch it.",
+                       "Restore into a fresh copy of chainline/ (or move data/ aside yourself first)."]
+    ok, lines = check_backup(src, key_file)
+    if not ok:
+        return False, lines + ["Nothing was restored."]
+    with zipfile.ZipFile(src) as z:
+        has_key = "data/keys/master.key" in z.namelist()
+        if not has_key and not key_file:
+            return False, lines + ["Nothing was restored: the room can't open its pages without the master key. "
+                                   "Run this again with --key <your offline master.key>."]
+        tmp = Path(tempfile.mkdtemp(prefix="chainline-restore-", dir=str(DATA.parent)))
+        try:
+            z.extractall(tmp)
+            staged = tmp / "data"
+            if not has_key:
+                (staged / "keys").mkdir(parents=True, exist_ok=True)
+                (staged / "keys" / "master.key").write_bytes(Path(key_file).read_bytes())
+            try:
+                os.chmod(staged / "keys" / "master.key", 0o600)
+            except OSError:
+                pass
+            if DATA.exists():  # it holds only empty folders (checked above); rmdir can never remove a file
+                for d in sorted((x for x in DATA.rglob("*") if x.is_dir()), key=lambda x: len(x.parts), reverse=True):
+                    d.rmdir()
+                DATA.rmdir()
+            staged.rename(DATA)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return True, lines + ["Restored into data/." + ("" if has_key else " The key you gave is in data/keys/master.key."),
+                          "Next: python lab/server.py run, then sign in as a test reader, read a page, and trace it at the desk."]
 
 
 def main():
@@ -2587,8 +2626,15 @@ def main():
     ck = sub.add_parser("check-backup", help="prove a backup zip can be restored, without touching data/")
     ck.add_argument("zip")
     ck.add_argument("--key", help="your offline copy of master.key, to prove it unlocks this backup's pages")
+    rs = sub.add_parser("restore", help="restore a backup zip into this room, only when it has no data yet")
+    rs.add_argument("zip")
+    rs.add_argument("--key", help="your offline copy of master.key, if the backup leaves it out")
     args = ap.parse_args()
 
+    if args.cmd == "restore":
+        ok, lines = restore(args.zip, args.key)
+        print("\n".join(lines))
+        sys.exit(0 if ok else 1)
     if args.cmd == "check-backup":
         ok, lines = check_backup(args.zip, args.key)
         print("\n".join(lines))

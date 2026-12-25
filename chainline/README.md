@@ -95,6 +95,6 @@ The reading font is Literata and the label type is Archivo, both under the SIL O
 - **Both ways** (`/saga`): the saga in the order it happens or the order it was written (`saga.json`, yours to fill in). The last page of a book opens the next in the reader's order.
 - **Quote cards**: on the reading page, Quote → select up to 280 characters → a card image with the title, your name and "Read chapter one free in Chainline". 10 a month per reader, each logged with their mark.
 - **Accessible mode**: switched on per reader at the desk, for readers who use a screen reader: real text, a mark at every space, the same gate.
-- **Backups**: `python lab/server.py backup <folder>` zips `data/` without the master key (`--with-key` to include it; keep that zip offline). `python lab/server.py check-backup <zip> [--key <offline master.key>]` proves a backup restores, without touching `data/`. Going online: see `DEPLOY.md`.
+- **Backups**: `python lab/server.py backup <folder>` zips `data/` without the master key (`--with-key` to include it; keep that zip offline). `python lab/server.py check-backup <zip> [--key <offline master.key>]` proves a backup restores, without touching `data/`; `python lab/server.py restore <zip> --key <offline master.key>` restores one into a room that has no data yet (it refuses any room that has). Going online: see `DEPLOY.md`.
 
 `python chainline/tests/test_room.py --shots <folder>` also saves a 375px screenshot of each page.

@@ -1152,6 +1152,64 @@ def backup_check_check(room, py, tmp):
           (r_dmg.stdout + r_dmg.stderr[-200:] + r_trunc.stdout + r_other.stdout)[:500])
 
 
+def restore_check(room, py, tmp):
+    """CL87: `server.py restore <zip> [--key]` restores into a room with no data, and refuses anything else."""
+    import hashlib
+    bdir = tmp / "restore-backups"
+    subprocess.run([py, "lab/server.py", "backup", str(bdir)], cwd=room, check=True, capture_output=True)
+    plain = next(bdir.glob("*.zip"))
+    fresh = tmp / "fresh-room"
+    shutil.copytree(room, fresh, ignore=shutil.ignore_patterns("data", "__pycache__", "bk"))
+    (fresh / "data" / "keys").mkdir(parents=True)  # an empty folder left from an unzip is fine
+
+    def rs(where, *a):
+        return subprocess.run([py, "lab/server.py", "restore", *a], cwd=where, capture_output=True, text=True)
+    live = lambda: hashlib.sha256(b"".join(f.read_bytes() for f in sorted((room / "data").rglob("*")) if f.is_file())).hexdigest()
+    before = live()
+    r_live = rs(room, str(plain), "--key", str(room / "data" / "keys" / "master.key"))
+    r_nokey = rs(fresh, str(plain))
+    nokey_left = [f for f in (fresh / "data").rglob("*") if f.is_file()]
+    damaged = tmp / "restore-damaged.zip"
+    damaged.write_bytes(plain.read_bytes()[: plain.stat().st_size // 2])
+    r_dmg = rs(fresh, str(damaged), "--key", str(room / "data" / "keys" / "master.key"))
+    r_ok = rs(fresh, str(plain), "--key", str(room / "data" / "keys" / "master.key"))
+    r_again = rs(fresh, str(plain), "--key", str(room / "data" / "keys" / "master.key"))
+    same_readers = (fresh / "data" / "readers.json").read_bytes() == (room / "data" / "readers.json").read_bytes()
+    same_key = (fresh / "data" / "keys" / "master.key").read_bytes() == (room / "data" / "keys" / "master.key").read_bytes()
+    check("restore refuses a room that has data, a backup with no key, and a damaged zip, and writes nothing then",
+          r_live.returncode == 1 and "won't touch it" in r_live.stdout and live() == before
+          and r_nokey.returncode == 1 and "--key" in r_nokey.stdout and not nokey_left
+          and r_dmg.returncode == 1 and "Nothing was restored" in r_dmg.stdout and "Traceback" not in r_dmg.stderr,
+          (r_live.stdout + r_nokey.stdout[-120:] + r_dmg.stdout[-80:])[:400])
+    status = None
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    srv = subprocess.Popen([py, "lab/server.py", "run", "--port", str(port)], cwd=fresh, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(base + "/api/shelf", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.1)
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        op.open(urllib.request.Request(base + "/api/login", data=json.dumps(
+            {"email": "two@example.com", "password": "testpass456", "device": "restore-drill"}).encode(),
+            headers={"Content-Type": "application/json"}), timeout=30)
+        slug = json.loads(urllib.request.urlopen(base + "/api/shelf", timeout=10).read())[0]["slug"]
+        with op.open(base + f"/api/page?book={slug}&n=1", timeout=30) as r:
+            status, pg = r.status, json.loads(r.read())
+    except Exception as e:  # a failed drill shows as a failure
+        pg = {"error": str(e)[:200]}
+    finally:
+        srv.terminate()
+        srv.wait()
+    check("restore puts a backup and its key into a fresh room, which then opens, signs a reader in and serves a page",
+          r_ok.returncode == 0 and "Restored into data/." in r_ok.stdout and same_readers and same_key
+          and status == 200 and "error" not in pg and r_again.returncode == 1 and "won't touch it" in r_again.stdout,
+          f"{r_ok.stdout[-160:]} {status} {str(pg)[:80]}")
+
+
 def new_chapters_check(room, py, tmp):
     """CL20: a re-imported edition with more chapters tells a reader what's new since they last read."""
     subprocess.run([py, "lab/server.py", "add", "Serial Reader", "serial@example.com", "serialpass1"], cwd=room, check=True, capture_output=True)
@@ -2480,6 +2538,7 @@ def main():
         srv.terminate()
         srv.wait()
         backup_check_check(room, py, tmp)
+        restore_check(room, py, tmp)
         if not books_arg:
             new_chapters_check(room, py, tmp)
         online_check(room, py, slug)
