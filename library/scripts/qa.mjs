@@ -215,6 +215,31 @@ await page.setViewportSize({ width: 375, height: 900 });
     failures++; console.log(`✗ Backup against the shelves: "${sameText.slice(-200)}" (${sameFlag}) then "${oldText.slice(-300)}" axe ${sAxe.map((v) => v.id)} overflow ${sOver}`);
   } else console.log(`✓ Check a backup compares it with the shelves: the fresh zip matches all 3 works; an older one names what isn't in it (axe clean at 375px)`);
 }
+// L51: a work from the backup goes into "Shelve a manuscript", where the preview says what saving would change; nothing is saved
+{
+  const pick = page.getByLabel(/^Check a backup/);
+  const result = page.locator("[data-backup-result]");
+  const zipBuf = await (await page.request.get(`${BASE}/writers-room/backup`)).body();
+  await pick.setInputFiles({ name: "sojourner-library-backup.zip", mimeType: "application/zip", buffer: zipBuf });
+  await result.locator("[data-backup-restore]").first().waitFor({ timeout: 10000 }).catch(() => {});
+  const buttons = await result.locator("[data-backup-restore]").count();
+  await result.locator("[data-backup-restore]").first().click().catch(() => {});
+  await page.locator("[data-backup-handed]").waitFor({ timeout: 5000 }).catch(() => {});
+  const handed = await page.locator("[data-backup-handed]").innerText().catch(() => "");
+  const area = page.getByLabel(/^Or paste the manuscript/);
+  const md = await area.inputValue().catch(() => "");
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute("name"));
+  const preview = await page.getByRole("region", { name: "Import preview" }).innerText().catch(() => "");
+  const title = await page.locator("input[name=title]").inputValue().catch(() => "");
+  await page.evaluate(axeSource);
+  const rAxe = (await page.evaluate(async () => await axe.run({ include: [["[data-backup-check]"], ["#import"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  const rOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (buttons !== 3 || !/is in “Shelve a manuscript” below/.test(handed) || !/^---\n/.test(md) || focused !== "manuscript" || !title
+    || !/Updates the work already on the shelves: \d+ unchanged\./.test(preview) || rAxe.length || rOver > 0) {
+    failures++; console.log(`✗ Backup → Shelve a manuscript: ${buttons} buttons, "${handed.slice(0, 120)}", title "${title}", focus ${focused}, preview "${preview.slice(0, 200)}" axe ${rAxe.map((v) => v.id)} overflow ${rOver}`);
+  } else console.log(`✓ A work from the backup goes into Shelve a manuscript ("${title}"), whose preview says every chapter is unchanged; nothing saved (axe clean at 375px)`);
+  await area.fill("").catch(() => {});
+}
 
 // QA5: the re-import preview with a title already on the shelves, the glance tiles, the
 // end-of-chapter card on the last chapter, and "Recently returned" on the card.

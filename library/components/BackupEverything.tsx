@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BACKUP_KEY, backupNote, parseLastBackup } from "@/lib/backupNote";
-import { backupExtrasLine, backupHeadline, backupWorkLine, checkBackup, compareWithShelves, shelfDiffHeadline, shelfDiffLine, type BackupReport } from "@/lib/backupCheck";
+import { backupExtrasLine, backupHeadline, backupManuscript, backupWorkLine, checkBackup, compareWithShelves, IMPORT_EVENT, shelfDiffHeadline, shelfDiffLine, type BackupReport } from "@/lib/backupCheck";
 import type { ShelvedWork } from "@/lib/manuscript";
 
 function read(): string | null {
@@ -13,20 +13,29 @@ function write(v: string) {
 
 /** C31's "Back up everything" button with C35's per-browser "last backed up" line.
  *  L49: "Check a backup" reads a downloaded zip in this browser and says what it holds and whether it would restore.
- *  L50: and compares it with the shelves as they stand (titles and counts only), so the Keeper knows whether to back up again. */
+ *  L50: and compares it with the shelves as they stand (titles and counts only), so the Keeper knows whether to back up again.
+ *  L51: any work in it can be put into "Shelve a manuscript", where the usual preview shows what saving would change. */
 export function BackupEverything({ shelf }: { shelf?: Record<string, ShelvedWork> }) {
   const [last, setLast] = useState<number | null | undefined>(undefined); // undefined = not read yet
   useEffect(() => { setLast(parseLastBackup(read(), Date.now())); }, []);
   const note = last === undefined ? null : backupNote(last, Date.now());
   const [report, setReport] = useState<BackupReport | null>(null);
   const [checking, setChecking] = useState("");
+  const [handed, setHanded] = useState("");
+  const bytes = useRef<Uint8Array | null>(null);
   const check = async (file: File | undefined) => {
-    setReport(null);
+    setReport(null); setHanded(""); bytes.current = null;
     if (!file) { setChecking(""); return; }
     if (file.size > 200_000_000) { setChecking("That file is too large to be a Library backup."); return; }
     setChecking("Checking…");
-    try { setReport(checkBackup(new Uint8Array(await file.arrayBuffer()))); setChecking(""); }
+    try { const b = new Uint8Array(await file.arrayBuffer()); bytes.current = b; setReport(checkBackup(b)); setChecking(""); }
     catch { setChecking("That file couldn't be read."); }
+  };
+  const handOver = (file: string, title: string) => {
+    const md = bytes.current && backupManuscript(bytes.current, file);
+    if (!md) { setHanded(`${title} couldn't be read from this backup.`); return; }
+    window.dispatchEvent(new CustomEvent(IMPORT_EVENT, { detail: { md } }));
+    setHanded(`${title} from this backup is in “Shelve a manuscript” below. Check the preview there; nothing is saved until you press Save to the library.`);
   };
   return (
     <div className="mt-4 font-sans text-sm">
@@ -48,7 +57,10 @@ export function BackupEverything({ shelf }: { shelf?: Record<string, ShelvedWork
               <p className={report.ok ? "text-paper" : "text-ember"} data-backup-ok={report.ok ? "yes" : "no"}>{backupHeadline(report)}</p>
               {!report.error && (
                 <>
-                  <ul className="mt-1 list-disc pl-4">{report.works.map((w) => <li key={w.file} className={w.problems.length ? "text-ember" : ""}>{backupWorkLine(w)}</li>)}</ul>
+                  <ul className="mt-1 list-disc pl-4">{report.works.map((w) => <li key={w.file} className={w.problems.length ? "text-ember" : ""}>{backupWorkLine(w)}{" "}
+                    {w.chapters > 0 && <button type="button" onClick={() => handOver(w.file, w.title)} data-backup-restore={w.file}
+                      className="text-lamplight underline underline-offset-2 hover:text-paper">Put in Shelve a manuscript<span className="sr-only">: {w.title}</span></button>}</li>)}</ul>
+                  {handed && <p role="status" className="mt-1 text-lamplight" data-backup-handed>{handed}</p>}
                   <p className="mt-1">{backupExtrasLine(report)}</p>
                   {shelf && (() => {
                     const d = compareWithShelves(report, shelf);

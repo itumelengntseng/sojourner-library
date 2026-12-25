@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { archiveAction, descriptionAction, glossaryAction, hallAction, importAction, inviteAction, revokeAction, workSettingsAction, type RoomState } from "@/app/writers-room/actions";
 import { formatDuration, minutesFor, DEFAULT_WPM } from "@/lib/engine/readingTime";
 import { glossaryText, parseGlossary, GLOSSARY_MAX_WORDS } from "@/lib/glossary";
 import { importPlan, parseManuscript, PLAN_LABEL, planSummary, slugify, type PlanStatus, type ShelvedWork } from "@/lib/manuscript";
+import { IMPORT_EVENT } from "@/lib/backupCheck";
 
 const initial: RoomState = { ok: false, message: "" };
 const field = "w-full rounded border border-sandstone/40 bg-ink/60 px-3 py-2 font-sans text-sm text-paper";
@@ -40,6 +41,19 @@ export function ManuscriptImport({ canSave, shelf = {}, initialTitle = "" }: { c
     if (f.size > 3_000_000) return alert("That file is over 3 MB — import it in parts.");
     setMd(await f.text());
   };
+  // L51: "Check a backup" hands one work's manuscript here; the preview below shows what saving would change.
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const take = (e: Event) => {
+      const md = (e as CustomEvent<{ md?: unknown }>).detail?.md;
+      if (typeof md !== "string" || md.length > 3_000_000) return;
+      setMd(md); setTitle("");
+      document.getElementById("import")?.scrollIntoView({ block: "start" });
+      area.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener(IMPORT_EVENT, take);
+    return () => window.removeEventListener(IMPORT_EVENT, take);
+  }, []);
 
   return (
     <form action={action} className="flex flex-col gap-4">
@@ -62,7 +76,7 @@ export function ManuscriptImport({ canSave, shelf = {}, initialTitle = "" }: { c
         </label>
       </div>
       <label className="flex flex-col gap-1 font-sans text-xs uppercase tracking-wider text-sandstone">Or paste the manuscript
-        <textarea name="manuscript" rows={8} value={md} onChange={(e) => setMd(e.target.value)} className={`${field} font-mono text-xs`}
+        <textarea ref={area} name="manuscript" rows={8} value={md} onChange={(e) => setMd(e.target.value)} className={`${field} font-mono text-xs`}
           placeholder={"# Title of the work\n\n## Chapter one\n\nText…\n\n## Chapter two\n\nText…"} />
       </label>
 

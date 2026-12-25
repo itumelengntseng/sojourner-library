@@ -288,7 +288,7 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 
 ### Proposals, run 57 (25 Dec; each adds something a reader or Itu can use)
 - [x] CL90 (25 Dec) "Your room" lists the reader's quote cards: this month's count and how many are left, and the newest 20 cards by book, page and chapter, each opening its page (the room keeps where a card came from, never its words). Acceptance: signed-in reader only; no quote text stored or shown; a page a re-import took away is skipped; axe clean at 375px; tests.
-- [ ] L51 "Check a backup" can put one work's manuscript from the backup into "Shelve a manuscript" (for a work changed since, not in the shelves, or any work), so Itu restores it through the import preview he already knows: nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the preview shows what the re-import would change; unit tests; QA step.
+- [x] L51 (25 Dec) "Check a backup" can put one work's manuscript from the backup into "Shelve a manuscript" (for a work changed since, not in the shelves, or any work), so Itu restores it through the import preview he already knows: nothing is saved until he presses Save there. Acceptance: owner-only; read in the browser only; the preview shows what the re-import would change; unit tests; QA step.
 - [ ] QA125 QA pass across both houses after CL90 and L51.
 
 ### Parked (placeholder-only polish; don't start)

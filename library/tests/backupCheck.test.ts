@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { backupExtrasLine, backupHeadline, backupWorkLine, checkBackup, compareWithShelves, readStoredZip, shelfDiffHeadline, shelfDiffLine } from "@/lib/backupCheck";
+import { backupExtrasLine, backupHeadline, backupManuscript, backupWorkLine, checkBackup, compareWithShelves, IMPORT_EVENT, readStoredZip, shelfDiffHeadline, shelfDiffLine } from "@/lib/backupCheck";
 import { zipStored } from "@/lib/zip";
 
 vi.mock("server-only", () => ({}));
@@ -105,5 +105,25 @@ describe("L50: a backup against the shelves as they stand", () => {
     expect(compareWithShelves(r, renamed).rows[0].state).toBe("changed");
     const reworded = { "placeholder-one": { title: "Placeholder One", setAside: false, chapters: [ch(1, "Chapter 1", 4), ch(2, "Chapter 2", 2)] } };
     expect(compareWithShelves(r, reworded).rows[0].state).toBe("changed");
+  });
+});
+
+describe("L51: one work's manuscript from a backup, for the import form", () => {
+  it("gives back exactly the manuscript stored in the backup, and nothing for anything else", async () => {
+    const z = await previewZip();
+    const r = checkBackup(z);
+    const md = backupManuscript(z, r.works[0].file)!;
+    expect(md).toMatch(/^---\n/);
+    const { parseManuscript } = await import("@/lib/manuscript");
+    const p = parseManuscript(md);
+    expect(p.title).toBe(r.works[0].title);
+    expect(p.chapters.length).toBe(r.works[0].chapters);
+    expect(p.words).toBe(r.works[0].words);
+    expect(backupManuscript(z, "manuscripts/not-in-it.md")).toBeNull();
+    expect(backupManuscript(z, "README.txt")).toBeNull();
+    expect(backupManuscript(z, "library/works.json")).toBeNull();
+    const flipped = z.slice(); flipped[400] ^= 0x5a;
+    expect(backupManuscript(flipped, r.works[0].file)).toBeNull();
+    expect(IMPORT_EVENT).toBe("soj:import-manuscript");
   });
 });

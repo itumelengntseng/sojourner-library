@@ -163,3 +163,18 @@ export function shelfDiffLine(x: ShelfDiffRow): string {
   if (x.state === "missing") return `${x.title}${aside}: not in this backup; on the shelves now with ${cw(x.now!)}.`;
   return `${x.title}: in this backup (${cw(x.then!)}) but no longer on the shelves.`;
 }
+
+// ── L51: one work's manuscript from a backup, into "Shelve a manuscript" ──
+
+/** The window event that hands a manuscript to the import form (detail: { md }). Nothing is saved by it. */
+export const IMPORT_EVENT = "soj:import-manuscript";
+
+/** The text of one manuscript in a checked backup, or null (not in it, or not readable text). */
+export function backupManuscript(bytes: Uint8Array, file: string): string | null {
+  if (!/^manuscripts\/[^/]+\.md$/.test(file)) return null;
+  const z = readStoredZip(bytes);
+  if ("error" in z) return null;
+  const f = z.files.find((x) => x.name === file);
+  if (!f) return null;
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(f.data); } catch { return null; }
+}
