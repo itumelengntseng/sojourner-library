@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { compareEditions, editionFromZip, editionRowLine, editionSummary, freeLine } from "@/lib/editionCompare";
 import { BLURB_MAX, DEFAULT_COLOUR, SUBTITLE_MAX, cardInk, subtitleWarning } from "@/lib/chainlineCard";
 import { glossaryNote } from "@/lib/glossary";
 import { parseSent, parseSeriesColour, seriesKey, seriesOffer, sentKey, sentNote, type SentCard, type SeriesColour } from "@/lib/chainlineSent";
@@ -15,7 +16,8 @@ function write(key: string, v: string) {
  *  L7: previews the card as it will stand on Chainline's shelf, live as the form changes.
  *  L6: says whether the zip brings a glossary, and how many words.
  *  L5: remembers (per browser) when this work was last sent, and starts the form from that card.
- *  L9: offers the colour last sent for another work in the same series, one click away. */
+ *  L9: offers the colour last sent for another work in the same series, one click away.
+ *  L48: compares the work with the edition sent last time (a file read in this browser only). */
 export function SendToChainline({ slug, title, description = "", chapters, glossaryWords, series = null }: { slug: string; title: string; description?: string; chapters: number; glossaryWords?: number; series?: string | null }) {
   const id = `cl-${slug.replace(/[^a-z0-9-]/g, "")}`;
   const max = Math.max(chapters, 1);
@@ -40,6 +42,29 @@ export function SendToChainline({ slug, title, description = "", chapters, gloss
     write(sentKey(slug), JSON.stringify(s));
     setSent(s);
     if (sKey && /^#[0-9a-f]{6}$/i.test(colour)) write(sKey, JSON.stringify({ at: s.at, slug, title, colour: colour.toLowerCase() } satisfies SeriesColour));
+  };
+  // L48: the earlier edition is read here, in the browser; only the work as it stands now is fetched (owner-only)
+  const [cmp, setCmp] = useState<{ earlier: string; now: string } | null>(null);
+  const [cmpNote, setCmpNote] = useState("");
+  const comparison = useMemo(() => (cmp ? compareEditions(cmp.earlier, cmp.now, Math.min(Math.max(free || 1, 1), max)) : null), [cmp, free, max]);
+  const pickEarlier = async (file: File | undefined) => {
+    setCmp(null);
+    if (!file) { setCmpNote(""); return; }
+    if (file.size > 50_000_000) { setCmpNote("That file is too large to be an edition."); return; }
+    setCmpNote("Comparing…");
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+      const earlier = zip ? editionFromZip(bytes) : new TextDecoder().decode(bytes);
+      if (earlier === null) { setCmpNote("That zip holds no edition this can read. Pick the .md inside it instead."); return; }
+      if (!/^## /m.test(earlier) && !/^# /m.test(earlier)) { setCmpNote("That file has no chapter headings, so it isn't an edition."); return; }
+      const res = await fetch(`/writers-room/export/${encodeURIComponent(slug)}`, { cache: "no-store" });
+      if (!res.ok) { setCmpNote("The work as it stands now couldn't be read. Try again."); return; }
+      setCmp({ earlier, now: await res.text() });
+      setCmpNote("");
+    } catch {
+      setCmpNote("That file couldn't be read.");
+    }
   };
   const field = "mt-1 w-full rounded-sm border border-timber bg-stone-wall/70 px-2 py-1.5 font-sans text-sm text-paper";
   const label = "mt-2 block font-sans text-[0.65rem] uppercase tracking-wider text-sandstone";
@@ -75,6 +100,28 @@ export function SendToChainline({ slug, title, description = "", chapters, gloss
           <p role="status" className="mt-1 text-ember empty:hidden" data-contrast-warning>{subtitleWarning(colour, subtitle) ?? ""}</p>
           <p className="mt-1 text-sandstone"><span className="font-semibold text-paper">{title}</span>{subtitle.trim() ? ` · ${subtitle.slice(0, SUBTITLE_MAX)}` : ""} · Itumeleng Ntseng · {free > 1 ? `the first ${Math.min(free, max)} chapters free` : "chapter one free"}</p>
         </figure>
+        <div className="mt-3" data-edition-compare>
+          <label htmlFor={`${id}-earlier`} className={label}>Compare with the edition you sent last time</label>
+          <p className="mt-1 text-sandstone">Pick that file (the .md, or the zip for Chainline). It is read in this browser only; nothing is uploaded.</p>
+          <input id={`${id}-earlier`} type="file" accept=".md,.zip,text/markdown,application/zip" onChange={(e) => pickEarlier(e.target.files?.[0])}
+            className="mt-1 block w-full text-sandstone file:mr-2 file:rounded-sm file:border file:border-timber file:bg-stone-wall/70 file:px-2 file:py-1 file:text-paper" />
+          <div aria-live="polite" className="mt-1 text-sandstone" data-compare-result>
+            {cmpNote && <p>{cmpNote}</p>}
+            {comparison && (
+              <>
+                <p className="text-paper">{editionSummary(comparison)}</p>
+                <p>{freeLine(comparison, Math.min(Math.max(free || 1, 1), max))}</p>
+                {comparison.rows.some((r) => r.kinds.join() !== "same") && (
+                  <ul className="mt-1 list-disc pl-4">
+                    {comparison.rows.filter((r) => r.kinds.join() !== "same").map((r) => (
+                      <li key={`${r.kinds[0]}-${r.position}-${r.title}`} data-kind={r.kinds.join(" ") || "renumbered"}>{editionRowLine(r)}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+        </div>
         <button type="submit" className="mt-3 rounded-sm border border-lamplight/60 px-3 py-1.5 text-lamplight hover:bg-lamplight/10">Download for Chainline</button>
       </form>
     </details>

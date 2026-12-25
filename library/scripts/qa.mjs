@@ -1752,6 +1752,30 @@ await axeCheck("375px reading room gate just returned");
   const cleared = await warn.innerText();
   if (quiet !== "" || !loud.includes("hard to read") || cleared !== "" || wAxe.length) { failures++; console.log(`✗ Send to Chainline's subtitle warning: "${quiet}" / "${loud}" / "${cleared}" axe ${wAxe.map((v) => v.id + ": " + v.nodes.map((n) => n.target.join(" ") + " " + (n.any[0] ? n.any[0].message : "")).join(" | ")).join(",")}`); }
   else console.log("✓ Send to Chainline warns when the subtitle would be hard to read on the colour, and clears it (axe clean)");
+  // L48: compare with the edition sent last time — the zip just downloaded is the same; an altered .md lists what differs
+  {
+    const pick = again.getByLabel("Compare with the edition you sent last time");
+    const result = again.locator("[data-compare-result]");
+    await pick.setInputFiles(await dl.path());
+    await result.filter({ hasText: "That edition had" }).waitFor({ timeout: 10000 }).catch(() => {});
+    const sameText = await result.innerText();
+    const slugNow = new URL(await again.getAttribute("action"), BASE).pathname.split("/").pop();
+    const nowMd = await p6.evaluate(async (u) => (await fetch(u)).text(), `/writers-room/export/${slugNow}`);
+    const firstHead = /^## (.+)$/m.exec(nowMd)[1];
+    const altered = nowMd.replace(`## ${firstHead}`, `## ${firstHead} (QA earlier title)`) + "\n## QA chapter since cut\n\nPlaceholder words for a chapter that has gone since.\n";
+    await pick.setInputFiles({ name: "earlier-edition.md", mimeType: "text/markdown", buffer: Buffer.from(altered, "utf8") });
+    await result.locator("li").first().waitFor({ timeout: 10000 }).catch(() => {});
+    const diffText = await result.innerText();
+    const kinds = await result.locator("li").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-kind")));
+    await p6.evaluate(axeSource);
+    const cAxe = (await p6.evaluate(async () => await axe.run({ include: [["[data-edition-compare]"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    const cOver = await p6.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const leaks = /Placeholder words for a chapter/.test(diffText);
+    if (!/same, word for word/.test(sameText) || !/unchanged/.test(sameText) || !kinds.includes("renamed") || !kinds.includes("gone")
+      || !/is gone \(it had 9 words\)/.test(diffText) || !/changes: chapter 1/.test(diffText) || leaks || cAxe.length || cOver > 0) {
+      failures++; console.log(`✗ Send to Chainline's compare: "${sameText.slice(0, 120)}" / "${diffText.slice(0, 300)}" kinds ${kinds} axe ${cAxe.map((v) => v.id)} overflow ${cOver}`);
+    } else console.log(`✓ Send to Chainline compares with the edition sent last time: the same zip changes nothing; an altered .md lists ${kinds.length} differences (titles and counts only, axe clean)`);
+  }
   // L9: once one work in a series is sent, another in the same series offers its colour one click away
   const tags = await p6.locator("details[data-series]").evaluateAll((ds) => ds.map((d) => d.getAttribute("data-series")));
   const twin = tags.findIndex((t, i) => t && tags.indexOf(t) !== i);
