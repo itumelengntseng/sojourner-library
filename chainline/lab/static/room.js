@@ -352,7 +352,8 @@ if (page === "reader") {
   ["#mode", "#smaller", "#larger", "#spacing", "#rulerb"].forEach(id => { const was = $(id).onclick; $(id).onclick = e => { was(e); syncSettings(); }; });
   api("/api/settings").then(({data}) => {
     if (!data || !data.signed_in) return;
-    const st = data.settings;
+    let st = data.settings;
+    if (!st && data.reset) st = {paper: "paper", size: 19, spacing: "standard", ruler: false};  // CL103: reset elsewhere
     if (st) {
       if (paperModes.includes(st.paper) && st.paper !== mode) { mode = st.paper; setMode(mode); }
       if (SIZES.includes(st.size) && SIZES.indexOf(st.size) !== size) setSize(SIZES.indexOf(st.size), false);
@@ -361,7 +362,9 @@ if (page === "reader") {
       rulerRefit();
     }
     syncOn = true;
-    if (!st) syncSettings();  // the first device: the room keeps what this browser has
+    // the first device: the room keeps what this browser has, unless it is only the defaults (CL103: after a
+    // reset in Your room, opening a book doesn't put the defaults back into the room)
+    if (!st && !data.reset && (mode !== "paper" || SIZES[size] !== 19 || spacing !== "standard" || rulerOn)) syncSettings();
   });
   // CL98: "Keep the screen on": the browser's Screen Wake Lock, so a phone doesn't dim or lock mid-page.
   // Off by default; the choice is kept in this browser like the paper colour and never sent to the room.
@@ -745,6 +748,17 @@ if (page === "saga") {
 if (page === "room") {
   who();
   const when = t => t ? new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+  // CL103: the reading settings the room keeps for this reader (CL102), in words, with a way to clear them
+  const SET_WORDS = {paper: {paper: "Paper", day: "Day paper", night: "Night paper"},
+    size: {16: "Small text", 19: "Standard text", 21: "Large text", 23: "Larger text", 26: "Largest text"},
+    spacing: {close: "Close lines", standard: "Standard lines", open: "Open lines"}};
+  const settingsWords = st => [st.paper && SET_WORDS.paper[st.paper], st.size && SET_WORDS.size[st.size],
+    st.spacing && SET_WORDS.spacing[st.spacing], typeof st.ruler === "boolean" ? (st.ruler ? "Ruler on" : "Ruler off") : ""].filter(Boolean);
+  const settingsLine = st => st && settingsWords(st).length
+    ? `<p>The room keeps these for you, so a new device opens your books the same way: <b id="rswords">${esc(settingsWords(st).join(" · "))}</b>.</p>
+      <p><button class="btn small" type="button" id="rsreset">Reset to the room's defaults</button></p>
+      <p class="facts">Clears them in the room and in this browser; your other devices go back to the defaults the next time they open a book.</p>`
+    : `<p>The room keeps no reading settings for you: each device opens your books in Paper, Standard text, Standard lines, ruler off, until you change one on a reading page.</p>`;
   async function draw(note, focusGoal) {
     const {status, data} = await api("/api/room");
     if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
@@ -799,6 +813,8 @@ if (page === "room") {
         ${goalRun ? `<p class="facts" id="goalmet"><span aria-hidden="true">● met · ○ not met: </span>Your “Finish by” share met on ${esc(data.reading.goal_met_days)} of ${esc(data.reading.goal_run_days)} day${data.reading.goal_run_days === 1 ? "" : "s"}${data.reading.goal_streak > 1 ? ` · ${esc(data.reading.goal_streak)} days in a row` : ""}.</p>` : ""}
         <ol class="days sr">${data.reading.days.map(x => `<li>${esc(dayName(x.day))}: ${esc(x.pages)} page${x.pages === 1 ? "" : "s"}${!x.goal ? "" : x.goal.missed.length ? `; “Finish by” share not met for ${esc(x.goal.missed.join(", "))}` : "; “Finish by” share met"}</li>`).join("")}</ol>`
         : "<p>No pages read in the last 14 days.</p>"}</section>
+      <section class="desk-like" id="rsettings"><h2>Your reading settings</h2>${settingsLine(data.reading_settings)}
+      <p id="rsmsg" tabindex="-1" aria-live="polite"></p></section>
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
       <p>Your place in each book follows you to any of these. Removing one frees its place for a new device${data.remove_wait_days ? `; you can remove another in ${esc(data.remove_wait_days)} day${data.remove_wait_days === 1 ? "" : "s"}` : "; you can remove one a week"}.</p>
       <div class="scroll"><table class="stack"><thead><tr><th>Device</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${data.devices.map(dev).join("")}</tbody></table></div>
@@ -818,6 +834,13 @@ if (page === "room") {
       const again = document.querySelector(`form[data-goal="${CSS.escape(focusGoal)}"] input`);
       if (again) again.focus();
     }
+    if ($("#rsreset")) $("#rsreset").onclick = async () => {  // CL103
+      const r = await api("/api/settings/reset", {});
+      if (r.status !== 200) { $("#rsmsg").textContent = r.data.error || "That didn't work."; $("#rsmsg").focus(); return; }
+      ["paper", "size", "spacing", "ruler"].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+      await draw();
+      $("#rsmsg").textContent = r.data.message; $("#rsmsg").focus();
+    };
     if ($("#ansf")) $("#ansf").onsubmit = async e => {  // CL41: answer the author's note, once
       e.preventDefault();
       const r = await api("/api/room/answer", {text: $("#anstext").value});

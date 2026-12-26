@@ -25,6 +25,7 @@ REPO = HERE.parent
 results = []
 skipped = []
 WELCOME = []  # an invite link for the browser check
+ROOM_DIR = []  # CL103: the test room's folder, for reading room.log in the browser check
 GLOSS_SAMPLE = "Sample meaning for the test only"
 SHOTS = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None  # save page screenshots here
 
@@ -453,6 +454,38 @@ def pages_check(base, slug, b_pages):
               and st_here == [True, "23px", "Lines: Open", "Ruler on"] and st_kept == {"paper": "paper", "size": 26, "spacing": "open", "ruler": True}
               and st_export == st_kept and st_visitor == 401 and "Your reading settings" in privacy,
               f"{st_bad} {st_set} {st_here} {st_kept} {st_export} {st_visitor}")
+        # CL103: Your room shows the reading settings the room keeps, and resets them (here and on other devices)
+        post({"paper": "night", "size": 23, "spacing": "open", "ruler": True})
+        pg.goto(base + "/room", wait_until="networkidle")
+        pg.wait_for_selector("#rsreset")
+        rs_words = pg.inner_text("#rswords")
+        pg.evaluate("localStorage.setItem('paper', 'night'); localStorage.setItem('size', '23')")
+        log_was = (ROOM_DIR[0] / "data" / "room.log").read_text(encoding="utf-8").count("reading_settings_reset") if ROOM_DIR else 0
+        pg.click("#rsreset")
+        pg.wait_for_function("document.querySelector('#rsmsg').textContent.includes('defaults')")
+        rs_after = [pg.inner_text("#rsmsg"), pg.evaluate("document.activeElement.id"), pg.query_selector("#rsreset") is None,
+                    pg.evaluate("['paper', 'size', 'spacing', 'ruler'].map(k => localStorage.getItem(k))")]
+        pg.add_script_tag(content=axe)
+        rs_axe = pg.evaluate("async () => (await axe.run('#rsettings', {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']})).violations.map(v => v.id)")
+        rs_api = pg.evaluate("async () => await (await fetch('/api/settings')).json()")
+        rs_export = pg.evaluate("async () => { const d = await (await fetch('/api/room/export')).json(); return [d.reading_settings, d.reading_settings_reset]; }")
+        logged = [json.loads(x) for x in (ROOM_DIR[0] / "data" / "room.log").read_text(encoding="utf-8").splitlines() if "reading_settings_reset" in x] if ROOM_DIR else []
+        # another device still holding Night and larger text drops them on opening a book, and puts nothing back in the room
+        pg.evaluate("localStorage.setItem('paper', 'night'); localStorage.setItem('size', '23'); localStorage.setItem('ruler', 'on')")
+        pg.route("**/api/page?*", lambda route: route.abort())
+        pg.goto(base + f"/read?book={slug}&p=2", wait_until="networkidle")
+        pg.wait_for_function("!document.body.classList.contains('night')", timeout=75000)
+        pg.wait_for_timeout(900)
+        rs_other = pg.evaluate("[getComputedStyle(document.querySelector('.text p')).fontSize, document.querySelector('#rulerb').textContent]")
+        rs_still = pg.evaluate("async () => (await (await fetch('/api/settings')).json()).settings")
+        pg.unroute("**/api/page?*")
+        pg.evaluate("w => ['paper', 'size', 'spacing', 'ruler'].forEach((k, i) => w[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, w[i]))", was_local)
+        check("Your room shows the reading settings the room keeps and resets them to the defaults: cleared in the room, this browser and (on opening a book) other devices; logged without values; none in Download my data; axe clean",
+              rs_words == "Night paper · Larger text · Open lines · Ruler on" and "defaults" in rs_after[0] and rs_after[1] == "rsmsg" and rs_after[2]
+              and rs_after[3] == [None, None, None, None] and not rs_axe and rs_api["settings"] is None and rs_api["reset"] is True
+              and rs_export == [None, True] and len(logged) == log_was + 1 and set(logged[-1]) <= {"t", "event", "reader", "had"}
+              and rs_other == ["19px", "Reading ruler"] and rs_still is None,
+              f"{rs_words!r} {rs_after} {rs_axe} {rs_api} {rs_export} {logged[-1:]} {rs_other} {rs_still}")
         look("/room", "your room", "#notice:not([hidden])")
         fy = pg.inner_text("#foryou") if pg.query_selector("#foryou") else ""
         if SHOTS and pg.query_selector("#foryou"):
@@ -3003,6 +3036,7 @@ def main():
         gl[mr_id][other_slug_g] = (today - _dt.timedelta(days=1)).isoformat()  # QA100: a passed day, for CL56's suggestion in the browser
         (room / "data" / "goals.json").write_text(json.dumps(gl), encoding="utf-8")
         try:
+            ROOM_DIR[:] = [room]
             pages_check(base, slug, b["pages"])
         except Exception as e:  # a broken page shows as a failure, not a crash
             import traceback; traceback.print_exc()

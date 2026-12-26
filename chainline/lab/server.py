@@ -107,6 +107,14 @@ def log(event, **kw):
         f.write(line + "\n")
 
 
+def my_settings(rid):
+    """CL102/CL103: (the reading settings the room keeps for a reader or None, whether they reset them since).
+    A reset leaves only a marker {"reset": true}, so the reader's other devices drop their own settings too."""
+    got = load("settings.json", {}).get(rid) or {}
+    kept = {k: v for k, v in got.items() if k != "reset"}
+    return (kept or None), bool(got.get("reset")) and not kept
+
+
 def bookmark_note(text):
     """CL35: a reader's note on a bookmark: plain text, one line, at most BOOKMARK_NOTE_MAX characters."""
     if not isinstance(text, str):
@@ -425,7 +433,8 @@ class Handler(BaseHTTPRequestHandler):
             sid, s = self.session()
             if not s:
                 return self.send(200, {"signed_in": False, "settings": None})
-            return self.send(200, {"signed_in": True, "settings": load("settings.json", {}).get(s["reader"]) or None})
+            kept, was_reset = my_settings(s["reader"])
+            return self.send(200, {"signed_in": True, "settings": kept, "reset": was_reset})
         if path == "/api/me":
             sid, s = self.session()
             if not s:
@@ -585,6 +594,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer_note(b)
         if path == "/api/settings":
             return self.set_settings(b)
+        if path == "/api/settings/reset":  # CL103: the reader clears the reading settings the room keeps
+            return self.reset_settings()
         if path == "/api/room/goal":  # CL45: "Finish by <date>" on a book
             return self.set_goal(b)
         if path == "/api/welcome":
@@ -1031,6 +1042,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, {"reader": r["name"], "accessible": bool(r.get("accessible")), "books": books, "bookmarks": bookmarks, "quotes": quotes, "note_for_you": for_you,
                                "devices": devices, "max": MAX_DEVICES,
                                "reading": reading,
+                               "reading_settings": my_settings(s["reader"])[0],  # CL103
                                "remove_wait_days": -(-wait // 86400)})
 
     def export_mine(self):
@@ -1063,7 +1075,8 @@ class Handler(BaseHTTPRequestHandler):
             "quote_cards": load("quotes.json", {}).get(rid, []),
             "bookmarks": load("bookmarks.json", {}).get(rid, {}),
             "bookmark_notes": load("bookmark_notes.json", {}).get(rid, {}),
-            "reading_settings": load("settings.json", {}).get(rid),
+            "reading_settings": my_settings(rid)[0],
+            "reading_settings_reset": my_settings(rid)[1],  # CL103: reset to the room's defaults, none kept since
             "finish_by": load("goals.json", {}).get(rid, {}),
             "finished_by_your_day": load("goal_results.json", {}).get(rid, {}),
             "finish_by_marks_last_14_days": export_marks(rid),
@@ -1254,10 +1267,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "Nothing to keep."})
         with LOCK:
             allset = load("settings.json", {})
-            mine = {**allset.get(s["reader"], {}), **got}
+            mine = {**{k: v for k, v in allset.get(s["reader"], {}).items() if k != "reset"}, **got}
             allset[s["reader"]] = mine
             save("settings.json", allset)
         return self.send(200, {"ok": True, "settings": mine})
+
+    def reset_settings(self):
+        """CL103: a signed-in reader removes the reading settings the room keeps for them, without asking the
+        author. Logged that it happened, never with the values."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin"})
+        with LOCK:
+            allset = load("settings.json", {})
+            had = bool(my_settings(s["reader"])[0])
+            allset[s["reader"]] = {"reset": True}  # no values: a marker so other devices drop theirs on opening a book
+            save("settings.json", allset)
+        log("reading_settings_reset", reader=s["reader"], had=had)
+        return self.send(200, {"ok": True, "settings": None,
+                               "message": "Reset to the room's defaults. The room keeps no reading settings for you now."})
 
     def set_goal(self, b):
         """CL45: a reader sets (or clears, with an empty date) the day they want to finish a book by."""
