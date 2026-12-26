@@ -39,7 +39,7 @@ export function LoanDesk({ desk, slug, title, now, continueAt = null, totalWords
         {open && slip ? (
           <>
             <Link href={`/works/${slug}/read`}
-              className="w-fit rounded bg-timber px-4 py-2 font-sans text-sm font-semibold text-paper hover:bg-ochre">
+              className="w-fit rounded bg-timber px-4 py-2 font-sans text-sm font-semibold text-paper hover:bg-timber-dark">
               {/* C149: a fresh loan starts; a bookmarked one resumes. */}
               {open.bookmark.wordOffset > 0 ? "Resume at your bookmark" : <>Start reading<span className="sr-only">: {title}</span></>}
             </Link>

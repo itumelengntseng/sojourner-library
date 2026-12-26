@@ -417,6 +417,10 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
   };
   const toggleRuler = () => { const on = !settings.ruler; updateSettings({ ruler: on }); setStatus(on ? "Reading ruler on: tap or click a line, or use ↑ and ↓." : "Reading ruler off."); if (!on) setRulerAt(-1); };
 
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsBtn = useRef<HTMLButtonElement>(null);
+  const settingsOpenRef = useRef(false);
+  settingsOpenRef.current = settingsOpen;
   const contentsRef = useRef<HTMLDetailsElement>(null);
   // C210: open the Contents drawer from the page (the "elsewhere" line), moving focus to its toggle.
   // C214: remembers the button that opened it, so Escape hands focus back there.
@@ -457,6 +461,10 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // L63: Esc closes the phone's settings panel and hands focus back to its button
+      if (e.key === "Escape" && settingsOpenRef.current && settingsBtn.current?.offsetParent) {
+        setSettingsOpen(false); settingsBtn.current.focus(); return;
+      }
       if (e.key === "Escape" && contentsRef.current?.open) {
         contentsRef.current.open = false;
         // C214: back to "see Contents" when that's what opened the drawer.
@@ -530,24 +538,30 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
               </ol>
             </nav>
           </details>
-          <div role="group" aria-label="Page colour" className="flex gap-0.5">{themeBtn("dark", "Dark")}{themeBtn("sepia", "Sepia")}{themeBtn("light", "Light")}</div>
-          <button type="button" className={`${btn} border border-sandstone/40 text-paper`} aria-pressed={paged}
-            onClick={() => updateSettings({ layout: paged ? "scroll" : "paged" })}>{paged ? "Paged" : "Scroll"}</button>
-          <button type="button" data-screen-on className={`${btn} border border-sandstone/40 ${settings.keepScreenOn ? "bg-lamplight text-ink" : "text-paper"}`}
-            aria-pressed={settings.keepScreenOn} onClick={toggleScreenOn}>{settings.keepScreenOn ? "Screen kept on" : "Keep screen on"}</button>
-          {canFull && <button type="button" ref={fullBtn} data-full-screen className={`${btn} border border-sandstone/40 text-paper`}
-            onClick={toggleFull}>{fullScreenLabel(isFull)}</button>}
-          <button type="button" data-ruler-toggle aria-pressed={settings.ruler} className={`${btn} border border-sandstone/40 ${settings.ruler ? "bg-lamplight text-ink" : "text-paper"}`}
-            onClick={toggleRuler}>{settings.ruler ? "Ruler on" : "Reading ruler"}</button>
-          <button type="button" data-line-spacing className={`${btn} border border-sandstone/40 text-paper`}
-            onClick={changeLineSpacing}>Lines: {LINE_SPACING_NAME[settings.lineSpacing]}</button>
-          <div role="group" aria-label="Text size" className="flex items-center gap-0.5">
-            <button type="button" className={`${btn} text-paper`} aria-label="Smaller text" disabled={settings.fontSize <= FONT_MIN}
-              onClick={() => updateSettings({ fontSize: settings.fontSize - 1 })}>A−</button>
-            <button type="button" className={`${btn} text-paper`} aria-label="Larger text" disabled={settings.fontSize >= FONT_MAX}
-              onClick={() => updateSettings({ fontSize: settings.fontSize + 1 })}>A+</button>
+          {/* L63: on a phone the settings fold into one panel (one row of tools instead of four); wide screens show them all */}
+          <button type="button" ref={settingsBtn} data-settings-toggle aria-expanded={settingsOpen} aria-controls="reading-settings"
+            onClick={() => setSettingsOpen((o) => !o)} className={`${btn} border border-sandstone/40 sm:hidden ${settingsOpen ? "bg-lamplight text-ink" : "text-paper"}`}>Settings</button>
+          <div id="reading-settings" role="group" aria-label="Reading settings" data-settings-panel
+            className={`${settingsOpen ? "flex" : "hidden"} w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-timber-dark/60 pt-2 sm:contents`}>
+            <div role="group" aria-label="Page colour" className="flex gap-0.5">{themeBtn("dark", "Dark")}{themeBtn("sepia", "Sepia")}{themeBtn("light", "Light")}</div>
+            <button type="button" className={`${btn} border border-sandstone/40 text-paper`} aria-pressed={paged}
+              onClick={() => updateSettings({ layout: paged ? "scroll" : "paged" })}>{paged ? "Paged" : "Scroll"}</button>
+            <button type="button" data-screen-on className={`${btn} border border-sandstone/40 ${settings.keepScreenOn ? "bg-lamplight text-ink" : "text-paper"}`}
+              aria-pressed={settings.keepScreenOn} onClick={toggleScreenOn}>{settings.keepScreenOn ? "Screen kept on" : "Keep screen on"}</button>
+            {canFull && <button type="button" ref={fullBtn} data-full-screen className={`${btn} border border-sandstone/40 text-paper`}
+              onClick={toggleFull}>{fullScreenLabel(isFull)}</button>}
+            <button type="button" data-ruler-toggle aria-pressed={settings.ruler} className={`${btn} border border-sandstone/40 ${settings.ruler ? "bg-lamplight text-ink" : "text-paper"}`}
+              onClick={toggleRuler}>{settings.ruler ? "Ruler on" : "Reading ruler"}</button>
+            <button type="button" data-line-spacing className={`${btn} border border-sandstone/40 text-paper`}
+              onClick={changeLineSpacing}>Lines: {LINE_SPACING_NAME[settings.lineSpacing]}</button>
+            <div role="group" aria-label="Text size" className="flex items-center gap-0.5">
+              <button type="button" className={`${btn} text-paper`} aria-label="Smaller text" disabled={settings.fontSize <= FONT_MIN}
+                onClick={() => updateSettings({ fontSize: settings.fontSize - 1 })}>A−</button>
+              <button type="button" className={`${btn} text-paper`} aria-label="Larger text" disabled={settings.fontSize >= FONT_MAX}
+                onClick={() => updateSettings({ fontSize: settings.fontSize + 1 })}>A+</button>
+            </div>
           </div>
-          {!proof && <button type="button" onClick={placeBookmark} className={`${btn} bg-timber text-paper hover:bg-ochre`}>Bookmark here</button>}
+          {!proof && <button type="button" onClick={placeBookmark} className={`${btn} bg-timber text-paper hover:bg-timber-dark`}>Bookmark here</button>}
           {!proof && <button type="button" onClick={startNote} className={`${btn} border border-sandstone/40 text-paper`}>Note</button>}
           <button type="button" aria-haspopup="dialog" onClick={() => helpRef.current?.showModal()} className={`${btn} text-sandstone hover:text-lamplight`}>Keys <span aria-hidden="true">?</span></button>
         </div>

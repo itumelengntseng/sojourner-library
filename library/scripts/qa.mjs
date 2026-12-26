@@ -2113,6 +2113,8 @@ await axeCheck("375px reading room gate just returned");
   } else console.log("✓ Paged layout on a touch screen: a tap on the right edge turns forward and the left edge back; the middle and a mouse click don't");
 }
 
+// L63: on a phone the reading settings sit in a panel; these steps open it first
+const openSettings = async (pg) => { const t = pg.locator("[data-settings-toggle]"); if (await t.isVisible() && (await t.getAttribute("aria-expanded")) !== "true") await t.click(); };
 // L59: Keep screen on takes the screen wake lock (a stand-in here), keeps the choice with the reader settings,
 // takes it again when the tab comes back, says so where the browser can't; nothing goes to the server
 {
@@ -2131,6 +2133,7 @@ await axeCheck("375px reading room gate just returned");
   await wp.getByRole("button", { name: "Borrow this work" }).click();
   await wp.getByRole("link", { name: /^Start reading/ }).waitFor();
   await wp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  await openSettings(wp);
   const sw = wp.locator("[data-screen-on]");
   const before = [await sw.textContent(), await sw.getAttribute("aria-pressed")];
   await sw.focus(); await wp.keyboard.press("Enter");
@@ -2144,6 +2147,7 @@ await axeCheck("375px reading room gate just returned");
     window.__vis = "visible"; document.dispatchEvent(new Event("visibilitychange")); });
   await wp.waitForFunction(() => window.__wake.req === 2);
   await wp.reload({ waitUntil: "networkidle" });
+  await openSettings(wp);
   await wp.waitForFunction(() => window.__wake.req === 1);
   const kept = [await sw.textContent(), await sw.getAttribute("aria-pressed")];
   await sw.click();
@@ -2157,6 +2161,7 @@ await axeCheck("375px reading room gate just returned");
   await np.getByRole("button", { name: "Borrow this work" }).click();
   await np.getByRole("link", { name: /^Start reading/ }).waitFor();
   await np.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  await openSettings(np);
   await np.locator("[data-screen-on]").click();
   const cant = await np.getByText("This browser can't keep the screen on.").count();
   const cantPressed = await np.locator("[data-screen-on]").getAttribute("aria-pressed");
@@ -2178,6 +2183,7 @@ await axeCheck("375px reading room gate just returned");
   await lp.getByRole("link", { name: /^Start reading/ }).waitFor();
   await lp.evaluate(() => localStorage.setItem("soj:reader-settings", JSON.stringify({ theme: "dark", layout: "paged", fontSize: 28 })));
   await lp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  await openSettings(lp);
   const ls = lp.locator("[data-line-spacing]");
   const text = lp.locator("#chapter-text");
   const lh = () => text.evaluate((e) => Math.round(parseFloat(getComputedStyle(e).lineHeight) / parseFloat(getComputedStyle(e).fontSize) * 1000) / 1000);
@@ -2194,6 +2200,7 @@ await axeCheck("375px reading room gate just returned");
   await lp.evaluate(axeSource);
   const ax = await lp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
   await lp.reload({ waitUntil: "networkidle" });
+  await openSettings(lp);
   const kept = [await ls.textContent(), await lh(), await lp.evaluate(() => JSON.parse(localStorage.getItem("soj:reader-settings")).lineSpacing)];
   await ls.click();
   const close = [await ls.textContent(), await lh()];
@@ -2214,6 +2221,7 @@ await axeCheck("375px reading room gate just returned");
   await fp.getByRole("link", { name: /^Start reading/ }).waitFor();
   await fp.evaluate(() => localStorage.setItem("soj:reader-settings", JSON.stringify({ theme: "dark", layout: "paged", fontSize: 24 })));
   await fp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  await openSettings(fp);
   const fb = fp.locator("[data-full-screen]");
   const shown = await fb.textContent();
   await fb.focus(); await fp.keyboard.press("Enter");
@@ -2233,6 +2241,7 @@ await axeCheck("375px reading room gate just returned");
   await gp.getByRole("button", { name: "Borrow this work" }).click();
   await gp.getByRole("link", { name: /^Start reading/ }).waitFor();
   await gp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  await openSettings(gp);
   const none = await gp.locator("[data-full-screen]").count();
   await gctx.close();
   if (shown !== "Full screen" || ax.length || wide > 0 || !focus || kept.length || none !== 0) {
@@ -2249,10 +2258,12 @@ await axeCheck("375px reading room gate just returned");
   await rp.getByRole("button", { name: "Borrow this work" }).click();
   await rp.getByRole("link", { name: /^Start reading/ }).waitFor();
   await rp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  await openSettings(rp);
   const rb = rp.locator("[data-ruler-toggle]");
   const before = [await rb.textContent(), await rb.getAttribute("aria-pressed")];
   await rb.focus(); await rp.keyboard.press("Enter");
   const on = [await rb.textContent(), await rb.getAttribute("aria-pressed")];
+  await rp.keyboard.press("Escape");
   const lineY = () => rp.evaluate(() => { const p = document.querySelector("#chapter-text [data-para] > p"); const r = document.createRange(); r.selectNodeContents(p);
     const q = [...r.getClientRects()].filter((x) => x.height > 2); const t = q[Math.min(2, q.length - 1)]; return t.top + t.height / 2; });
   const bandBox = () => rp.evaluate(() => { const e = document.querySelector("[data-ruler]"); if (!e) return null; const r = e.getBoundingClientRect(); return [r.top + scrollY, r.bottom + scrollY]; });
@@ -2266,26 +2277,30 @@ await axeCheck("375px reading room gate just returned");
   const clicked = await bandBox();
   const onLine = !!clicked && clicked[0] <= y + (await rp.evaluate(() => scrollY)) && y + (await rp.evaluate(() => scrollY)) <= clicked[1];
   const ratios = [];
+  await openSettings(rp);
   for (const t of ["Sepia", "Light", "Dark"]) { await rp.getByRole("button", { name: t, exact: true }).click(); await rp.waitForTimeout(150); ratios.push(await ratio()); }
+  await rp.keyboard.press("Escape");
   await rp.evaluate(() => document.activeElement?.blur());
   await rp.keyboard.press("ArrowDown"); await rp.waitForTimeout(150);
   const down = await bandBox();
   await rp.keyboard.press("ArrowUp"); await rp.waitForTimeout(150);
   const up = await bandBox();
   await rp.evaluate(axeSource);
-  const ax = await rp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
+  const ax = await rp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id + " " + v.nodes.map((n) => n.target.join(" ") + " " + n.failureSummary).join(" | ")));
   const wide = await rp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   // Paged, after a reload: the choice is kept, a click puts the band on this page's line
   await rp.evaluate(() => { const s = JSON.parse(localStorage.getItem("soj:reader-settings")); localStorage.setItem("soj:reader-settings", JSON.stringify({ ...s, layout: "paged" })); });
   await rp.reload({ waitUntil: "networkidle" });
+  await openSettings(rp);
   const kept = await rb.getAttribute("aria-pressed");
+  await rp.keyboard.press("Escape");
   const py = await lineY();
   await rp.mouse.click(187, py); await rp.waitForTimeout(150);
   const pagedBand = await bandBox();
   await rp.keyboard.press("ArrowDown"); await rp.waitForTimeout(150);
   const pagedDown = await bandBox();
   // off: no band, and ↓ is the browser's again
-  await rb.click(); await rp.waitForTimeout(150);
+  await openSettings(rp); await rb.click(); await rp.waitForTimeout(150);
   const offBand = await bandBox();
   await rctx.close();
   const good = before.join() === "Reading ruler,false" && on.join() === "Ruler on,true" && onLine && Math.min(...ratios) >= 4.5
@@ -2293,6 +2308,40 @@ await axeCheck("375px reading room gate just returned");
     && kept === "true" && pagedBand && pagedDown && pagedDown[0] > pagedBand[0] + 10 && offBand === null;
   if (!good) { failures++; console.log(`✗ Reading ruler: ${JSON.stringify({ before, on, y, clicked, onLine, ratios, down, up, ax, wide, kept, pagedBand, pagedDown, offBand })}`); }
   else console.log(`✓ Reading ruler: behind the line clicked, ↓/↑ a line, text at ${Math.min(...ratios)}:1 or better on dark, sepia and light, kept, works in Paged (axe clean at 375px)`);
+}
+
+// L63: on a phone the reading settings fold into one panel (Settings), so the tools take fewer rows; Esc closes it
+// and hands focus back; on a wide screen everything shows as before
+{
+  const sctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const sp = await sctx.newPage();
+  await sp.goto(`${BASE}/works/placeholder-work-one`);
+  await sp.getByRole("button", { name: "Borrow this work" }).click();
+  await sp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await sp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const header = () => sp.evaluate(() => Math.round(document.querySelector("header").getBoundingClientRect().height));
+  const toggle = sp.locator("[data-settings-toggle]");
+  const closedH = await header();
+  const hiddenTools = !(await sp.locator("[data-line-spacing]").isVisible()) && await sp.getByRole("button", { name: "Bookmark here" }).isVisible();
+  await toggle.focus(); await sp.keyboard.press("Enter");
+  const openTools = await sp.locator("[data-line-spacing]").isVisible() && (await toggle.getAttribute("aria-expanded")) === "true";
+  await sp.evaluate(axeSource);
+  const ax = await sp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
+  const wide = await sp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await sp.locator("[data-line-spacing]").click();
+  const stillOpen = await sp.locator("[data-line-spacing]").isVisible();
+  await sp.keyboard.press("Escape");
+  const closed = !(await sp.locator("[data-line-spacing]").isVisible()) && await sp.evaluate(() => document.activeElement?.hasAttribute("data-settings-toggle"));
+  // a fix found by QA137: Bookmark here's hover (paper on ochre) was 3.6:1; it's timber-dark now
+  await sp.getByRole("button", { name: "Bookmark here" }).hover();
+  const hoverAx = await sp.evaluate(async () => (await axe.run("header", { runOnly: ["wcag2aa"] })).violations.map((v) => v.id));
+  ax.push(...hoverAx);
+  await sp.setViewportSize({ width: 1280, height: 900 });
+  const desk = await sp.locator("[data-line-spacing]").isVisible() && !(await toggle.isVisible());
+  await sctx.close();
+  if (closedH > 130 || !hiddenTools || !openTools || ax.length || wide > 0 || !stillOpen || !closed || !desk) {
+    failures++; console.log(`✗ Reading settings panel: ${JSON.stringify({ closedH, hiddenTools, openTools, ax, wide, stillOpen, closed, desk })}`);
+  } else console.log(`✓ Reading settings fold into one panel on a phone (tools ${closedH}px tall, was about 210px); Esc closes it and returns focus; wide screens unchanged (axe clean)`);
 }
 
 await browser.close();

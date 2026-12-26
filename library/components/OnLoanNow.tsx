@@ -76,7 +76,7 @@ export function OnLoanNow({ loans, continueAt = {}, bookLeft = {}, finishBy = {}
                   Renew<span className="sr-only"> {l.title} at the loan desk</span>
                 </Link>
               )}
-              <Link href={`/works/${l.slug}/read`} className="rounded bg-timber px-3 py-1.5 font-sans text-xs font-semibold text-paper hover:bg-ochre">
+              <Link href={`/works/${l.slug}/read`} className="rounded bg-timber px-3 py-1.5 font-sans text-xs font-semibold text-paper hover:bg-timber-dark">
                 {l.resume ? "Resume" : "Open"}
               </Link>
             </div>
