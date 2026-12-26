@@ -766,6 +766,14 @@ if (page === "room") {
     width: {narrow: "Narrow page", standard: "Standard width", wide: "Wide page"}};
   const settingsWords = st => [st.paper && SET_WORDS.paper[st.paper], st.size && SET_WORDS.size[st.size],
     st.spacing && SET_WORDS.spacing[st.spacing], st.width && SET_WORDS.width[st.width], typeof st.ruler === "boolean" ? (st.ruler ? "Ruler on" : "Ruler off") : ""].filter(Boolean);
+  // CL105: and changes them there, so a reader sets up how their books open on every device before opening one
+  const SET_DEFAULTS = {paper: "paper", size: 19, spacing: "standard", width: "standard", ruler: false};
+  const setPick = (key, label, st) => `<label for="rs-${key}">${label}</label><select id="rs-${key}" name="${key}">${Object.entries(SET_WORDS[key]).map(([v, w]) =>
+    `<option value="${esc(v)}"${String((st || {})[key] ?? SET_DEFAULTS[key]) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>`;
+  const settingsForm = st => `<form id="rsform" class="card rsform" style="max-width:420px"><p class="facts">Choose how your books open on every device you sign in on.</p>
+      ${setPick("paper", "Paper", st)}${setPick("size", "Text size", st)}${setPick("spacing", "Line spacing", st)}${setPick("width", "Page width (on a wide screen)", st)}
+      <p class="row"><input type="checkbox" id="rs-ruler"${(st || {}).ruler ? " checked" : ""}><label for="rs-ruler" style="margin:0">Reading ruler on</label></p>
+      <p class="row" style="margin-top:8px"><button class="btn small" type="submit">Save my reading settings</button></p></form>`;
   const settingsLine = st => st && settingsWords(st).length
     ? `<p>The room keeps these for you, so a new device opens your books the same way: <b id="rswords">${esc(settingsWords(st).join(" · "))}</b>.</p>
       <p><button class="btn small" type="button" id="rsreset">Reset to the room's defaults</button></p>
@@ -825,7 +833,7 @@ if (page === "room") {
         ${goalRun ? `<p class="facts" id="goalmet"><span aria-hidden="true">● met · ○ not met: </span>Your “Finish by” share met on ${esc(data.reading.goal_met_days)} of ${esc(data.reading.goal_run_days)} day${data.reading.goal_run_days === 1 ? "" : "s"}${data.reading.goal_streak > 1 ? ` · ${esc(data.reading.goal_streak)} days in a row` : ""}.</p>` : ""}
         <ol class="days sr">${data.reading.days.map(x => `<li>${esc(dayName(x.day))}: ${esc(x.pages)} page${x.pages === 1 ? "" : "s"}${!x.goal ? "" : x.goal.missed.length ? `; “Finish by” share not met for ${esc(x.goal.missed.join(", "))}` : "; “Finish by” share met"}</li>`).join("")}</ol>`
         : "<p>No pages read in the last 14 days.</p>"}</section>
-      <section class="desk-like" id="rsettings"><h2>Your reading settings</h2>${settingsLine(data.reading_settings)}
+      <section class="desk-like" id="rsettings"><h2>Your reading settings</h2>${settingsLine(data.reading_settings)}${settingsForm(data.reading_settings)}
       <p id="rsmsg" tabindex="-1" aria-live="polite"></p></section>
       <section class="desk-like"><h2>Your devices · ${esc(data.devices.length)} of ${esc(data.max)}</h2>
       <p>Your place in each book follows you to any of these. Removing one frees its place for a new device${data.remove_wait_days ? `; you can remove another in ${esc(data.remove_wait_days)} day${data.remove_wait_days === 1 ? "" : "s"}` : "; you can remove one a week"}.</p>
@@ -846,6 +854,16 @@ if (page === "room") {
       const again = document.querySelector(`form[data-goal="${CSS.escape(focusGoal)}"] input`);
       if (again) again.focus();
     }
+    $("#rsform").onsubmit = async e => {  // CL105: kept by the room for every device, and in this browser now
+      e.preventDefault();
+      const body = {paper: $("#rs-paper").value, size: +$("#rs-size").value, spacing: $("#rs-spacing").value, width: $("#rs-width").value, ruler: $("#rs-ruler").checked};
+      const r = await api("/api/settings", body);
+      if (r.status !== 200) { $("#rsmsg").textContent = r.data.error || "That didn't save."; $("#rsmsg").focus(); return; }
+      const local = {paper: body.paper, size: String(body.size), spacing: body.spacing, width: body.width, ruler: body.ruler ? "on" : "off"};
+      Object.entries(local).forEach(([k, v]) => { try { localStorage.setItem(k, v); } catch (e) {} });
+      await draw();
+      $("#rsmsg").textContent = "Saved. Your books open this way on every device you sign in on."; $("#rsmsg").focus();
+    };
     if ($("#rsreset")) $("#rsreset").onclick = async () => {  // CL103
       const r = await api("/api/settings/reset", {});
       if (r.status !== 200) { $("#rsmsg").textContent = r.data.error || "That didn't work."; $("#rsmsg").focus(); return; }

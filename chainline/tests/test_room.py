@@ -493,7 +493,29 @@ def pages_check(base, slug, b_pages):
         rs_other = pg.evaluate("[getComputedStyle(document.querySelector('.text p')).fontSize, document.querySelector('#rulerb').textContent]")
         rs_still = pg.evaluate("async () => (await (await fetch('/api/settings')).json()).settings")
         pg.unroute("**/api/page?*")
-        pg.evaluate("w => ['paper', 'size', 'spacing', 'ruler'].forEach((k, i) => w[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, w[i]))", was_local)
+        # CL105: Your room changes the reading settings there (keyboard), for every device and this browser
+        pg.goto(base + "/room", wait_until="networkidle")
+        pg.wait_for_selector("#rsform")
+        ed_none = pg.query_selector("#rsreset") is None and pg.evaluate("[...document.querySelectorAll('#rsform select')].map(x => x.value)")
+        pg.select_option("#rs-paper", "night"); pg.select_option("#rs-size", "21"); pg.select_option("#rs-spacing", "close"); pg.select_option("#rs-width", "narrow")
+        pg.focus("#rs-ruler"); pg.keyboard.press("Space")
+        pg.focus("#rsform button[type=submit]"); pg.keyboard.press("Enter")
+        pg.wait_for_function("document.querySelector('#rsmsg').textContent.startsWith('Saved')")
+        ed = [pg.inner_text("#rswords"), pg.evaluate("document.activeElement.id"),
+              pg.evaluate("['paper', 'size', 'spacing', 'ruler', 'width'].map(k => localStorage.getItem(k))"),
+              pg.evaluate("async () => (await (await fetch('/api/settings')).json()).settings"),
+              pg.evaluate("async () => (await (await fetch('/api/room/export')).json()).reading_settings"),
+              pg.evaluate("[document.querySelector('#rs-paper').value, document.querySelector('#rs-ruler').checked]")]
+        pg.add_script_tag(content=axe)
+        ed_axe = pg.evaluate("async () => (await axe.run('#rsettings', {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']})).violations.map(v => v.id)")
+        ed_wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        want = {"paper": "night", "size": 21, "spacing": "close", "ruler": True, "width": "narrow"}
+        check("Your room changes the reading settings there (keyboard): kept by the room for every device, in this browser, in Download my data; axe clean, no sideways scroll at 375px",
+              ed_none == ["paper", "19", "standard", "standard"] and ed[0] == "Night paper · Large text · Close lines · Narrow page · Ruler on" and ed[1] == "rsmsg"
+              and ed[2] == ["night", "21", "close", "on", "narrow"] and ed[3] == want and ed[4] == want and ed[5] == ["night", True] and not ed_axe and ed_wide <= 0,
+              f"{ed_none} {ed} {ed_axe} {ed_wide}")
+        pg.evaluate("async () => fetch('/api/settings/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'})")
+        pg.evaluate("w => ['paper', 'size', 'spacing', 'ruler', 'width'].forEach((k, i) => w[i] === null || w[i] === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, w[i]))", was_local)
         check("Your room shows the reading settings the room keeps and resets them to the defaults: cleared in the room, this browser and (on opening a book) other devices; logged without values; none in Download my data; axe clean",
               rs_words == "Night paper · Larger text · Open lines · Wide page · Ruler on" and "defaults" in rs_after[0] and rs_after[1] == "rsmsg" and rs_after[2]
               and rs_after[3] == [None, None, None, None, None] and not rs_axe and rs_api["settings"] is None and rs_api["reset"] is True
