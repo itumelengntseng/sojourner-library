@@ -352,9 +352,19 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA137 (done run 53) QA pass across both houses after L63 and CL102.
 
 ### Proposals, run 70 (26 Dec; each adds something a reader or Itu can use)
-- [ ] CL103 Your room shows the reading settings the room keeps for the reader ("Night paper · Larger text · Open lines · Ruler on") with "Reset to the room's defaults", which clears them in the room and this browser, so a reader removes them without asking the author. Acceptance: signed-in only; the reset is logged without values; Download my data then shows none; axe clean at 375px; tests.
-- [ ] L64 The Library's reading settings panel has "Reset reading settings" (page colour, layout, text size, line spacing, ruler and Keep screen on back to their defaults, one confirm-free tap with an Undo for a few seconds). Acceptance: every reader; nothing on the server; unit tests; QA step.
-- [ ] QA138 QA pass across both houses after CL103 and L64.
+- [x] CL103 (done run 54) Your room shows the reading settings the room keeps for the reader ("Night paper · Larger text · Open lines · Ruler on") with "Reset to the room's defaults", which clears them in the room and this browser, so a reader removes them without asking the author. Acceptance: signed-in only; the reset is logged without values; Download my data then shows none; axe clean at 375px; tests.
+- [x] L64 (done run 54) The Library's reading settings panel has "Reset reading settings" (page colour, layout, text size, line spacing, ruler and Keep screen on back to their defaults, one confirm-free tap with an Undo for a few seconds). Acceptance: every reader; nothing on the server; unit tests; QA step.
+- [x] QA138 (done run 54) QA pass across both houses after CL103 and L64.
+
+### Proposals, run 71 (26 Dec; each adds something a reader or Itu can use)
+- [x] CL104 (done run 54) Page width on the reading page: on a screen wider than the page, "Width: Standard" steps the line length Narrow / Standard / Wide (560 / 640 / 780px), kept in this browser and, for a signed-in reader, with the reading settings the room keeps (shown in Your room, cleared by its reset). Not shown on a phone. Acceptance: keyboard reachable; axe clean; no sideways scroll; tests.
+- [x] L65 (done run 54) The Library's reading room gets the same "Width" (Narrow 36rem / Standard 48rem / Wide 64rem) in its reading settings, kept with the reader settings and put back by Reset; hidden on a phone. Acceptance: unit tests; QA step.
+- [x] QA139 (done run 54) QA pass across both houses after CL104 and L65.
+
+### Proposals, run 72 (26 Dec; each adds something a reader or Itu can use)
+- [ ] CL105 Your room's "Your reading settings" can be changed there (paper, text size, lines, width, ruler as plain choices with Save), so a signed-in reader sets up how books open on every device before opening one, e.g. for a new phone or for someone they're helping. Acceptance: signed-in only; values allow-listed as /api/settings; keyboard reachable; axe clean at 375px; Download my data shows the saved values; tests.
+- [ ] L66 The Library's reading settings follow a signed-in card holder to their other devices (library mode): a `reading_settings` jsonb on `readers` (migration 0017, written and checked on PGlite, applied by Itu → NEEDS ITU 1), read on opening the reading room and kept on change (debounced); preview mode stays in the browser as now; Reset clears them there too. Acceptance: RLS — a reader reads and writes only their own; values validated by `parseSettings` on read; unit tests; security test for 0017; QA step in preview mode unchanged.
+- [ ] QA140 QA pass across both houses after CL105 and L66.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
