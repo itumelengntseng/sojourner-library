@@ -425,6 +425,34 @@ def pages_check(base, slug, b_pages):
         pg.fill("#pw", "testpass456")
         with pg.expect_navigation(url=base + "/room"):
             pg.click("#f button")
+        # CL102: a signed-in reader's reading settings follow them: kept by the room, a device starts from them
+        was_local = pg.evaluate("['paper', 'size', 'spacing', 'ruler'].map(k => localStorage.getItem(k))")
+        post = lambda body: pg.evaluate("async b => { const r = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); return [r.status, await r.json()]; }", body)
+        st_bad = [post({"paper": "neon"})[0], post({"size": 20, "spacing": "wide", "ruler": "yes"})[0]]
+        st_set = post({"paper": "night", "size": 23, "spacing": "open", "ruler": True, "other": "x"})  # as if from another device
+        # no page is opened (that would move this reader's place and see the author's note, which later checks read)
+        pg.route("**/api/page?*", lambda route: route.abort())
+        pg.goto(base + f"/read?book={slug}&p=2", wait_until="networkidle")
+        pg.wait_for_function("document.querySelector('#spacing').textContent === 'Lines: Open'", timeout=75000)
+        st_here = pg.evaluate("[document.body.classList.contains('night'), getComputedStyle(document.querySelector('.text p')).fontSize, document.querySelector('#spacing').textContent, document.querySelector('#rulerb').textContent]")
+        pg.click("#mode"); pg.click("#larger")
+        pg.wait_for_timeout(900)
+        st_kept = pg.evaluate("async () => (await (await fetch('/api/settings')).json()).settings")
+        st_export = pg.evaluate("async () => (await (await fetch('/api/room/export')).json()).reading_settings")
+        pg.unroute("**/api/page?*")
+        post({"paper": "paper", "size": 19, "spacing": "standard", "ruler": False})
+        pg.evaluate("w => ['paper', 'size', 'spacing', 'ruler'].forEach((k, i) => w[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, w[i]))", was_local)
+        vis = urllib.request.Request(base + "/api/settings", data=b'{"paper": "day"}', headers={"Content-Type": "application/json"})
+        try:
+            st_visitor = urllib.request.urlopen(vis, timeout=10).status
+        except urllib.error.HTTPError as e:
+            st_visitor = e.code
+        privacy = urllib.request.urlopen(base + "/privacy", timeout=10).read().decode()
+        check("a signed-in reader's reading settings follow them: the room keeps paper, size, spacing and ruler (checked; nothing else), a device starts from them, a change is kept, it's in their data and on the privacy page; visitors keep theirs in the browser",
+              st_bad == [400, 400] and st_set[0] == 200 and st_set[1]["settings"] == {"paper": "night", "size": 23, "spacing": "open", "ruler": True}
+              and st_here == [True, "23px", "Lines: Open", "Ruler on"] and st_kept == {"paper": "paper", "size": 26, "spacing": "open", "ruler": True}
+              and st_export == st_kept and st_visitor == 401 and "Your reading settings" in privacy,
+              f"{st_bad} {st_set} {st_here} {st_kept} {st_export} {st_visitor}")
         look("/room", "your room", "#notice:not([hidden])")
         fy = pg.inner_text("#foryou") if pg.query_selector("#foryou") else ""
         if SHOTS and pg.query_selector("#foryou"):

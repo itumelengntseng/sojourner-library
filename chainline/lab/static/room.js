@@ -344,6 +344,25 @@ if (page === "reader") {
   addEventListener("resize", rulerRefit);
   ["#mode", "#smaller", "#larger", "#spacing"].forEach(id => { const was = $(id).onclick; $(id).onclick = e => { was(e); rulerRefit(); }; });
   drawRuler();
+  // CL102: a signed-in reader's reading settings (paper, text size, line spacing, ruler) follow them to their other
+  // devices: the room keeps them, and a device opening the page starts from them. A visitor's stay in this browser.
+  let syncOn = false, syncTimer = null;
+  const syncSettings = () => { if (!syncOn) return; clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => api("/api/settings", {paper: mode, size: SIZES[size], spacing, ruler: rulerOn}), 400); };
+  ["#mode", "#smaller", "#larger", "#spacing", "#rulerb"].forEach(id => { const was = $(id).onclick; $(id).onclick = e => { was(e); syncSettings(); }; });
+  api("/api/settings").then(({data}) => {
+    if (!data || !data.signed_in) return;
+    const st = data.settings;
+    if (st) {
+      if (paperModes.includes(st.paper) && st.paper !== mode) { mode = st.paper; setMode(mode); }
+      if (SIZES.includes(st.size) && SIZES.indexOf(st.size) !== size) setSize(SIZES.indexOf(st.size), false);
+      if (SPACINGS[st.spacing] && st.spacing !== spacing) setSpacing(st.spacing, false);
+      if (typeof st.ruler === "boolean" && st.ruler !== rulerOn) { rulerOn = st.ruler; store("ruler", rulerOn ? "on" : "off"); if (!rulerOn) rulerLine = -1; }
+      rulerRefit();
+    }
+    syncOn = true;
+    if (!st) syncSettings();  // the first device: the room keeps what this browser has
+  });
   // CL98: "Keep the screen on": the browser's Screen Wake Lock, so a phone doesn't dim or lock mid-page.
   // Off by default; the choice is kept in this browser like the paper colour and never sent to the room.
   // The lock goes when the tab is hidden (the browser lets go of it) and is taken again on coming back.

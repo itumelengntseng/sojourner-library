@@ -72,6 +72,7 @@ REMOVE_EVERY_DAYS = 7  # a reader may free one device slot a week (the desk can 
 UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in (400, 600, 800)}
 
 LOCK = threading.Lock()
+READ_PAPERS, READ_SIZES, READ_SPACINGS = ("paper", "day", "night"), (16, 19, 21, 23, 26), ("close", "standard", "open")  # CL102
 BEHIND_PROXY = False    # run --proxy: an HTTPS proxy (e.g. Caddy) on this machine forwards to the room
 
 
@@ -420,6 +421,11 @@ class Handler(BaseHTTPRequestHandler):
             sid, s = self.session()
             chosen = readers()[s["reader"]].get("order") if s else None
             return self.send(200, {**saga(), "chosen": chosen})
+        if path == "/api/settings":  # CL102: a signed-in reader's reading settings, the same on every device
+            sid, s = self.session()
+            if not s:
+                return self.send(200, {"signed_in": False, "settings": None})
+            return self.send(200, {"signed_in": True, "settings": load("settings.json", {}).get(s["reader"]) or None})
         if path == "/api/me":
             sid, s = self.session()
             if not s:
@@ -577,6 +583,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.ask(b)
         if path == "/api/room/answer":
             return self.answer_note(b)
+        if path == "/api/settings":
+            return self.set_settings(b)
         if path == "/api/room/goal":  # CL45: "Finish by <date>" on a book
             return self.set_goal(b)
         if path == "/api/welcome":
@@ -1055,6 +1063,7 @@ class Handler(BaseHTTPRequestHandler):
             "quote_cards": load("quotes.json", {}).get(rid, []),
             "bookmarks": load("bookmarks.json", {}).get(rid, {}),
             "bookmark_notes": load("bookmark_notes.json", {}).get(rid, {}),
+            "reading_settings": load("settings.json", {}).get(rid),
             "finish_by": load("goals.json", {}).get(rid, {}),
             "finished_by_your_day": load("goal_results.json", {}).get(rid, {}),
             "finish_by_marks_last_14_days": export_marks(rid),
@@ -1225,6 +1234,30 @@ class Handler(BaseHTTPRequestHandler):
         if kept:
             msg += f" {kept} kept the note already waiting for them."
         return self.send(200, {"ok": True, "count": len(to), "kept": kept, "message": msg})
+
+    def set_settings(self, b):
+        """CL102: keep a signed-in reader's reading settings (paper colour, text size, line spacing, ruler), so a new
+        device starts from them. Only these four, each checked; anything else is ignored. Not logged."""
+        sid, s = self.session()
+        if not s:
+            return self.send(401, {"error": "signin"})
+        got = {}
+        if b.get("paper") in READ_PAPERS:
+            got["paper"] = b["paper"]
+        if isinstance(b.get("size"), int) and not isinstance(b.get("size"), bool) and b["size"] in READ_SIZES:
+            got["size"] = b["size"]
+        if b.get("spacing") in READ_SPACINGS:
+            got["spacing"] = b["spacing"]
+        if isinstance(b.get("ruler"), bool):
+            got["ruler"] = b["ruler"]
+        if not got:
+            return self.send(400, {"error": "Nothing to keep."})
+        with LOCK:
+            allset = load("settings.json", {})
+            mine = {**allset.get(s["reader"], {}), **got}
+            allset[s["reader"]] = mine
+            save("settings.json", allset)
+        return self.send(200, {"ok": True, "settings": mine})
 
     def set_goal(self, b):
         """CL45: a reader sets (or clears, with an empty date) the day they want to finish a book by."""
