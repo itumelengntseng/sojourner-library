@@ -367,9 +367,10 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA140 (done run 54) QA pass across both houses after CL105 and L66.
 
 ### Proposals, run 73 (26 Dec; away from reading settings, which runs 53–54 have covered; each adds something a reader or Itu can use)
-- [ ] CL106 Your room's Finished list says how each book was read: "Read over 9 days · 24 pages · about 2 h" (first and last day the reader read in it, from room.log, and minutes from the words on the pages they read), so a reader sees their own reading of a book at a glance. Acceptance: signed-in only, the reader's own; nothing new kept (computed from the log); in Download my data; axe clean at 375px; tests.
-- [ ] L67 The Library's ledger gets the same line per finished book ("Read over 9 days · about 2 h", from the reader's own sessions), on the ledger and the work page's "You finished this" stamp. Acceptance: reader's own sessions only (preview and library mode); unit tests; QA step.
-- [ ] QA141 QA pass across both houses after CL106 and L67.
+- [x] CL106 (done run 54) Your room's Finished list says how each book was read: "Read over 9 days · 24 pages · about 2 h" (first and last day the reader read in it, from room.log, and minutes from the words on the pages they read), so a reader sees their own reading of a book at a glance. Acceptance: signed-in only, the reader's own; nothing new kept (computed from the log); in Download my data; axe clean at 375px; tests.
+- [x] L67 (dropped run 54: already in the Library) The ledger's Read to the end shelf, Recently returned, the end-of-book card and the work page's "You finished this · … · read over 9 days" have said how long a finished book took since C85/C86, with the hours beside it (readForLine); nothing to build.
+- [ ] L68 (replaces L67) The card page in library mode shows the reading settings kept for the reader (L66: "Sepia · 22px · Open lines · Wide · Ruler on") with "Reset reading settings", which sets the kept row to the defaults, so a card holder clears them without opening a book. Acceptance: library mode only (preview says the browser keeps them); the reader's own row (RLS); unit tests for the words; QA step for the preview line.
+- [ ] QA141 QA pass across both houses after CL106 and L68.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
