@@ -94,3 +94,13 @@ describe("L37 '[' and ']' step through the found places", () => {
     expect(src).toContain('aria-keyshortcuts="]"');
   });
 });
+
+describe("L62 ruler keys", () => {
+  it("↑ and ↓ move the ruler only with it on", () => {
+    expect(actionForKey({ key: "ArrowDown" }, false)).toBeNull();
+    expect(actionForKey({ key: "ArrowDown" }, false, true)).toBe("nextLine");
+    expect(actionForKey({ key: "ArrowUp" }, true, true)).toBe("prevLine");
+    expect(actionForKey({ key: "ArrowUp", shiftKey: true }, false, true)).toBeNull();
+    expect(actionForKey({ key: "ArrowUp", ctrlKey: true }, false, true)).toBeNull();
+  });
+});

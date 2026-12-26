@@ -2240,6 +2240,61 @@ await axeCheck("375px reading room gate just returned");
   } else console.log("✓ Full screen: the reading room goes full screen and back from the keyboard (axe clean at 375px), not kept, not offered where the browser can't");
 }
 
+// L62: the reading ruler sits behind the line clicked, ↓/↑ move it a line, the text keeps 4.5:1 over it on dark,
+// sepia and light, it's kept with the reader settings and works in Paged; ↓ scrolls as usual with it off
+{
+  const rctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const rp = await rctx.newPage();
+  await rp.goto(`${BASE}/works/placeholder-work-one`);
+  await rp.getByRole("button", { name: "Borrow this work" }).click();
+  await rp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await rp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const rb = rp.locator("[data-ruler-toggle]");
+  const before = [await rb.textContent(), await rb.getAttribute("aria-pressed")];
+  await rb.focus(); await rp.keyboard.press("Enter");
+  const on = [await rb.textContent(), await rb.getAttribute("aria-pressed")];
+  const lineY = () => rp.evaluate(() => { const p = document.querySelector("#chapter-text [data-para] > p"); const r = document.createRange(); r.selectNodeContents(p);
+    const q = [...r.getClientRects()].filter((x) => x.height > 2); const t = q[Math.min(2, q.length - 1)]; return t.top + t.height / 2; });
+  const bandBox = () => rp.evaluate(() => { const e = document.querySelector("[data-ruler]"); if (!e) return null; const r = e.getBoundingClientRect(); return [r.top + scrollY, r.bottom + scrollY]; });
+  const ratio = () => rp.evaluate(() => { const rgb = (c) => c.match(/\d+/g).slice(0, 3).map(Number);
+    const L = (a) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(a[0]) + 0.7152 * f(a[1]) + 0.0722 * f(a[2]); };
+    const x = L(rgb(getComputedStyle(document.querySelector("[data-ruler]")).backgroundColor)), y = L(rgb(getComputedStyle(document.querySelector("#chapter-text p")).color));
+    return Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100; });
+  await rp.evaluate(() => window.scrollTo(0, 0));
+  const y = await lineY();
+  await rp.mouse.click(187, y); await rp.waitForTimeout(150);
+  const clicked = await bandBox();
+  const onLine = !!clicked && clicked[0] <= y + (await rp.evaluate(() => scrollY)) && y + (await rp.evaluate(() => scrollY)) <= clicked[1];
+  const ratios = [];
+  for (const t of ["Sepia", "Light", "Dark"]) { await rp.getByRole("button", { name: t, exact: true }).click(); await rp.waitForTimeout(150); ratios.push(await ratio()); }
+  await rp.evaluate(() => document.activeElement?.blur());
+  await rp.keyboard.press("ArrowDown"); await rp.waitForTimeout(150);
+  const down = await bandBox();
+  await rp.keyboard.press("ArrowUp"); await rp.waitForTimeout(150);
+  const up = await bandBox();
+  await rp.evaluate(axeSource);
+  const ax = await rp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
+  const wide = await rp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  // Paged, after a reload: the choice is kept, a click puts the band on this page's line
+  await rp.evaluate(() => { const s = JSON.parse(localStorage.getItem("soj:reader-settings")); localStorage.setItem("soj:reader-settings", JSON.stringify({ ...s, layout: "paged" })); });
+  await rp.reload({ waitUntil: "networkidle" });
+  const kept = await rb.getAttribute("aria-pressed");
+  const py = await lineY();
+  await rp.mouse.click(187, py); await rp.waitForTimeout(150);
+  const pagedBand = await bandBox();
+  await rp.keyboard.press("ArrowDown"); await rp.waitForTimeout(150);
+  const pagedDown = await bandBox();
+  // off: no band, and ↓ is the browser's again
+  await rb.click(); await rp.waitForTimeout(150);
+  const offBand = await bandBox();
+  await rctx.close();
+  const good = before.join() === "Reading ruler,false" && on.join() === "Ruler on,true" && onLine && Math.min(...ratios) >= 4.5
+    && down && down[0] > clicked[0] + 10 && up && Math.abs(up[0] - clicked[0]) < 1 && !ax.length && wide <= 0
+    && kept === "true" && pagedBand && pagedDown && pagedDown[0] > pagedBand[0] + 10 && offBand === null;
+  if (!good) { failures++; console.log(`✗ Reading ruler: ${JSON.stringify({ before, on, y, clicked, onLine, ratios, down, up, ax, wide, kept, pagedBand, pagedDown, offBand })}`); }
+  else console.log(`✓ Reading ruler: behind the line clicked, ↓/↑ a line, text at ${Math.min(...ratios)}:1 or better on dark, sepia and light, kept, works in Paged (axe clean at 375px)`);
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} problem(s)` : "\nAll clear");
 process.exit(failures ? 1 : 0);

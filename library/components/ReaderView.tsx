@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { groupLines, lineAt, nearestLine, parseRgb, rulerBand, stepLine, type RulerLine } from "@/lib/readingRuler";
 import { canGoFullScreen, fullScreenLabel, FULL_SCREEN_REFUSED } from "@/lib/fullScreen";
 import { keepScreenOn, wakeLockSupported, WAKE_MESSAGES, type WakeNavigator } from "@/lib/wakeLock";
-import { edgeTapDirection, TAP_CONTROLS } from "@/lib/edgeTap";
+import { edgeTapDirection, edgeWidth, TAP_CONTROLS } from "@/lib/edgeTap";
 import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKeys";
 import { bookmarkAction, highlightAction, noteAction, removeAction } from "@/app/works/[slug]/read/actions";
 import {
@@ -352,6 +353,70 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     if (dir) { e.preventDefault(); turnPage(dir); }
   };
 
+  // L62: the reading ruler — a faint band behind the line tapped or clicked; ↑/↓ move it (see the key handler).
+  const rulerLines = useRef<RulerLine[]>([]);
+  const [rulerAt, setRulerAt] = useState(-1);
+  const [band, setBand] = useState<{ top: number; height: number; left: number; width: number; bg: string } | null>(null);
+  const pageThemeRef = useRef<HTMLDivElement>(null);
+  const measureRuler = useCallback(() => {
+    const box = textRef.current;
+    if (!box) return [];
+    const b = box.getBoundingClientRect(), rects: { top: number; bottom: number; left: number; height: number }[] = [];
+    box.querySelectorAll("[data-para] > p").forEach((p) => {
+      const r = document.createRange(); r.selectNodeContents(p);
+      for (const q of Array.from(r.getClientRects())) rects.push({ top: q.top - b.top, bottom: q.bottom - b.top, left: q.left - b.left + box.scrollLeft, height: q.height });
+    });
+    return (rulerLines.current = groupLines(rects, settings.layout === "paged" ? box.clientWidth : 0));
+  }, [settings.layout]);
+  const pageLeft = () => { const box = textRef.current; return box && settings.layout === "paged" ? Math.round(box.scrollLeft / box.clientWidth) * box.clientWidth : 0; };
+  const drawRuler = useCallback((i: number) => {
+    const box = textRef.current, line = rulerLines.current[i];
+    if (!box || !line || !settings.ruler) { setBand(null); return; }
+    const cs = getComputedStyle(pageThemeRef.current ?? box);
+    const page = parseRgb(cs.backgroundColor), ink = parseRgb(cs.color), lamp = parseRgb("#f2c57c");
+    const mix = page && ink && lamp ? rulerBand(page, ink, [lamp, ink]) : null;
+    const pad = Math.max(2, (line.bottom - line.top) * 0.12);
+    setBand(mix ? { top: line.top - pad, height: line.bottom - line.top + 2 * pad, left: line.left, width: settings.layout === "paged" ? box.clientWidth : box.scrollWidth, bg: `rgb(${mix.join(",")})` } : null);
+  }, [settings.ruler, settings.layout]);
+  useEffect(() => { drawRuler(rulerAt); }, [drawRuler, rulerAt, settings.theme]);
+  useEffect(() => { setRulerAt(-1); }, [chapter.position]);
+  // the text moved (size, spacing, layout, a turned phone): keep the band on the nearest line
+  useEffect(() => {
+    const refit = () => requestAnimationFrame(() => {
+      const was = rulerLines.current[rulerAtRef.current];
+      const lines = measureRuler();
+      const i = nearestLine(lines, was);
+      setRulerAt(i); drawRuler(i);
+    });
+    refit();
+    window.addEventListener("resize", refit);
+    return () => window.removeEventListener("resize", refit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.fontSize, settings.lineSpacing, settings.layout, measureRuler]);
+  const rulerAtRef = useRef(-1);
+  rulerAtRef.current = rulerAt;
+  const onRulerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!settings.ruler || drafting || (e.target as Element).closest?.(TAP_CONTROLS) || String(window.getSelection() ?? "") !== "") return;
+    const box = e.currentTarget, r = box.getBoundingClientRect();
+    const kind = (e.nativeEvent as PointerEvent).pointerType;
+    if (paged && kind && kind !== "mouse") { const x = e.clientX - r.left, w = edgeWidth(r.width); if (x <= w || x >= r.width - w) return; }  // L58's edge taps turn the page
+    const i = lineAt(measureRuler(), e.clientY - r.top, pageLeft());
+    if (i >= 0) setRulerAt(i);
+  };
+  const stepRuler = (dir: 1 | -1) => {
+    const lines = measureRuler();
+    let i = rulerAt;
+    if (i < 0 && settings.layout !== "paged") {  // from no line: the first line on screen
+      const top = textRef.current?.getBoundingClientRect().top ?? 0;
+      i = lines.findIndex((l) => l.top + top >= 0);
+      if (i < 0) return;
+    } else i = stepLine(lines, i, dir, pageLeft());
+    if (i < 0) return;
+    setRulerAt(i);
+    if (settings.layout !== "paged") requestAnimationFrame(() => document.querySelector("[data-ruler]")?.scrollIntoView({ block: "nearest" }));
+  };
+  const toggleRuler = () => { const on = !settings.ruler; updateSettings({ ruler: on }); setStatus(on ? "Reading ruler on: tap or click a line, or use ↑ and ↓." : "Reading ruler off."); if (!on) setRulerAt(-1); };
+
   const contentsRef = useRef<HTMLDetailsElement>(null);
   // C210: open the Contents drawer from the page (the "elsewhere" line), moving focus to its toggle.
   // C214: remembers the button that opened it, so Escape hands focus back there.
@@ -385,7 +450,10 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     else if (a === "bookmark") void placeBookmark();
     else if (a === "note") startNote();
     else if (a === "help" && helpRef.current && !helpRef.current.open) helpRef.current.showModal();
+    else if (a === "nextLine" || a === "prevLine") stepRuler(a === "nextLine" ? 1 : -1);
   };
+  const rulerKeysOn = useRef(false);
+  rulerKeysOn.current = settings.ruler;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -398,7 +466,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
         return;
       }
       if ((e.target as HTMLElement)?.closest("textarea, input, select, [contenteditable], dialog")) return;
-      const a = actionForKey(e, proof);
+      const onControl = !!(e.target as HTMLElement)?.closest?.("a, button, summary");
+      const a = actionForKey(e, proof, rulerKeysOn.current && !onControl && !contentsRef.current?.open);
       if (!a) return;
       e.preventDefault();
       keyActions.current(a);
@@ -418,7 +487,7 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
   );
 
   return (
-    <div className={`min-h-dvh overflow-x-clip ${THEME_CLASSES[settings.theme]}`}>
+    <div ref={pageThemeRef} className={`min-h-dvh overflow-x-clip ${THEME_CLASSES[settings.theme]}`}>
       <header className="sticky top-0 z-20 border-b border-timber-dark/60 bg-stone-wall/95 px-3 py-2 text-paper backdrop-blur">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2">
           <a href="#chapter-text" className="sr-only rounded bg-ink px-2 py-1 font-sans text-xs text-lamplight focus:not-sr-only">Skip to the text</a>
@@ -468,6 +537,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
             aria-pressed={settings.keepScreenOn} onClick={toggleScreenOn}>{settings.keepScreenOn ? "Screen kept on" : "Keep screen on"}</button>
           {canFull && <button type="button" ref={fullBtn} data-full-screen className={`${btn} border border-sandstone/40 text-paper`}
             onClick={toggleFull}>{fullScreenLabel(isFull)}</button>}
+          <button type="button" data-ruler-toggle aria-pressed={settings.ruler} className={`${btn} border border-sandstone/40 ${settings.ruler ? "bg-lamplight text-ink" : "text-paper"}`}
+            onClick={toggleRuler}>{settings.ruler ? "Ruler on" : "Reading ruler"}</button>
           <button type="button" data-line-spacing className={`${btn} border border-sandstone/40 text-paper`}
             onClick={changeLineSpacing}>Lines: {LINE_SPACING_NAME[settings.lineSpacing]}</button>
           <div role="group" aria-label="Text size" className="flex items-center gap-0.5">
@@ -539,13 +610,16 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
           onPointerDown={onTapDown}
           onPointerUp={onTapUp}
           onPointerCancel={() => { tapStart.current = null; }}
+          onClick={onRulerClick}
           style={{
             fontSize: settings.fontSize,
             lineHeight: LINE_HEIGHT[settings.lineSpacing],
             ...(paged ? { columnWidth: "100vw", columnGap: 0, height: "calc(100dvh - 12rem)", overflow: "hidden" } : {}),
           }}
-          className={`relative mt-6 scroll-mt-32 ${paged ? "[column-fill:auto]" : ""}`}
+          className={`relative isolate mt-6 scroll-mt-32 ${paged ? "[column-fill:auto]" : ""}`}
         >
+          {band && <div aria-hidden="true" data-ruler className="pointer-events-none absolute -z-10"
+            style={{ top: band.top, height: band.height, left: band.left, width: band.width, background: band.bg }} />}
           {paras.map((p) => (
             <div key={p.index} data-para={p.index} className="mb-5 scroll-mt-32 pr-1 sm:relative">
               <p>

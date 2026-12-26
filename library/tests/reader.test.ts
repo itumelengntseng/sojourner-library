@@ -88,7 +88,7 @@ describe("reader settings", () => {
   });
   it("keeps valid choices and clamps the font size", () => {
     expect(parseSettings(JSON.stringify({ theme: "sepia", layout: "paged", fontSize: 99 })))
-      .toEqual({ theme: "sepia", layout: "paged", fontSize: FONT_MAX, keepScreenOn: false, lineSpacing: "standard" });
+      .toEqual({ theme: "sepia", layout: "paged", fontSize: FONT_MAX, keepScreenOn: false, lineSpacing: "standard", ruler: false });
     expect(parseSettings(JSON.stringify({ keepScreenOn: true })).keepScreenOn).toBe(true);
     expect(parseSettings(JSON.stringify({ keepScreenOn: "yes" })).keepScreenOn).toBe(false);
     expect(parseSettings(JSON.stringify({ theme: "neon" })).theme).toBe("dark");

@@ -153,6 +153,8 @@ export interface ReaderSettings {
   keepScreenOn: boolean;
   /** L60: line spacing, kept with the other settings in this browser. */
   lineSpacing: LineSpacing;
+  /** L62: the reading ruler behind the line tapped or clicked. */
+  ruler: boolean;
 }
 
 export type LineSpacing = "close" | "standard" | "open";
@@ -164,7 +166,7 @@ export function nextLineSpacing(s: LineSpacing): LineSpacing {
   return LINE_SPACINGS[(LINE_SPACINGS.indexOf(s) + 1) % LINE_SPACINGS.length];
 }
 
-export const DEFAULT_SETTINGS: ReaderSettings = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false, lineSpacing: "standard" };
+export const DEFAULT_SETTINGS: ReaderSettings = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false, lineSpacing: "standard", ruler: false };
 export const FONT_MIN = 15;
 export const FONT_MAX = 28;
 
@@ -179,6 +181,7 @@ export function parseSettings(raw: string | null | undefined): ReaderSettings {
         : DEFAULT_SETTINGS.fontSize,
       keepScreenOn: v.keepScreenOn === true,
       lineSpacing: v.lineSpacing === "close" || v.lineSpacing === "open" ? v.lineSpacing : "standard",
+      ruler: v.ruler === true,
     };
   } catch {
     return DEFAULT_SETTINGS;
