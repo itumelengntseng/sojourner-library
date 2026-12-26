@@ -182,6 +182,8 @@ def pages_check(base, slug, b_pages):
         gop_closed = pg.inner_text("#gopmsg")
         gop_axe = pg.evaluate("""async () => (await axe.run('#tocbox', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         gop_wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        gop_from = pg.inner_text("#where").split()[1]
+        gop_hidden_before = pg.is_hidden("#backto")
         pg.fill("#gopn", "3"); pg.press("#gopn", "Enter")
         pg.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 3 of')")
         gop_where = pg.inner_text("#where")
@@ -190,6 +192,26 @@ def pages_check(base, slug, b_pages):
               and gop_closed == "Page 9 is in Placeholder chapter 2, which opens when you sign in."
               and gop_where.startswith("Page 3 of") and pg.is_hidden("#tocbox") and not gop_axe and gop_wide <= 0,
               f"{gop_of!r} {gop_bad!r} {gop_closed!r} {gop_where!r} {gop_axe} {gop_wide}")
+        # CL96: after the jump, "Back to page N" returns to where the reader was; a page turned by hand lets it go
+        pg.wait_for_selector("#backto:not([hidden]) #backtob")
+        bt_label = pg.inner_text("#backtob")
+        bt_axe = pg.evaluate("""async () => (await axe.run('main', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        bt_wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        pg.focus("#backtob"); pg.keyboard.press("Enter")
+        pg.wait_for_function(f"document.querySelector('#where').textContent.startsWith('Page {gop_from} of')")
+        bt_gone = pg.is_hidden("#backto")
+        bt_focus = pg.evaluate("document.activeElement.id")
+        pg.click("#toc"); pg.wait_for_selector("#tocbox:not([hidden]) .tocitem")
+        pg.fill("#gopn", "3"); pg.press("#gopn", "Enter")
+        pg.wait_for_selector("#backto:not([hidden]) #backtob")
+        pg.click("#next")
+        pg.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 4 of')")
+        bt_hand = pg.is_hidden("#backto")
+        kept = pg.evaluate("Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter(k => /back/i.test(k))")
+        check("after a jump, Back to page N returns the reader there by keyboard and goes; a page turned by hand lets it go (kept in the page only; axe clean, no sideways scroll at 375px)",
+              gop_hidden_before and bt_label == f"Back to page {gop_from}" and bt_gone and bt_focus == "toc"
+              and bt_hand and not kept and not bt_axe and bt_wide <= 0,
+              f"{gop_hidden_before} {bt_label!r} {gop_from} {bt_gone} {bt_focus} {bt_hand} {kept} {bt_axe} {bt_wide}")
         look("/login", "sign-in page", "#f")
         look("/privacy", "privacy page", "main h1")
         if WELCOME:

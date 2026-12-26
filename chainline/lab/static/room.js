@@ -201,7 +201,27 @@ if (page === "reader") {
     const el = $("#tofar"); if (!el) return;
     el.hidden = !(furthest > n);
     if (furthest > n) el.innerHTML = `<button type="button" class="btn small" id="tofarb">Back to your furthest page (${esc(furthest + 1)})</button>`;
-    const b = $("#tofarb"); if (b) b.onclick = () => show(furthest);
+    const b = $("#tofarb"); if (b) b.onclick = () => jump(furthest);
+  }
+  // CL96: after a jump (Go to page, a chapter, a bookmark or a found page), "Back to page 12" returns the reader
+  // to where they were, like a finger kept in the book; it goes once they turn a page from there by hand.
+  // Kept in this page only, never sent to the room.
+  let backTo = null;
+  function drawBack() {
+    const el = $("#backto"), on = backTo !== null && shownPage >= 0 && backTo !== shownPage;
+    const had = document.activeElement && document.activeElement.id === "backtob";
+    el.hidden = !on;
+    el.innerHTML = on ? `<button type="button" class="btn small" id="backtob">Back to page ${esc(backTo + 1)}</button>` : "";
+    const b = $("#backtob"); if (b) b.onclick = async () => { const p = backTo; backTo = null; await show(p); drawBack(); $("#toc").focus(); };
+    if (had && !on) $("#toc").focus();
+  }
+  async function jump(p) {
+    if (backTo === null && shownPage >= 0) backTo = shownPage;  // a second jump keeps the first place
+    await show(p); drawBack();
+  }
+  async function byHand(p) {  // a page turned by hand lets go of the kept place, once it opens
+    const was = backTo; backTo = null;
+    if (await show(p) !== "paced" && shownPage !== p) { backTo = was; drawBack(); }  // a closed page keeps it
   }
   const face = new FontFace("RoomSession", `url(/font/s?${Date.now()})`);
   const ready = face.load().then(f => document.fonts.add(f)).catch(() => toast("The reading font didn't load."));
@@ -244,7 +264,7 @@ if (page === "reader") {
       if (!$("#text p:nth-child(2)")) $("#text").innerHTML = `<p class="pacewait" role="status">Pages are turning faster than anyone reads. This page opens in ${esc(wait)} second${wait === 1 ? "" : "s"}.</p>`;
       else toast(`Pages are turning faster than anyone reads. The next page opens in ${wait} second${wait === 1 ? "" : "s"}.`);
       paceTimer = setTimeout(() => show(i), wait * 1000 + 300);
-      return;
+      return "paced";
     }
     if (status !== 200) $("#left").textContent = "";
     if (status === 401) {
@@ -289,7 +309,7 @@ if (page === "reader") {
     $("#mark").textContent = `Reader mark ${data.code}`;
     lines(data.lines);
     window.scrollTo(0, 0);
-    shownPage = n;
+    shownPage = n; drawBack();
     if (pendingMark && pendingMark.p === n) { const m = pendingMark; pendingMark = null; markFound(m.p, m.text); }  // CL74
   }
   let shownPage = -1, pendingMark = null;
@@ -325,7 +345,7 @@ if (page === "reader") {
     const chapterAt = p => { let t = ""; data.chapters.forEach(c => { if (c.start <= p) t = c.title; }); return t; };
     $("#tocmarks").innerHTML = marks.length ? `<h3 class="tocsub">Your bookmarks</h3><ol>${marks.map(p => `<li><button type="button" class="tocitem" data-p="${esc(p)}">
       <span class="tt">Page ${esc(p + 1)}</span><span class="tm">${esc(chapterAt(p))}</span>${marknotes[p] ? `<span class="tm marknote">“${esc(marknotes[p])}”</span>` : ""}</button></li>`).join("")}</ol><p class="tm">Write a note on a bookmark under the page's running head, or in <a href="/room#marks">Your room</a>.</p><h3 class="tocsub">Chapters</h3>` : "";
-    document.querySelectorAll(".tocitem").forEach(b => b.onclick = () => { closeContents(); show(+b.dataset.p); });
+    document.querySelectorAll(".tocitem").forEach(b => b.onclick = () => { closeContents(); jump(+b.dataset.p); });
     // CL95: go straight to a page by its number; a page this reader can't open says which chapter and why
     $("#gopof").textContent = `(1–${data.pages})`; $("#gopmsg").textContent = ""; $("#gopn").value = "";
     $("#gopf").onsubmit = e => {
@@ -334,7 +354,7 @@ if (page === "reader") {
       if (!/^[0-9]+$/.test(raw) || want < 1 || want > data.pages) { say(`Type a page number from 1 to ${data.pages}.`); $("#gopn").focus(); return; }
       let ch = data.chapters[0]; data.chapters.forEach(c => { if (c.start <= want - 1) ch = c; });
       if (ch && !ch.open) { say(`Page ${want} is in ${ch.title}, which ${ch.why === "sign in" ? "opens when you sign in" : "opens with the book"}.`); return; }
-      closeContents(); show(want - 1);
+      closeContents(); jump(want - 1);
     };
     $("#tocbox").hidden = false;
     (document.querySelector(".tocitem[aria-current]") || $("#tocclose")).focus();
@@ -364,12 +384,12 @@ if (page === "reader") {
     $("#findlist").querySelectorAll("button.findstep").forEach(b => b.onclick = async () => {
       const g = groups[+b.dataset.g]; closeContents();
       foundRun = {text, pages: g.pages.map(h => h.page), chapters: g.pages.map(h => h.chapter), i: 0}; drawFound();
-      await show(g.pages[0].page); markFound(g.pages[0].page, text);
+      await jump(g.pages[0].page); markFound(g.pages[0].page, text);
     });
     $("#findlist").querySelectorAll("button.tocitem").forEach((b, i) => b.onclick = async () => {
       closeContents(); const p = +b.dataset.p;
       foundRun = {text, pages: data.pages.map(h => h.page), chapters: data.pages.map(h => h.chapter), i}; drawFound();  // CL71: step through the found pages from here
-      await show(p); markFound(p, text);
+      await jump(p); markFound(p, text);
     });
   }
   // CL71: "Found page 2 of 3 · Previous · Next · Close" under the running head, through the pages that search found
@@ -383,7 +403,7 @@ if (page === "reader") {
   async function stepFound(d) {
     const r = foundRun; if (!r) return;
     const i = r.i + d; if (i < 0 || i >= r.pages.length) return;
-    r.i = i; drawFound(); await show(r.pages[i]); if (foundRun === r) markFound(r.pages[i], r.text);
+    r.i = i; drawFound(); await jump(r.pages[i]); if (foundRun === r) markFound(r.pages[i], r.text);
   }
   $("#foundprev").onclick = () => stepFound(-1);
   $("#foundnext").onclick = () => stepFound(1);
@@ -521,8 +541,8 @@ if (page === "reader") {
   };
   $("#qclose").onclick = () => { $("#qcard").hidden = true; $("#quote").focus(); };
   addEventListener("keydown", e => { if (e.key === "Escape" && !$("#qcard").hidden) $("#qclose").click(); });
-  $("#prev").onclick = () => n > 0 && show(n - 1);
-  $("#next").onclick = () => n < total - 1 && show(n + 1);
+  $("#prev").onclick = () => n > 0 && byHand(n - 1);
+  $("#next").onclick = () => n < total - 1 && byHand(n + 1);
   addEventListener("keydown", e => {
     if (e.target.closest && e.target.closest("input, textarea, select")) return; // typing a note doesn't turn the page
     if (e.key === "ArrowRight") $("#next").click(); if (e.key === "ArrowLeft") $("#prev").click();
