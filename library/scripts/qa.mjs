@@ -2082,6 +2082,37 @@ await axeCheck("375px reading room gate just returned");
   await ctx6.close();
 }
 
+// L58: in the Paged layout, on a touch screen, a tap on the text's right edge turns forward and its left edge back;
+// a tap in the middle or a mouse click on the edge turns nothing
+{
+  const touch = await browser.newContext({ viewport: { width: 375, height: 900 }, hasTouch: true, isMobile: true });
+  const tp = await touch.newPage();
+  await tp.goto(`${BASE}/works/placeholder-work-one`);
+  await tp.getByRole("button", { name: "Borrow this work" }).click();
+  await tp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await tp.evaluate(() => localStorage.setItem("soj:reader-settings", JSON.stringify({ theme: "sepia", layout: "paged", fontSize: 19 })));
+  await tp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const text = tp.locator("#chapter-text");
+  await text.waitFor();
+  const box = await text.boundingBox();
+  const y = box.y + Math.min(box.height, 900 - box.y) / 2;
+  const at = async () => { await tp.waitForTimeout(900); return text.evaluate((e) => Math.round(e.scrollLeft / e.clientWidth)); };
+  const start = await at();
+  await tp.touchscreen.tap(box.x + box.width - 6, y);
+  const next = await at();
+  await tp.touchscreen.tap(box.x + box.width / 2, y);
+  const mid = await at();
+  await tp.touchscreen.tap(box.x + 6, y);
+  const back = await at();
+  await tp.mouse.click(box.x + box.width - 6, y);
+  const mouse = await at();
+  const kept = await tp.evaluate(() => Object.keys(sessionStorage).filter((k) => /tap|edge/i.test(k)).concat(Object.keys(localStorage).filter((k) => /tap|edge/i.test(k))));
+  await touch.close();
+  if (start !== 0 || next !== 1 || mid !== 1 || back !== 0 || mouse !== 0 || kept.length) {
+    failures++; console.log(`✗ Paged edge taps: start ${start}, right edge ${next}, middle ${mid}, left edge ${back}, mouse ${mouse}, kept ${JSON.stringify(kept)}`);
+  } else console.log("✓ Paged layout on a touch screen: a tap on the right edge turns forward and the left edge back; the middle and a mouse click don't");
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} problem(s)` : "\nAll clear");
 process.exit(failures ? 1 : 0);

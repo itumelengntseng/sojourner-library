@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { edgeTapDirection, TAP_CONTROLS } from "@/lib/edgeTap";
 import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKeys";
 import { bookmarkAction, highlightAction, noteAction, removeAction } from "@/app/works/[slug]/read/actions";
 import {
@@ -276,6 +277,25 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     if (el && settings.layout === "paged") el.scrollBy({ left: dir * el.clientWidth, behavior: "smooth" });
   }, [settings.layout]);
 
+  // L58: in the Paged layout, a tap on the text's right edge turns forward and on its left edge back (touch only)
+  const tapStart = useRef<{ x: number; y: number } | null>(null);
+  const onTapDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    tapStart.current = paged && e.isPrimary && e.pointerType !== "mouse" ? { x: e.clientX, y: e.clientY } : null;
+  };
+  const onTapUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const start = tapStart.current;
+    tapStart.current = null;
+    if (!start || !paged) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const dir = edgeTapDirection({
+      pointerType: e.pointerType, x: e.clientX - r.left, width: r.width,
+      moved: Math.hypot(e.clientX - start.x, e.clientY - start.y),
+      onControl: !!(e.target as Element).closest?.(TAP_CONTROLS),
+      hasSelection: String(window.getSelection() ?? "") !== "",
+    });
+    if (dir) { e.preventDefault(); turnPage(dir); }
+  };
+
   const contentsRef = useRef<HTMLDetailsElement>(null);
   // C210: open the Contents drawer from the page (the "elsewhere" line), moving focus to its toggle.
   // C214: remembers the button that opened it, so Escape hands focus back there.
@@ -454,6 +474,9 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
           id="chapter-text"
           tabIndex={0}
           aria-label="Chapter text"
+          onPointerDown={onTapDown}
+          onPointerUp={onTapUp}
+          onPointerCancel={() => { tapStart.current = null; }}
           style={{
             fontSize: settings.fontSize,
             ...(paged ? { columnWidth: "100vw", columnGap: 0, height: "calc(100dvh - 12rem)", overflow: "hidden" } : {}),
