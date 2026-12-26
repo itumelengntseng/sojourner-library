@@ -319,6 +319,64 @@ def pages_check(base, slug, b_pages):
               and w_off == ("Keep the screen on", "false", "The screen dims as usual.", "off")
               and not w_sent and w_cant == ("This browser can't keep the screen on.", "false", None),
               f"{w_before} {w_on} {w_axe} {w_wide} {w_kept} {w_off} {w_sent} {w_cant}")
+        # CL101: the reading ruler sits behind the line clicked, moves with the arrow keys, keeps 4.5:1 on every paper,
+        # isn't moved while quoting, goes with a turned page, and the choice is kept in this browser
+        rctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
+        rp = rctx.new_page()
+        rp.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        rp.goto(base + f"/read?book={slug}&p=2", wait_until="networkidle")
+        rp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 2 of')", timeout=75000)
+        r_before = (rp.inner_text("#rulerb"), rp.get_attribute("#rulerb", "aria-pressed"), rp.is_hidden("#ruler"))
+        rp.focus("#rulerb"); rp.keyboard.press("Enter")
+        r_on = (rp.inner_text("#rulerb"), rp.get_attribute("#rulerb", "aria-pressed"), rp.is_hidden("#ruler"))
+        # the second line of the first paragraph
+        rp.evaluate("window.scrollTo(0, 0)"); rp.wait_for_timeout(200)
+        line2 = rp.evaluate("""(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#text p'));
+            const q = [...r.getClientRects()].filter(x => x.height > 2); const tops = [...new Set(q.map(x => Math.round(x.top)))];
+            const t = q.find(x => Math.round(x.top) === tops[1]); return [t.top + t.height / 2, tops.length]; })()""")
+        rp.mouse.click(187, line2[0])
+        band = lambda: rp.eval_on_selector("#ruler", "e => { const r = e.getBoundingClientRect(); return [r.top + scrollY, r.bottom + scrollY, !e.hidden]; }")
+        r_click = band()
+        on_line = r_click[2] and r_click[0] <= line2[0] + rp.evaluate('scrollY') <= r_click[1] and (r_click[1] - r_click[0]) < 60
+        contrast = rp.evaluate("""(() => { const rgb = c => c.match(/\\d+/g).slice(0, 3).map(Number);
+            const L = a => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(a[0]) + 0.7152 * f(a[1]) + 0.0722 * f(a[2]); };
+            const x = L(rgb(getComputedStyle(document.querySelector('#ruler')).backgroundColor)), y = L(rgb(getComputedStyle(document.querySelector('#text p')).color));
+            return Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100; })()""")
+        ratios = [contrast]
+        bands = [rp.eval_on_selector("#ruler", "e => getComputedStyle(e).backgroundColor")]
+        for _ in range(3):
+            rp.click("#mode")
+            ratios.append(rp.evaluate(contrast_js := """(() => { const rgb = c => c.match(/\\d+/g).slice(0, 3).map(Number);
+            const L = a => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(a[0]) + 0.7152 * f(a[1]) + 0.0722 * f(a[2]); };
+            const x = L(rgb(getComputedStyle(document.querySelector('#ruler')).backgroundColor)), y = L(rgb(getComputedStyle(document.querySelector('#text p')).color));
+            return Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100; })()"""))
+            bands.append(rp.eval_on_selector("#ruler", "e => getComputedStyle(e).backgroundColor"))
+        rp.mouse.move(5, 5); rp.focus("body"); rp.evaluate("document.activeElement.blur()")
+        rp.keyboard.press("ArrowDown")
+        r_down = band()
+        rp.keyboard.press("ArrowUp")
+        r_up = band()
+        rp.click("#quote")
+        rp.evaluate("window.scrollTo(0, 0)"); rp.wait_for_timeout(200)
+        rp.mouse.click(187, line2[0] + 120)
+        r_quoting = band()
+        rp.click("#qcancel") if rp.is_visible("#qcancel") else rp.click("#quote")
+        rp.add_script_tag(content=axe)
+        r_axe = rp.evaluate("""async () => (await axe.run('main', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        r_wide = rp.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        rp.click("#next")
+        rp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 3 of')", timeout=75000)
+        r_turned = rp.is_hidden("#ruler")
+        rp.reload(wait_until="networkidle")
+        rp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page ')", timeout=75000)
+        r_kept = (rp.inner_text("#rulerb"), rp.evaluate("localStorage.getItem('ruler')"))
+        rctx.close()
+        check("the reading ruler sits behind the line clicked, moves a line with ↓/↑, keeps 4.5:1 on paper, day and night, isn't moved while quoting, goes with a turned page, and is kept in this browser (axe clean at 375px)",
+              r_before == ("Reading ruler", "false", True) and r_on == ("Ruler on", "true", True) and line2[1] >= 3 and on_line
+              and min(ratios) >= 4.5 and len(set(bands[:3])) == 3 and bands[3] == bands[0]
+              and r_down[0] > r_click[0] + 10 and abs(r_up[0] - r_click[0]) < 1 and abs(r_quoting[0] - r_click[0]) < 1
+              and not r_axe and r_wide <= 0 and r_turned and r_kept == ("Ruler on", "on"),
+              f"{r_before} {r_on} {line2} {r_click} {ratios} {bands} {r_down} {r_up} {r_quoting} {r_axe} {r_wide} {r_turned} {r_kept}")
         # CL100: Full screen asks the browser for full screen and comes back; it's not shown where the browser can't
         fctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
         fp = fctx.new_page()

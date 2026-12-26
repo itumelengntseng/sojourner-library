@@ -266,6 +266,84 @@ if (page === "reader") {
     };
     document.addEventListener("fullscreenchange", () => { drawFull(); full.focus(); });
   }
+  // CL101: a reading ruler. Switched on, a faint band of the book's own colour sits behind the line the reader taps
+  // or clicks (↑ and ↓ move it a line on a keyboard), so a reader who loses their line keeps their place. Not on a
+  // marked word, a link or a button, not while quoting. The band is as light as it must be for the text to keep
+  // 4.5:1 on paper, day and night. Off by default; the choice is kept in this browser, never sent to the room.
+  var rulerOn = store("ruler") === "on", rulerLine = -1, rulerLines = [], rulerColour = "#1b2459";
+  const ruler = $("#ruler"), rulerBtn = $("#rulerb");
+  const rgbOf = c => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); return m ? m[1].split(",").slice(0, 3).map(Number) : [0, 0, 0]; };
+  const lumRgb = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (a, b) => { const x = lumRgb(a), y = lumRgb(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  function rulerBand() {  // the faintest band (5–16%) that still shows on the paper and keeps the text at 4.5:1 or better
+    const cs = getComputedStyle(document.body), bg = rgbOf(cs.backgroundColor), ink = rgbOf(cs.color);
+    const m = /^#([0-9a-f]{6})$/i.exec(rulerColour), own = m ? [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)) : null;
+    for (const col of [own, ink].filter(Boolean)) {  // the book's colour, or the text's own where that colour is lost on this paper
+      for (let a = 0.05; a <= 0.165; a += 0.01) {
+        const mix = bg.map((v, i) => Math.round(v * (1 - a) + col[i] * a));
+        if (ratio(mix, ink) >= 4.5 && ratio(mix, bg) >= 1.12) return `rgb(${mix.join(",")})`;
+      }
+    }
+    return "transparent";
+  }
+  function measureLines() {  // each line of text on the page, as [top, bottom] within the reading area
+    const area = document.querySelector("main.reader").getBoundingClientRect(), out = [];
+    $("#text").querySelectorAll("p").forEach(p => {
+      const r = document.createRange(); r.selectNodeContents(p);
+      [...r.getClientRects()].forEach(q => { if (q.height < 2) return;
+        const top = q.top - area.top, bottom = q.bottom - area.top, last = out[out.length - 1];
+        if (last && Math.abs(last[0] - top) < q.height / 2) { last[0] = Math.min(last[0], top); last[1] = Math.max(last[1], bottom); }
+        else out.push([top, bottom]); });
+    });
+    return out;
+  }
+  function drawRuler() {
+    rulerBtn.setAttribute("aria-pressed", String(rulerOn)); rulerBtn.textContent = rulerOn ? "Ruler on" : "Reading ruler";
+    const line = rulerOn && rulerLine >= 0 ? rulerLines[rulerLine] : null;
+    ruler.hidden = !line;
+    if (!line) return;
+    const pad = Math.max(2, (line[1] - line[0]) * 0.12);
+    ruler.style.top = (line[0] - pad) + "px"; ruler.style.height = (line[1] - line[0] + 2 * pad) + "px";
+    ruler.style.background = rulerBand();
+  }
+  function rulerReset() { rulerLine = -1; rulerLines = []; if (ruler) drawRuler(); }
+  function rulerAt(y) {  // the line under a point, by its distance from the line's middle
+    rulerLines = measureLines();
+    const top = document.querySelector("main.reader").getBoundingClientRect().top, at = y - top;
+    let best = -1, d = Infinity;
+    rulerLines.forEach(([a, b], i) => { const x = at >= a && at <= b ? 0 : Math.min(Math.abs(at - a), Math.abs(at - b)); if (x < d) { d = x; best = i; } });
+    rulerLine = d <= 24 ? best : rulerLine; drawRuler();
+  }
+  rulerBtn.onclick = () => { rulerOn = !rulerOn; store("ruler", rulerOn ? "on" : "off"); if (!rulerOn) rulerLine = -1; drawRuler(); };
+  $("#text").addEventListener("click", e => {
+    if (!rulerOn || e.target.closest("a, button, input, .gate") || document.body.classList.contains("quoting") || String(getSelection() || "") !== "") return;
+    const edge = Math.min(innerWidth * 0.28, 140);
+    if (e.pointerType && e.pointerType !== "mouse" && (e.clientX >= innerWidth - edge || e.clientX <= edge)) return;  // CL97's edge taps turn the page
+    rulerAt(e.clientY);
+  });
+  addEventListener("keydown", e => {
+    if (!rulerOn || (e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable], button, a")) return;
+    if (!$("#tocbox").hidden || !box.hidden || !$("#qcard").hidden || document.body.classList.contains("quoting")) return;
+    rulerLines = measureLines(); if (!rulerLines.length) return;
+    e.preventDefault();
+    const top = -document.querySelector("main.reader").getBoundingClientRect().top;  // the window's top, in the area
+    if (rulerLine < 0) rulerLine = Math.max(0, rulerLines.findIndex(([a]) => a >= top));
+    else rulerLine = Math.max(0, Math.min(rulerLines.length - 1, rulerLine + (e.key === "ArrowDown" ? 1 : -1)));
+    drawRuler();
+    const r = ruler.getBoundingClientRect(), bar = document.querySelector(".bar").getBoundingClientRect().top;
+    if (r.bottom > bar - 12) scrollBy(0, r.bottom - bar + 40); else if (r.top < 12) scrollBy(0, r.top - 40);
+  });
+  function rulerRefit() {  // after the text moves (size, spacing, a turned phone), keep the band on the nearest line
+    if (rulerLine < 0) return drawRuler();
+    const l = rulerLines[rulerLine]; rulerLines = measureLines();
+    if (l && rulerLines.length) { const mid = (l[0] + l[1]) / 2, d = ([a, b]) => Math.abs((a + b) / 2 - mid);
+      rulerLine = rulerLines.reduce((best, x, i) => d(x) < d(rulerLines[best]) ? i : best, 0); } else rulerLine = -1;
+    drawRuler();
+  }
+  addEventListener("resize", rulerRefit);
+  ["#mode", "#smaller", "#larger", "#spacing"].forEach(id => { const was = $(id).onclick; $(id).onclick = e => { was(e); rulerRefit(); }; });
+  drawRuler();
   // CL98: "Keep the screen on": the browser's Screen Wake Lock, so a phone doesn't dim or lock mid-page.
   // Off by default; the choice is kept in this browser like the paper colour and never sent to the room.
   // The lock goes when the tab is hidden (the browser lets go of it) and is taken again on coming back.
@@ -296,7 +374,7 @@ if (page === "reader") {
   takeWake(false);
   api("/api/shelf").then(({data}) => { const b = data.find(x => x.slug === book); if (!b) return;
     $("#title").textContent = b.title; $("#by").textContent = b.author; $("#back").href = `/book?b=${encodeURIComponent(book)}`;
-    document.title = `${b.title} · Chainline`; $("#h").textContent = `${b.title} by ${b.author}`; });
+    document.title = `${b.title} · Chainline`; $("#h").textContent = `${b.title} by ${b.author}`; rulerColour = colourOf(b); drawRuler(); });
 
   const lines = gaps => {
     let x = 0; const stops = [];
@@ -360,7 +438,7 @@ if (page === "reader") {
     $("#mark").textContent = `Reader mark ${data.code}`;
     lines(data.lines);
     window.scrollTo(0, 0);
-    shownPage = n; drawBack();
+    shownPage = n; drawBack(); rulerReset();
     if (pendingMark && pendingMark.p === n) { const m = pendingMark; pendingMark = null; markFound(m.p, m.text); }  // CL74
   }
   let shownPage = -1, pendingMark = null;

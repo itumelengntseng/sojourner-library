@@ -257,3 +257,5 @@ mark.findmark{background:rgba(127,127,127,.25);color:inherit;outline:1px solid c
 .reader .meta.wakerow .wakeit{gap:8px;flex:1 1 12em;min-width:0}
 .reader .meta.wakerow .wakeit .bmmsg{flex:1 1 10em;min-width:0}
 .reader .meta.wakerow .btn{color:inherit;border-color:currentColor;font-family:Literata,Georgia,serif;font-weight:400;flex:none}
+/* CL101: the reading ruler, behind the text */
+.ruler{position:absolute;left:0;right:0;z-index:-1;pointer-events:none}
