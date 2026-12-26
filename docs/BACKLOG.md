@@ -332,9 +332,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA133 (done run 53) QA pass across both houses after CL98 and L59 (the switch checked with axe on paper, day and night in Chainline, and dark, sepia and light in the Library).
 
 ### Proposals, run 66 (26 Dec; each adds something a reader or Itu can use)
-- [ ] CL99 Line spacing on the reading page: three steps (Close, Standard, Open) beside the text size, kept in this browser like the paper colour, so a reader who finds lines crowded (or a dyslexic reader) can open them up; the page count and the gate are unchanged (spacing only changes the look). Acceptance: every visitor; nothing sent to the room; keyboard reachable; axe clean and no sideways scroll at 375px at Open with the largest text; tests.
-- [ ] L60 The Library's reading room gets the same line spacing in its settings (kept with the other reader settings in this browser; the Paged layout's pages follow it). Acceptance: every reader; nothing stored on the server; unit tests; QA step.
-- [ ] QA134 QA pass across both houses after CL99 and L60.
+- [x] CL99 (done run 53) Line spacing on the reading page: three steps (Close, Standard, Open) beside the text size, kept in this browser like the paper colour, so a reader who finds lines crowded (or a dyslexic reader) can open them up; the page count and the gate are unchanged (spacing only changes the look). Acceptance: every visitor; nothing sent to the room; keyboard reachable; axe clean and no sideways scroll at 375px at Open with the largest text; tests.
+- [x] L60 (done run 53) The Library's reading room gets the same line spacing in its settings (kept with the other reader settings in this browser; the Paged layout's pages follow it). Acceptance: every reader; nothing stored on the server; unit tests; QA step.
+- [x] QA134 (done run 53) QA pass across both houses after CL99 and L60.
+
+### Proposals, run 67 (26 Dec; each adds something a reader or Itu can use)
+- [ ] CL100 "Full screen" on the reading page: one tap hides the browser's address bar and tabs (the Fullscreen API) so a phone shows only the page; Esc, the browser's own gesture or the same button ("Leave full screen") returns. Not kept between visits (browsers require a tap each time); where the browser can't (iPhone Safari), the button isn't shown. Acceptance: every visitor; nothing sent to the room; keyboard reachable; axe clean, no sideways scroll at 375px; tests.
+- [ ] L61 The Library's reading room gets the same "Full screen" beside its settings (not kept; hidden where the browser can't); the Paged layout's pages follow the new height. Acceptance: every reader; nothing stored; unit tests; QA step.
+- [ ] QA135 QA pass across both houses after CL100 and L61.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
