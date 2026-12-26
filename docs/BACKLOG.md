@@ -347,9 +347,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA136 (done run 53) QA pass across both houses after CL101 and L62.
 
 ### Proposals, run 69 (26 Dec; each adds something a reader or Itu can use, or fixes a real cost)
-- [ ] L63 On a phone, the reading room's settings (page colour, Scroll/Paged, Keep screen on, Full screen, Reading ruler, Lines, text size) fold into one "Reading settings" panel that opens from a single button, so the tools take one row instead of four and the text starts higher; Contents, Bookmark here, Note and Keys stay out. On a wide screen nothing changes. Acceptance: every reader; keyboard reachable, Esc closes and returns focus; axe clean at 375px; unit tests; QA step measuring the header's height.
-- [ ] CL102 A signed-in reader's reading settings (paper colour, text size, line spacing, ruler) follow them to their other devices: the room keeps them with the reader's place, and a new device starts from them; a visitor's stay in the browser as now. Acceptance: kept only for signed-in readers; in "Download my data"; the privacy page's list names them (flag NEEDS ITU 6 for Itu's read); tests.
-- [ ] QA137 QA pass across both houses after L63 and CL102.
+- [x] L63 (done run 53; also fixed hover contrast on Bookmark here, Borrow and Read) On a phone, the reading room's settings (page colour, Scroll/Paged, Keep screen on, Full screen, Reading ruler, Lines, text size) fold into one "Reading settings" panel that opens from a single button, so the tools take one row instead of four and the text starts higher; Contents, Bookmark here, Note and Keys stay out. On a wide screen nothing changes. Acceptance: every reader; keyboard reachable, Esc closes and returns focus; axe clean at 375px; unit tests; QA step measuring the header's height.
+- [x] CL102 (done run 53) A signed-in reader's reading settings (paper colour, text size, line spacing, ruler) follow them to their other devices: the room keeps them with the reader's place, and a new device starts from them; a visitor's stay in the browser as now. Acceptance: kept only for signed-in readers; in "Download my data"; the privacy page's list names them (flag NEEDS ITU 6 for Itu's read); tests.
+- [x] QA137 (done run 53) QA pass across both houses after L63 and CL102.
+
+### Proposals, run 70 (26 Dec; each adds something a reader or Itu can use)
+- [ ] CL103 Your room shows the reading settings the room keeps for the reader ("Night paper · Larger text · Open lines · Ruler on") with "Reset to the room's defaults", which clears them in the room and this browser, so a reader removes them without asking the author. Acceptance: signed-in only; the reset is logged without values; Download my data then shows none; axe clean at 375px; tests.
+- [ ] L64 The Library's reading settings panel has "Reset reading settings" (page colour, layout, text size, line spacing, ruler and Keep screen on back to their defaults, one confirm-free tap with an Undo for a few seconds). Acceptance: every reader; nothing on the server; unit tests; QA step.
+- [ ] QA138 QA pass across both houses after CL103 and L64.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
