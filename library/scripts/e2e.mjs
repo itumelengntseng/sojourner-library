@@ -117,6 +117,26 @@ await step("read: bookmark and a margin note", async () => {
   await page.getByRole("status").filter({ hasText: /^Note saved · \d+ in this book$/ }).first().waitFor({ timeout: 10_000 });
 });
 
+if (!preview) {
+  // L66 (needs migration 0017): a reading setting follows the card holder to another device, and Reset puts it back
+  await step("read: reading settings follow you to another device (L66)", async () => {
+    await page.goto(`${BASE}/works/${SLUG}/read`);
+    const toggle = page.locator("[data-settings-toggle]");
+    if (await toggle.isVisible()) await toggle.click();
+    await page.getByRole("button", { name: "Sepia", exact: true }).click();
+    await page.waitForTimeout(1500);
+    const other = await browser.newContext({ viewport: { width: 1280, height: 800 }, storageState: STATE });
+    const op = await other.newPage();
+    await op.goto(`${BASE}/works/${SLUG}/read`);
+    await op.getByRole("button", { name: "Sepia", exact: true }).and(op.locator("[aria-pressed=true]")).waitFor({ timeout: 10_000 });
+    await op.locator("[data-reset-settings]").click();
+    await op.waitForTimeout(1500);
+    await other.close();
+    await page.reload();
+    await page.locator("[aria-label=\"Page colour\"] button[aria-pressed=true]", { hasText: "Dark" }).waitFor({ state: "attached", timeout: 10_000 });
+  });
+}
+
 await step("read: a highlight says it was saved, and removed", async () => {
   // C188: select a few words of the first unhighlighted passage and highlight them.
   await page.evaluate(() => {

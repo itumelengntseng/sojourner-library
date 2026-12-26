@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ReaderView } from "@/components/ReaderView";
 import { loadProof } from "@/lib/readingRoom";
 import { myPace } from "@/lib/sessionStore";
+import { myReaderSettings } from "@/lib/readerSettingsStore";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Proof copy", robots: { index: false, follow: false } };
@@ -26,6 +27,6 @@ export default async function Proof({ params, searchParams }: Props) {
       </main>
     );
   }
-  const { wpm, minutesPerDay } = await myPace();
-  return <ReaderView key={loaded.data.chapter.position} slug={slug} data={loaded.data} wpm={wpm} minutesPerDay={minutesPerDay} />;
+  const [{ wpm, minutesPerDay }, keptSettings] = await Promise.all([myPace(), myReaderSettings()]);
+  return <ReaderView key={loaded.data.chapter.position} slug={slug} data={loaded.data} wpm={wpm} minutesPerDay={minutesPerDay} keptSettings={keptSettings} />;
 }

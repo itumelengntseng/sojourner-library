@@ -213,6 +213,14 @@ export function resetPlan(s: ReaderSettings): { undo: ReaderSettings | null; mes
   return { undo: { ...s }, message: `Reading settings back to the defaults. Undo within ${RESET_UNDO_MS / 1000} seconds.` };
 }
 
+/** L66: where the reading room starts. With settings kept for a signed-in card holder (library mode) those win and
+ *  this browser takes them; with none kept yet, this browser's settings are used, and handed to the library only if
+ *  they differ from the defaults (so a first device at the defaults doesn't write a row). Preview: the browser's. */
+export function startingSettings(local: ReaderSettings, server: { kept: ReaderSettings | null } | null | undefined): { settings: ReaderSettings; keepLocal: boolean } {
+  if (server?.kept) return { settings: parseSettings(JSON.stringify(server.kept)), keepLocal: false };
+  return { settings: local, keepLocal: !!server && !sameSettings(local, DEFAULT_SETTINGS) };
+}
+
 /** Lamplit stone, an old paperback, or a bright reading table. */
 /** Page background per theme (kept in step with THEME_CLASSES) and a focus ring that stands out on it (≥ 3:1). */
 export const THEME_BACKGROUND: Record<ReaderTheme, string> = { dark: "#1d1a17", sepia: "#efe0c2", light: "#fbf8f2" };

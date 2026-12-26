@@ -27,7 +27,7 @@ describe("security audit", () => {
     const g = await rows<{ table_name: string }>(
       `select table_name from information_schema.role_table_grants
         where grantee = 'authenticated' and table_schema = 'public' and privilege_type in ('DELETE', 'TRUNCATE')`);
-    expect(g.map((r) => r.table_name).sort()).toEqual(["highlights", "notes"]); // a reader's own annotations only
+    expect(g.map((r) => r.table_name).sort()).toEqual(["highlights", "notes", "reader_settings"]); // a reader's own annotations and reading settings only (L66)
   });
 
   it("pins search_path on every security-definer function", async () => {
@@ -46,7 +46,7 @@ describe("security audit", () => {
   });
 
   it("refuses anonymous visitors everywhere", async () => {
-    for (const t of ["readers", "works", "chapters", "chapter_texts", "loans", "sessions", "notes", "highlights", "invites", "pitch_links", "pitch_kits", "atlas_documents", "halls", "glossaries"]) {
+    for (const t of ["readers", "works", "chapters", "chapter_texts", "loans", "sessions", "notes", "highlights", "invites", "pitch_links", "pitch_kits", "atlas_documents", "halls", "glossaries", "reader_settings"]) {
       expect(await attempt(db, null, `select * from ${t}`)).toMatch(/permission denied/);
     }
   });

@@ -2,6 +2,7 @@
 
 import { addHighlight, addNote, findInLoan, removeAnnotation, saveBookmark, type FindReply } from "@/lib/readingRoom";
 import type { Highlight, MarginNote } from "@/lib/reader";
+import { saveMyReaderSettings } from "@/lib/readerSettingsStore";
 
 export async function bookmarkAction(slug: string, position: number, wordOffset: number): Promise<boolean> {
   return saveBookmark(slug, position, wordOffset);
@@ -25,4 +26,9 @@ export async function findAction(slug: string, query: string, proof: boolean, on
   if (typeof slug !== "string" || typeof query !== "string") return { ok: false, error: "Write a word or a short phrase, 2 to 60 characters." };
   if (only !== undefined && (typeof only !== "number" || !Number.isInteger(only))) return { ok: false, error: "No such chapter." };
   return findInLoan(slug, query, proof === true, only);
+}
+
+/** L66: keep a card holder's reading settings for their other devices (library mode; checked by parseSettings). */
+export async function saveSettingsAction(settings: unknown): Promise<boolean> {
+  return saveMyReaderSettings(settings);
 }

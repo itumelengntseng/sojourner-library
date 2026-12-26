@@ -8,10 +8,10 @@ import { canGoFullScreen, fullScreenLabel, FULL_SCREEN_REFUSED } from "@/lib/ful
 import { keepScreenOn, wakeLockSupported, WAKE_MESSAGES, type WakeNavigator } from "@/lib/wakeLock";
 import { edgeTapDirection, edgeWidth, TAP_CONTROLS } from "@/lib/edgeTap";
 import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKeys";
-import { bookmarkAction, highlightAction, noteAction, removeAction } from "@/app/works/[slug]/read/actions";
+import { bookmarkAction, highlightAction, noteAction, removeAction, saveSettingsAction } from "@/app/works/[slug]/read/actions";
 import {
   bookmarkOffset, cleanNote, DEFAULT_SETTINGS, LINE_HEIGHT, LINE_SPACING_NAME, nextLineSpacing, FONT_MAX, FONT_MIN, HIGHLIGHT_CLASSES, HIGHLIGHT_COLOURS,
-  normaliseSelection, notesByParagraph, paragraphAtWord, parseSettings, resetPlan, RESET_UNDO_MS, nextTextWidth, TEXT_WIDTH_NAME, TEXT_WIDTH_REM, segmentParagraph, splitParagraphs,
+  normaliseSelection, notesByParagraph, paragraphAtWord, parseSettings, resetPlan, RESET_UNDO_MS, startingSettings, nextTextWidth, TEXT_WIDTH_NAME, TEXT_WIDTH_REM, segmentParagraph, splitParagraphs,
   FOCUS_RING, THEME_CLASSES, type Highlight, type HighlightColour, type MarginNote, type ReaderSettings,
 } from "@/lib/reader";
 import type { ReadingData } from "@/lib/readingRoom";
@@ -42,7 +42,7 @@ function writeLocal(key: string, value: string) {
 
 const btn = "rounded px-2.5 py-1.5 font-sans text-xs uppercase tracking-wider";
 
-export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [], finishedAt, firstRead, readMs, bookAnnotations, chapterAnnotations }: { slug: string; data: ReadingData; wpm: number; minutesPerDay: number; readPositions?: number[]; finishedAt?: number; firstRead?: number; readMs?: number; bookAnnotations?: { notes: number; highlights: number } | null; chapterAnnotations?: Record<number, AnnotationCount> | null }) {
+export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [], finishedAt, firstRead, readMs, bookAnnotations, chapterAnnotations, keptSettings }: { keptSettings?: { kept: ReaderSettings | null } | null; slug: string; data: ReadingData; wpm: number; minutesPerDay: number; readPositions?: number[]; finishedAt?: number; firstRead?: number; readMs?: number; bookAnnotations?: { notes: number; highlights: number } | null; chapterAnnotations?: Record<number, AnnotationCount> | null }) {
   const { chapter, chapters } = data;
   const paras = useMemo(() => splitParagraphs(chapter.body), [chapter.body]);
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS);
@@ -63,7 +63,11 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
 
   // Settings and (in preview) annotations live in this browser.
   useEffect(() => {
-    setSettings(parseSettings(readLocal(SETTINGS_KEY)));
+    // L66: a signed-in card holder's kept settings win (and this browser takes them); see startingSettings
+    const start = startingSettings(parseSettings(readLocal(SETTINGS_KEY)), keptSettings);
+    setSettings(start.settings);
+    writeLocal(SETTINGS_KEY, JSON.stringify(start.settings));
+    if (start.keepLocal) void saveSettingsAction(start.settings);
     if (preview && !proof) {
       try {
         const saved = JSON.parse(readLocal(annKey(slug, chapter.position)) ?? "{}") as { notes?: MarginNote[]; highlights?: Highlight[] };
@@ -85,12 +89,30 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     : preview ? localByChapter[position] : chapterAnnotations?.[position];
   const notedChapters = chapters.filter((c) => { const n = chapterCount(c.position); return !!n && n.notes + n.highlights > 0; });
 
-  const updateSettings = (patch: Partial<ReaderSettings>) =>
+  // L66: in library mode a change the reader makes is kept for their other devices too (debounced; sent at once
+  // if the page is left first). Preview mode: this browser only.
+  const changed = useRef(false);
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<ReaderSettings | null>(null);
+  useEffect(() => {
+    if (!keptSettings || !changed.current) return;
+    changed.current = false;
+    pending.current = settings;
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => { if (pending.current) void saveSettingsAction(pending.current); pending.current = null; }, 300);
+  }, [settings, keptSettings]);
+  useEffect(() => () => {
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    if (pending.current) void saveSettingsAction(pending.current);
+  }, []);
+  const updateSettings = (patch: Partial<ReaderSettings>) => {
+    changed.current = true;
     setSettings((s) => {
       const next = parseSettings(JSON.stringify({ ...s, ...patch }));
       writeLocal(SETTINGS_KEY, JSON.stringify(next));
       return next;
     });
+  };
 
   // L59: Keep the screen on (Screen Wake Lock) while a chapter is open, taken again when the tab is shown.
   // The reader's own toggle says what happened; a saved choice taken on load stays quiet.

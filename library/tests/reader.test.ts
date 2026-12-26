@@ -4,7 +4,7 @@ import { countWords } from "@/lib/engine/readingTime";
 import {
   bookmarkOffset, cleanNote, locateBookmark, normaliseSelection, notesByParagraph, paragraphAtWord,
   parseSettings, nextLineSpacing, LINE_HEIGHT, segmentParagraph, splitParagraphs, wordsBeforeChapter, DEFAULT_SETTINGS, FONT_MAX,
-  resetPlan, sameSettings, RESET_UNDO_MS, nextTextWidth, TEXT_WIDTH_REM,
+  resetPlan, sameSettings, RESET_UNDO_MS, nextTextWidth, TEXT_WIDTH_REM, startingSettings,
 } from "@/lib/reader";
 
 const body = "First line here.\n\n  Second para\nstill second.\n\n\nThird one.";
@@ -153,5 +153,23 @@ describe("L65: text width", () => {
     expect(parseSettings(JSON.stringify({ textWidth: "narrow" })).textWidth).toBe("narrow");
     expect(parseSettings(JSON.stringify({ textWidth: "huge" })).textWidth).toBe("standard");
     expect(parseSettings(null).textWidth).toBe("standard");
+  });
+});
+
+describe("L66: where the reading room's settings start", () => {
+  const local = { ...DEFAULT_SETTINGS, theme: "sepia" as const, fontSize: 22 };
+  it("preview mode (no server copy): this browser's, nothing handed on", () => {
+    expect(startingSettings(local, null)).toEqual({ settings: local, keepLocal: false });
+    expect(startingSettings(local, undefined)).toEqual({ settings: local, keepLocal: false });
+  });
+  it("a card holder's kept settings win over this browser's, checked again", () => {
+    const kept = { ...DEFAULT_SETTINGS, theme: "light" as const, textWidth: "wide" as const };
+    expect(startingSettings(local, { kept })).toEqual({ settings: kept, keepLocal: false });
+    const odd = { ...kept, fontSize: 99 } as typeof kept;
+    expect(startingSettings(local, { kept: odd }).settings.fontSize).toBe(FONT_MAX);
+  });
+  it("with none kept yet, this browser's are handed on only if they aren't the defaults", () => {
+    expect(startingSettings(local, { kept: null })).toEqual({ settings: local, keepLocal: true });
+    expect(startingSettings(DEFAULT_SETTINGS, { kept: null })).toEqual({ settings: DEFAULT_SETTINGS, keepLocal: false });
   });
 });
