@@ -337,9 +337,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA134 (done run 53) QA pass across both houses after CL99 and L60.
 
 ### Proposals, run 67 (26 Dec; each adds something a reader or Itu can use)
-- [ ] CL100 "Full screen" on the reading page: one tap hides the browser's address bar and tabs (the Fullscreen API) so a phone shows only the page; Esc, the browser's own gesture or the same button ("Leave full screen") returns. Not kept between visits (browsers require a tap each time); where the browser can't (iPhone Safari), the button isn't shown. Acceptance: every visitor; nothing sent to the room; keyboard reachable; axe clean, no sideways scroll at 375px; tests.
-- [ ] L61 The Library's reading room gets the same "Full screen" beside its settings (not kept; hidden where the browser can't); the Paged layout's pages follow the new height. Acceptance: every reader; nothing stored; unit tests; QA step.
-- [ ] QA135 QA pass across both houses after CL100 and L61.
+- [x] CL100 (done run 53; also fixed hidden buttons showing, e.g. Bookmark for visitors) "Full screen" on the reading page: one tap hides the browser's address bar and tabs (the Fullscreen API) so a phone shows only the page; Esc, the browser's own gesture or the same button ("Leave full screen") returns. Not kept between visits (browsers require a tap each time); where the browser can't (iPhone Safari), the button isn't shown. Acceptance: every visitor; nothing sent to the room; keyboard reachable; axe clean, no sideways scroll at 375px; tests.
+- [x] L61 (done run 53) The Library's reading room gets the same "Full screen" beside its settings (not kept; hidden where the browser can't); the Paged layout's pages follow the new height. Acceptance: every reader; nothing stored; unit tests; QA step.
+- [x] QA135 (done run 53) QA pass across both houses after CL100 and L61.
+
+### Proposals, run 68 (26 Dec; each adds something a reader or Itu can use)
+- [ ] CL101 A reading ruler on the reading page: switched on beside Lines, a faint band of the book's own colour sits behind the line the reader taps or clicks (and moves with ↑/↓ on a keyboard), so a reader who loses their line (or a dyslexic reader) keeps their place; off by default, the choice kept in this browser. Not on a marked word, a link or a button, and not while quoting. Acceptance: every visitor; nothing sent to the room; the band keeps the text's contrast (AA) on paper, day and night; keyboard reachable; axe clean at 375px; tests.
+- [ ] L62 The Library's reading room gets the same reading ruler in its settings (kept with the reader settings in this browser; works in Scroll and Paged). Acceptance: every reader; nothing stored on the server; contrast AA on dark, sepia and light; unit tests; QA step.
+- [ ] QA136 QA pass across both houses after CL101 and L62.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
