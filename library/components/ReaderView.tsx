@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { canGoFullScreen, fullScreenLabel, FULL_SCREEN_REFUSED } from "@/lib/fullScreen";
 import { keepScreenOn, wakeLockSupported, WAKE_MESSAGES, type WakeNavigator } from "@/lib/wakeLock";
 import { edgeTapDirection, TAP_CONTROLS } from "@/lib/edgeTap";
 import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKeys";
@@ -215,6 +216,31 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     updateSettings({ lineSpacing: next });
     setStatus(`Line spacing: ${LINE_SPACING_NAME[next]}`);
     if (keep !== null) requestAnimationFrame(() => requestAnimationFrame(() => showParagraph(keep, false)));
+  };
+
+  // L61: Full screen (not kept; offered only where the browser can). In the Paged layout the reader stays on the
+  // paragraph they were reading as the pages take the new height.
+  const [canFull, setCanFull] = useState(false);
+  const [isFull, setIsFull] = useState(false);
+  const fullKeep = useRef<number | null>(null);
+  const fullBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setCanFull(canGoFullScreen(document));
+    const onChange = () => {
+      setIsFull(!!document.fullscreenElement);
+      const keep = fullKeep.current; fullKeep.current = null;
+      if (keep !== null) requestAnimationFrame(() => requestAnimationFrame(() => showParagraph(keep, false)));
+      fullBtn.current?.focus();
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [showParagraph]);
+  const toggleFull = async () => {
+    fullKeep.current = settings.layout === "paged" ? currentParagraph().index : null;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    } catch { fullKeep.current = null; setStatus(FULL_SCREEN_REFUSED); }
   };
 
   const placeBookmark = async () => {
@@ -440,6 +466,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
             onClick={() => updateSettings({ layout: paged ? "scroll" : "paged" })}>{paged ? "Paged" : "Scroll"}</button>
           <button type="button" data-screen-on className={`${btn} border border-sandstone/40 ${settings.keepScreenOn ? "bg-lamplight text-ink" : "text-paper"}`}
             aria-pressed={settings.keepScreenOn} onClick={toggleScreenOn}>{settings.keepScreenOn ? "Screen kept on" : "Keep screen on"}</button>
+          {canFull && <button type="button" ref={fullBtn} data-full-screen className={`${btn} border border-sandstone/40 text-paper`}
+            onClick={toggleFull}>{fullScreenLabel(isFull)}</button>}
           <button type="button" data-line-spacing className={`${btn} border border-sandstone/40 text-paper`}
             onClick={changeLineSpacing}>Lines: {LINE_SPACING_NAME[settings.lineSpacing]}</button>
           <div role="group" aria-label="Text size" className="flex items-center gap-0.5">

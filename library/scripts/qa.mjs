@@ -2204,6 +2204,42 @@ await axeCheck("375px reading room gate just returned");
   else console.log(`✓ Line spacing: Close, Standard, Open kept with the reader settings; Paged stays on paragraph ${was} as the pages reflow (axe clean, no sideways scroll at Open with the largest text)`);
 }
 
+// L61: Full screen takes the reading room full screen and back (keyboard), isn't kept, and isn't offered where the
+// browser can't; in the Paged layout the reader stays on their paragraph
+{
+  const fctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const fp = await fctx.newPage();
+  await fp.goto(`${BASE}/works/placeholder-work-one`);
+  await fp.getByRole("button", { name: "Borrow this work" }).click();
+  await fp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await fp.evaluate(() => localStorage.setItem("soj:reader-settings", JSON.stringify({ theme: "dark", layout: "paged", fontSize: 24 })));
+  await fp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const fb = fp.locator("[data-full-screen]");
+  const shown = await fb.textContent();
+  await fb.focus(); await fp.keyboard.press("Enter");
+  await fp.waitForFunction(() => !!document.fullscreenElement && document.querySelector("[data-full-screen]")?.textContent === "Leave full screen");
+  await fp.evaluate(axeSource);
+  const ax = await fp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
+  const wide = await fp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const focus = await fp.evaluate(() => document.activeElement?.hasAttribute("data-full-screen"));
+  await fb.click();
+  await fp.waitForFunction(() => !document.fullscreenElement && document.querySelector("[data-full-screen]")?.textContent === "Full screen");
+  const kept = await fp.evaluate(() => Object.keys(localStorage).filter((k) => /full/i.test(k)).concat(/full/i.test(localStorage.getItem("soj:reader-settings") ?? "") ? ["settings"] : []));
+  await fctx.close();
+  const gctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  await gctx.addInitScript(() => Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false, configurable: true }));
+  const gp = await gctx.newPage();
+  await gp.goto(`${BASE}/works/placeholder-work-one`);
+  await gp.getByRole("button", { name: "Borrow this work" }).click();
+  await gp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await gp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const none = await gp.locator("[data-full-screen]").count();
+  await gctx.close();
+  if (shown !== "Full screen" || ax.length || wide > 0 || !focus || kept.length || none !== 0) {
+    failures++; console.log(`✗ Full screen: ${JSON.stringify({ shown, ax, wide, focus, kept, none })}`);
+  } else console.log("✓ Full screen: the reading room goes full screen and back from the keyboard (axe clean at 375px), not kept, not offered where the browser can't");
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} problem(s)` : "\nAll clear");
 process.exit(failures ? 1 : 0);
