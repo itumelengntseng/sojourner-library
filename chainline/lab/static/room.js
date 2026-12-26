@@ -547,6 +547,24 @@ if (page === "reader") {
     if (e.target.closest && e.target.closest("input, textarea, select")) return; // typing a note doesn't turn the page
     if (e.key === "ArrowRight") $("#next").click(); if (e.key === "ArrowLeft") $("#prev").click();
   });
+  // CL97: on a touch screen, a tap on the page's right edge turns to the next page and on its left edge back,
+  // as in an e-reader; not on a marked word, link or button, not while quoting or with text selected, and never
+  // with a mouse (the buttons and arrow keys stay). A tap is a turn by hand. Nothing is stored.
+  let tapAt = null;
+  const pageArea = document.querySelector("main.reader");  // the text and the paper margins beside it
+  pageArea.addEventListener("pointerdown", e => { tapAt = e.pointerType === "mouse" || !e.isPrimary ? null : [e.clientX, e.clientY]; });
+  pageArea.addEventListener("pointercancel", () => { tapAt = null; });
+  pageArea.addEventListener("pointerup", e => {
+    const at = tapAt; tapAt = null;
+    if (!at || e.pointerType === "mouse" || Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 12) return;
+    if (e.target !== pageArea && !(e.target.closest && e.target.closest("#text"))) return;  // not the running head or the tools
+    if (e.target.closest && e.target.closest("a, button, input, textarea, select, label, .gate")) return;
+    if (document.body.classList.contains("quoting") || String(getSelection() || "") !== "") return;
+    if (!$("#tocbox").hidden || !$("#qcard").hidden || !box.hidden) return;
+    const edge = Math.min(innerWidth * 0.28, 140);
+    if (e.clientX >= innerWidth - edge) { e.preventDefault(); $("#next").click(); }
+    else if (e.clientX <= edge) { e.preventDefault(); $("#prev").click(); }
+  });
   addEventListener("contextmenu", e => e.preventDefault());
   addEventListener("dragstart", e => e.preventDefault());
   place.finally(() => show(n));

@@ -212,6 +212,30 @@ def pages_check(base, slug, b_pages):
               gop_hidden_before and bt_label == f"Back to page {gop_from}" and bt_gone and bt_focus == "toc"
               and bt_hand and not kept and not bt_axe and bt_wide <= 0,
               f"{gop_hidden_before} {bt_label!r} {gop_from} {bt_gone} {bt_focus} {bt_hand} {kept} {bt_axe} {bt_wide}")
+        # CL97: on a touch screen, a tap on the page's right edge turns forward and on its left edge back;
+        # a tap in the middle or a mouse click on the edge turns nothing
+        tctx = browser.new_context(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, bypass_csp=True)
+        tp = tctx.new_page()
+        tp.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        tp.goto(base + f"/read?book={slug}&p=2", wait_until="networkidle")
+        tp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 2 of')", timeout=75000)
+        tbox = tp.eval_on_selector("#text", "e => { const r = e.getBoundingClientRect(); return [r.top, Math.min(r.bottom, innerHeight)]; }")
+        ty = (tbox[0] + tbox[1]) / 2
+        tw = lambda: tp.inner_text("#where").split()[1]
+        tp.touchscreen.tap(368, ty)
+        tp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 3 of')", timeout=75000)
+        t_next = tw()
+        tp.touchscreen.tap(187, ty); tp.wait_for_timeout(500)
+        t_mid = tw()
+        tp.touchscreen.tap(6, ty)
+        tp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 2 of')", timeout=75000)
+        t_back = tw()
+        tp.mouse.click(368, ty); tp.wait_for_timeout(500)
+        t_mouse = tw()
+        t_kept = tp.evaluate("Object.keys(sessionStorage)")
+        tctx.close()
+        check("on a touch screen a tap on the page's right edge turns forward and on its left edge back; the middle and a mouse click don't",
+              (t_next, t_mid, t_back, t_mouse) == ("3", "3", "2", "2") and not t_kept, f"{t_next} {t_mid} {t_back} {t_mouse} {t_kept}")
         look("/login", "sign-in page", "#f")
         look("/privacy", "privacy page", "main h1")
         if WELCOME:

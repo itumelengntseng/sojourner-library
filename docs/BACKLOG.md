@@ -317,9 +317,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA130 (done run 51) QA pass across both houses after CL95 and L56.
 
 ### Proposals, run 63 (25 Dec; each adds something a reader or Itu can use)
-- [ ] CL96 After a jump on the reading page (Go to page, a chapter or bookmark in Contents, a found page), a one-tap "Back to page 12" under the running head returns the reader to where they were, as a book's "back" finger does; it goes once they turn a page from there by hand. Acceptance: every visitor; kept in the page only (not the server); keyboard reachable; axe clean at 375px; tests.
-- [ ] L57 The Writer's Room's other editors keep unsaved work as L56 does: the glossary editor (L4) and "Shelve a manuscript" (pasted or picked text not yet saved) say "Unsaved changes" and ask before the page is left. Acceptance: owner-only; untouched, saved or cleared asks nothing; nothing stored; unit tests; QA step.
-- [ ] QA131 QA pass across both houses after CL96 and L57.
+- [x] CL96 (done run 52) After a jump on the reading page (Go to page, a chapter or bookmark in Contents, a found page), a one-tap "Back to page 12" under the running head returns the reader to where they were, as a book's "back" finger does; it goes once they turn a page from there by hand. Acceptance: every visitor; kept in the page only (not the server); keyboard reachable; axe clean at 375px; tests.
+- [x] L57 (done run 52) The Writer's Room's other editors keep unsaved work as L56 does: the glossary editor (L4) and "Shelve a manuscript" (pasted or picked text not yet saved) say "Unsaved changes" and ask before the page is left. Acceptance: owner-only; untouched, saved or cleared asks nothing; nothing stored; unit tests; QA step.
+- [x] QA131 (done run 52) QA pass across both houses after CL96 and L57.
+
+### Proposals, run 64 (26 Dec; each adds something a reader or Itu can use)
+- [ ] CL97 On a phone or tablet, tapping the right edge of the reading page turns to the next page and the left edge back, as in any e-reader, so a reader holding the phone in one hand needn't reach for the buttons at the foot. Not on a marked word, a link or a button, not while quoting or with text selected, and not with a mouse (the buttons and arrow keys stay). Counts as a turn by hand (lets go of CL96's "Back to page N"). Acceptance: every visitor; nothing stored; the gate unchanged; tests with a touch screen.
+- [ ] L58 The Library's reading room, in the Paged layout, turns a page when Itu taps the right or left edge of the text on a phone or tablet (not on a highlight, note, link or button, not with text selected, not with a mouse). Acceptance: every reader; nothing stored; unit tests; QA step with a touch screen.
+- [ ] QA132 QA pass across both houses after CL97 and L58.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
