@@ -2168,6 +2168,42 @@ await axeCheck("375px reading room gate just returned");
   else console.log("✓ Keep screen on: takes the wake lock, again on coming back to the tab, kept with the reader settings, says so where the browser can't (axe clean at 375px, nothing sent)");
 }
 
+// L60: line spacing (Close, Standard, Open) kept with the reader settings; in the Paged layout the reader stays on the
+// paragraph they were on as the pages reflow; no sideways scroll at Open with the largest text
+{
+  const lctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const lp = await lctx.newPage();
+  await lp.goto(`${BASE}/works/placeholder-work-one`);
+  await lp.getByRole("button", { name: "Borrow this work" }).click();
+  await lp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await lp.evaluate(() => localStorage.setItem("soj:reader-settings", JSON.stringify({ theme: "dark", layout: "paged", fontSize: 28 })));
+  await lp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const ls = lp.locator("[data-line-spacing]");
+  const text = lp.locator("#chapter-text");
+  const lh = () => text.evaluate((e) => Math.round(parseFloat(getComputedStyle(e).lineHeight) / parseFloat(getComputedStyle(e).fontSize) * 1000) / 1000);
+  const first = () => text.evaluate((e) => { const l = e.getBoundingClientRect().left; return [...e.querySelectorAll("[data-para]")].find((p) => p.getBoundingClientRect().left >= l - 2 && p.getBoundingClientRect().right > 0)?.dataset.para; });
+  const base = [await ls.textContent(), await lh()];
+  await text.evaluate((e) => { e.scrollLeft = e.clientWidth * 2; });
+  await lp.waitForTimeout(300);
+  const was = await first();
+  await ls.focus(); await lp.keyboard.press("Enter");
+  await lp.waitForTimeout(500);
+  const open = [await ls.textContent(), await lh(), await lp.getByText("Line spacing: Open").count()];
+  const nowFirst = await first();
+  const wide = await lp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await lp.evaluate(axeSource);
+  const ax = await lp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
+  await lp.reload({ waitUntil: "networkidle" });
+  const kept = [await ls.textContent(), await lh(), await lp.evaluate(() => JSON.parse(localStorage.getItem("soj:reader-settings")).lineSpacing)];
+  await ls.click();
+  const close = [await ls.textContent(), await lh()];
+  await lctx.close();
+  const good = base.join() === "Lines: Standard,1.625" && open.join() === "Lines: Open,1.95,1" && was !== undefined && nowFirst === was
+    && wide <= 0 && !ax.length && kept.join() === "Lines: Open,1.95,open" && close.join() === "Lines: Close,1.45";
+  if (!good) { failures++; console.log(`✗ Line spacing: ${JSON.stringify({ base, was, open, nowFirst, wide, ax, kept, close })}`); }
+  else console.log(`✓ Line spacing: Close, Standard, Open kept with the reader settings; Paged stays on paragraph ${was} as the pages reflow (axe clean, no sideways scroll at Open with the largest text)`);
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} problem(s)` : "\nAll clear");
 process.exit(failures ? 1 : 0);

@@ -8,7 +8,7 @@ import { edgeTapDirection, TAP_CONTROLS } from "@/lib/edgeTap";
 import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKeys";
 import { bookmarkAction, highlightAction, noteAction, removeAction } from "@/app/works/[slug]/read/actions";
 import {
-  bookmarkOffset, cleanNote, DEFAULT_SETTINGS, FONT_MAX, FONT_MIN, HIGHLIGHT_CLASSES, HIGHLIGHT_COLOURS,
+  bookmarkOffset, cleanNote, DEFAULT_SETTINGS, LINE_HEIGHT, LINE_SPACING_NAME, nextLineSpacing, FONT_MAX, FONT_MIN, HIGHLIGHT_CLASSES, HIGHLIGHT_COLOURS,
   normaliseSelection, notesByParagraph, paragraphAtWord, parseSettings, segmentParagraph, splitParagraphs,
   FOCUS_RING, THEME_CLASSES, type Highlight, type HighlightColour, type MarginNote, type ReaderSettings,
 } from "@/lib/reader";
@@ -207,6 +207,15 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     });
     return paras[Number(hit?.dataset.para ?? 0)] ?? paras[0];
   }, [paras, settings.layout]);
+
+  // L60: line spacing; in the Paged layout the reader stays on the paragraph they were reading as the pages reflow.
+  const changeLineSpacing = () => {
+    const keep = settings.layout === "paged" ? currentParagraph().index : null;
+    const next = nextLineSpacing(settings.lineSpacing);
+    updateSettings({ lineSpacing: next });
+    setStatus(`Line spacing: ${LINE_SPACING_NAME[next]}`);
+    if (keep !== null) requestAnimationFrame(() => requestAnimationFrame(() => showParagraph(keep, false)));
+  };
 
   const placeBookmark = async () => {
     const p = currentParagraph();
@@ -431,6 +440,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
             onClick={() => updateSettings({ layout: paged ? "scroll" : "paged" })}>{paged ? "Paged" : "Scroll"}</button>
           <button type="button" data-screen-on className={`${btn} border border-sandstone/40 ${settings.keepScreenOn ? "bg-lamplight text-ink" : "text-paper"}`}
             aria-pressed={settings.keepScreenOn} onClick={toggleScreenOn}>{settings.keepScreenOn ? "Screen kept on" : "Keep screen on"}</button>
+          <button type="button" data-line-spacing className={`${btn} border border-sandstone/40 text-paper`}
+            onClick={changeLineSpacing}>Lines: {LINE_SPACING_NAME[settings.lineSpacing]}</button>
           <div role="group" aria-label="Text size" className="flex items-center gap-0.5">
             <button type="button" className={`${btn} text-paper`} aria-label="Smaller text" disabled={settings.fontSize <= FONT_MIN}
               onClick={() => updateSettings({ fontSize: settings.fontSize - 1 })}>A−</button>
@@ -502,9 +513,10 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
           onPointerCancel={() => { tapStart.current = null; }}
           style={{
             fontSize: settings.fontSize,
+            lineHeight: LINE_HEIGHT[settings.lineSpacing],
             ...(paged ? { columnWidth: "100vw", columnGap: 0, height: "calc(100dvh - 12rem)", overflow: "hidden" } : {}),
           }}
-          className={`relative mt-6 scroll-mt-32 leading-relaxed ${paged ? "[column-fill:auto]" : ""}`}
+          className={`relative mt-6 scroll-mt-32 ${paged ? "[column-fill:auto]" : ""}`}
         >
           {paras.map((p) => (
             <div key={p.index} data-para={p.index} className="mb-5 scroll-mt-32 pr-1 sm:relative">

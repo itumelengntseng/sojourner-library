@@ -151,9 +151,20 @@ export interface ReaderSettings {
   fontSize: number; // px
   /** L59: hold the screen awake while a chapter is open (Screen Wake Lock). */
   keepScreenOn: boolean;
+  /** L60: line spacing, kept with the other settings in this browser. */
+  lineSpacing: LineSpacing;
 }
 
-export const DEFAULT_SETTINGS: ReaderSettings = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false };
+export type LineSpacing = "close" | "standard" | "open";
+export const LINE_SPACINGS: LineSpacing[] = ["close", "standard", "open"];
+/** Line height for each step (Standard is the room's long-standing 1.625) and its name on the button. */
+export const LINE_HEIGHT: Record<LineSpacing, number> = { close: 1.45, standard: 1.625, open: 1.95 };
+export const LINE_SPACING_NAME: Record<LineSpacing, string> = { close: "Close", standard: "Standard", open: "Open" };
+export function nextLineSpacing(s: LineSpacing): LineSpacing {
+  return LINE_SPACINGS[(LINE_SPACINGS.indexOf(s) + 1) % LINE_SPACINGS.length];
+}
+
+export const DEFAULT_SETTINGS: ReaderSettings = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false, lineSpacing: "standard" };
 export const FONT_MIN = 15;
 export const FONT_MAX = 28;
 
@@ -167,6 +178,7 @@ export function parseSettings(raw: string | null | undefined): ReaderSettings {
         ? Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(v.fontSize)))
         : DEFAULT_SETTINGS.fontSize,
       keepScreenOn: v.keepScreenOn === true,
+      lineSpacing: v.lineSpacing === "close" || v.lineSpacing === "open" ? v.lineSpacing : "standard",
     };
   } catch {
     return DEFAULT_SETTINGS;

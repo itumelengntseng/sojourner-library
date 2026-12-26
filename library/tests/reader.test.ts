@@ -3,7 +3,7 @@ import { getWork } from "@/lib/catalogue";
 import { countWords } from "@/lib/engine/readingTime";
 import {
   bookmarkOffset, cleanNote, locateBookmark, normaliseSelection, notesByParagraph, paragraphAtWord,
-  parseSettings, segmentParagraph, splitParagraphs, wordsBeforeChapter, DEFAULT_SETTINGS, FONT_MAX,
+  parseSettings, nextLineSpacing, LINE_HEIGHT, segmentParagraph, splitParagraphs, wordsBeforeChapter, DEFAULT_SETTINGS, FONT_MAX,
 } from "@/lib/reader";
 
 const body = "First line here.\n\n  Second para\nstill second.\n\n\nThird one.";
@@ -88,9 +88,26 @@ describe("reader settings", () => {
   });
   it("keeps valid choices and clamps the font size", () => {
     expect(parseSettings(JSON.stringify({ theme: "sepia", layout: "paged", fontSize: 99 })))
-      .toEqual({ theme: "sepia", layout: "paged", fontSize: FONT_MAX, keepScreenOn: false });
+      .toEqual({ theme: "sepia", layout: "paged", fontSize: FONT_MAX, keepScreenOn: false, lineSpacing: "standard" });
     expect(parseSettings(JSON.stringify({ keepScreenOn: true })).keepScreenOn).toBe(true);
     expect(parseSettings(JSON.stringify({ keepScreenOn: "yes" })).keepScreenOn).toBe(false);
     expect(parseSettings(JSON.stringify({ theme: "neon" })).theme).toBe("dark");
+  });
+});
+
+describe("L60 line spacing", () => {
+  it("keeps a valid step and falls back to Standard", () => {
+    expect(parseSettings(JSON.stringify({ lineSpacing: "open" })).lineSpacing).toBe("open");
+    expect(parseSettings(JSON.stringify({ lineSpacing: "close" })).lineSpacing).toBe("close");
+    expect(parseSettings(JSON.stringify({ lineSpacing: "huge" })).lineSpacing).toBe("standard");
+    expect(DEFAULT_SETTINGS.lineSpacing).toBe("standard");
+  });
+  it("cycles Close → Standard → Open → Close, opening up from Standard", () => {
+    expect(nextLineSpacing("standard")).toBe("open");
+    expect(nextLineSpacing("open")).toBe("close");
+    expect(nextLineSpacing("close")).toBe("standard");
+    expect(LINE_HEIGHT.close).toBeLessThan(LINE_HEIGHT.standard);
+    expect(LINE_HEIGHT.standard).toBe(1.625);
+    expect(LINE_HEIGHT.open).toBeGreaterThanOrEqual(1.5 * 1.25);
   });
 });
