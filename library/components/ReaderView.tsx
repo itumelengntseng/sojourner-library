@@ -11,7 +11,7 @@ import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKe
 import { bookmarkAction, highlightAction, noteAction, removeAction } from "@/app/works/[slug]/read/actions";
 import {
   bookmarkOffset, cleanNote, DEFAULT_SETTINGS, LINE_HEIGHT, LINE_SPACING_NAME, nextLineSpacing, FONT_MAX, FONT_MIN, HIGHLIGHT_CLASSES, HIGHLIGHT_COLOURS,
-  normaliseSelection, notesByParagraph, paragraphAtWord, parseSettings, segmentParagraph, splitParagraphs,
+  normaliseSelection, notesByParagraph, paragraphAtWord, parseSettings, resetPlan, RESET_UNDO_MS, segmentParagraph, splitParagraphs,
   FOCUS_RING, THEME_CLASSES, type Highlight, type HighlightColour, type MarginNote, type ReaderSettings,
 } from "@/lib/reader";
 import type { ReadingData } from "@/lib/readingRoom";
@@ -217,6 +217,36 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     updateSettings({ lineSpacing: next });
     setStatus(`Line spacing: ${LINE_SPACING_NAME[next]}`);
     if (keep !== null) requestAnimationFrame(() => requestAnimationFrame(() => showParagraph(keep, false)));
+  };
+
+  // L64: "Reset reading settings": everything back to the defaults in one tap, with Undo for a few seconds.
+  // The reader stays on the paragraph they were reading (the layout may change from Paged to Scroll).
+  const [undoFrom, setUndoFrom] = useState<ReaderSettings | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resetBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
+  const applyKeeping = (next: ReaderSettings) => {
+    const keep = currentParagraph()?.index ?? null;
+    if (!next.ruler) setRulerAt(-1);
+    updateSettings(next);
+    if (keep !== null) requestAnimationFrame(() => requestAnimationFrame(() => showParagraph(keep, false)));
+  };
+  const resetSettings = () => {
+    const plan = resetPlan(settings);
+    setStatus(plan.message);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndoFrom(plan.undo);
+    if (!plan.undo) return;
+    applyKeeping(DEFAULT_SETTINGS);
+    undoTimer.current = setTimeout(() => setUndoFrom(null), RESET_UNDO_MS);
+  };
+  const undoReset = () => {
+    if (!undoFrom) return;
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    applyKeeping(undoFrom);
+    setUndoFrom(null);
+    setStatus("Reading settings restored.");
+    resetBtn.current?.focus();
   };
 
   // L61: Full screen (not kept; offered only where the browser can). In the Paged layout the reader stays on the
@@ -560,6 +590,10 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
               <button type="button" className={`${btn} text-paper`} aria-label="Larger text" disabled={settings.fontSize >= FONT_MAX}
                 onClick={() => updateSettings({ fontSize: settings.fontSize + 1 })}>A+</button>
             </div>
+            <button type="button" ref={resetBtn} data-reset-settings className={`${btn} text-sandstone hover:text-lamplight`}
+              onClick={resetSettings}>Reset reading settings</button>
+            {undoFrom && <button type="button" data-undo-reset className={`${btn} border border-lamplight text-lamplight`}
+              onClick={undoReset}>Undo<span className="sr-only"> the reset</span></button>}
           </div>
           {!proof && <button type="button" onClick={placeBookmark} className={`${btn} bg-timber text-paper hover:bg-timber-dark`}>Bookmark here</button>}
           {!proof && <button type="button" onClick={startNote} className={`${btn} border border-sandstone/40 text-paper`}>Note</button>}

@@ -4,6 +4,7 @@ import { countWords } from "@/lib/engine/readingTime";
 import {
   bookmarkOffset, cleanNote, locateBookmark, normaliseSelection, notesByParagraph, paragraphAtWord,
   parseSettings, nextLineSpacing, LINE_HEIGHT, segmentParagraph, splitParagraphs, wordsBeforeChapter, DEFAULT_SETTINGS, FONT_MAX,
+  resetPlan, sameSettings, RESET_UNDO_MS,
 } from "@/lib/reader";
 
 const body = "First line here.\n\n  Second para\nstill second.\n\n\nThird one.";
@@ -109,5 +110,29 @@ describe("L60 line spacing", () => {
     expect(LINE_HEIGHT.close).toBeLessThan(LINE_HEIGHT.standard);
     expect(LINE_HEIGHT.standard).toBe(1.625);
     expect(LINE_HEIGHT.open).toBeGreaterThanOrEqual(1.5 * 1.25);
+  });
+});
+
+describe("L64: Reset reading settings", () => {
+  const changed = { ...DEFAULT_SETTINGS, theme: "light" as const, layout: "paged" as const, fontSize: 24, keepScreenOn: true, lineSpacing: "open" as const, ruler: true };
+  it("keeps what the reader had for Undo, and says so", () => {
+    const plan = resetPlan(changed);
+    expect(plan.undo).toEqual(changed);
+    expect(plan.undo).not.toBe(changed);
+    expect(plan.message).toContain(`Undo within ${RESET_UNDO_MS / 1000} seconds`);
+  });
+  it("does nothing at the defaults", () => {
+    expect(resetPlan(DEFAULT_SETTINGS).undo).toBeNull();
+    expect(resetPlan({ ...DEFAULT_SETTINGS }).message).toMatch(/already/);
+  });
+  it("a single changed setting is enough to reset", () => {
+    for (const patch of [{ theme: "sepia" }, { layout: "paged" }, { fontSize: 20 }, { keepScreenOn: true }, { lineSpacing: "close" }, { ruler: true }] as const) {
+      expect(resetPlan({ ...DEFAULT_SETTINGS, ...patch }).undo).not.toBeNull();
+    }
+  });
+  it("compares every field", () => {
+    expect(sameSettings(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS })).toBe(true);
+    expect(sameSettings(DEFAULT_SETTINGS, changed)).toBe(false);
+    expect(parseSettings(JSON.stringify(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
   });
 });

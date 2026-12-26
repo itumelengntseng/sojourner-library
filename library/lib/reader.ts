@@ -188,6 +188,19 @@ export function parseSettings(raw: string | null | undefined): ReaderSettings {
   }
 }
 
+// L64: "Reset reading settings" puts every setting back to DEFAULT_SETTINGS in one tap, with an Undo for a few seconds.
+export const RESET_UNDO_MS = 8000;
+const SETTING_KEYS: (keyof ReaderSettings)[] = ["theme", "layout", "fontSize", "keepScreenOn", "lineSpacing", "ruler"];
+/** True when two settings agree on every field. */
+export function sameSettings(a: ReaderSettings, b: ReaderSettings): boolean {
+  return SETTING_KEYS.every((k) => a[k] === b[k]);
+}
+/** What a reset would do from `s`: the settings to keep for Undo (null when already at the defaults) and the line to say. */
+export function resetPlan(s: ReaderSettings): { undo: ReaderSettings | null; message: string } {
+  if (sameSettings(parseSettings(JSON.stringify(s)), DEFAULT_SETTINGS)) return { undo: null, message: "These are already the reading room's defaults." };
+  return { undo: { ...s }, message: `Reading settings back to the defaults. Undo within ${RESET_UNDO_MS / 1000} seconds.` };
+}
+
 /** Lamplit stone, an old paperback, or a bright reading table. */
 /** Page background per theme (kept in step with THEME_CLASSES) and a focus ring that stands out on it (≥ 3:1). */
 export const THEME_BACKGROUND: Record<ReaderTheme, string> = { dark: "#1d1a17", sepia: "#efe0c2", light: "#fbf8f2" };

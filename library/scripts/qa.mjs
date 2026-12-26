@@ -2344,6 +2344,48 @@ const openSettings = async (pg) => { const t = pg.locator("[data-settings-toggle
   } else console.log(`✓ Reading settings fold into one panel on a phone (tools ${closedH}px tall, was about 210px); Esc closes it and returns focus; wide screens unchanged (axe clean)`);
 }
 
+// L64: "Reset reading settings" puts every setting back to the defaults in one tap, with Undo for a few seconds;
+// kept in this browser only (no request goes to the server)
+{
+  const rctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const changed = { theme: "light", layout: "paged", fontSize: 24, keepScreenOn: false, lineSpacing: "open", ruler: true };
+  await rctx.addInitScript((c) => { if (!sessionStorage.getItem("qa64")) { sessionStorage.setItem("qa64", "1"); localStorage.setItem("soj:reader-settings", JSON.stringify(c)); } }, changed);
+  const rp = await rctx.newPage();
+  await rp.goto(`${BASE}/works/placeholder-work-one`);
+  await rp.getByRole("button", { name: "Borrow this work" }).click();
+  await rp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await rp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const kept = () => rp.evaluate(() => JSON.parse(localStorage.getItem("soj:reader-settings") || "null"));
+  const before = await kept();
+  await openSettings(rp);
+  const posts = [];
+  rp.on("request", (r) => { if (r.method() !== "GET") posts.push(r.url()); });
+  const reset = rp.locator("[data-reset-settings]");
+  await reset.focus(); await rp.keyboard.press("Enter");
+  await rp.locator("[data-undo-reset]").waitFor();
+  const afterReset = await kept();
+  const said = (await rp.locator("[role=status]").allInnerTexts()).join(" | ");
+  const focusStays = await rp.evaluate(() => document.activeElement?.hasAttribute("data-reset-settings"));
+  const looksDefault = await rp.evaluate(() => [document.querySelector("[data-line-spacing]").textContent, document.querySelector("[data-ruler-toggle]").textContent]);
+  await rp.evaluate(axeSource);
+  const ax = await rp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
+  await rp.locator("[data-undo-reset]").click();
+  const afterUndo = await kept();
+  const undoGone = !(await rp.locator("[data-undo-reset]").count()) && await rp.evaluate(() => document.activeElement?.hasAttribute("data-reset-settings"));
+  await reset.click();
+  await rp.waitForTimeout(8600);
+  const expired = !(await rp.locator("[data-undo-reset]").count());
+  await rp.reload({ waitUntil: "networkidle" });
+  const afterReload = await kept();
+  await rctx.close();
+  const def = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false, lineSpacing: "standard", ruler: false };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (!same(before, changed) || !same(afterReset, def) || !/Undo within 8 seconds/.test(said) || !focusStays || looksDefault[0] !== "Lines: Standard" || looksDefault[1] !== "Reading ruler"
+    || ax.length || !same(afterUndo, changed) || !undoGone || !expired || !same(afterReload, def) || posts.length) {
+    failures++; console.log(`✗ Reset reading settings: ${JSON.stringify({ before, afterReset, said, focusStays, looksDefault, ax, afterUndo, undoGone, expired, afterReload, posts })}`);
+  } else console.log("✓ Reset reading settings: one tap back to the defaults, Undo restores them for 8 seconds, focus stays on the button; nothing sent to the server (axe clean at 375px)");
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} problem(s)` : "\nAll clear");
 process.exit(failures ? 1 : 0);
