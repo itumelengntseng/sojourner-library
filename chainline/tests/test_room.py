@@ -260,6 +260,11 @@ def pages_check(base, slug, b_pages):
         wp.add_script_tag(content=axe)
         w_axe = wp.evaluate("""async () => (await axe.run('main', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
         w_wide = wp.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        # QA133: the switch reads on day and night paper too
+        for _ in range(2):
+            wp.click("#mode")
+            w_axe += wp.evaluate("""async () => (await axe.run('.wakerow', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id + ' ' + document.body.className)""")
+        wp.click("#mode")
         # the tab is hidden (the browser lets go of the lock), then shown again: the lock is taken again
         wp.evaluate("window.__vis = 'hidden'; window.__wake.live.release(); document.dispatchEvent(new Event('visibilitychange'))")
         wp.evaluate("window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange'))")

@@ -327,9 +327,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA132 (done run 52) QA pass across both houses after CL97 and L58.
 
 ### Proposals, run 65 (26 Dec; each adds something a reader or Itu can use)
-- [ ] CL98 "Keep the screen on" on the reading page: a reader on a phone switches it on and the screen doesn't dim or lock mid-page while the page is open (the browser's Screen Wake Lock), taken again when they come back to the tab; off by default, the choice kept in this browser like the paper colour; where the browser can't, the switch says so and stays off. Acceptance: every visitor; nothing sent to the room; keyboard reachable, axe clean at 375px; tests.
-- [ ] L59 The Library's reading room gets the same "Keep the screen on" in its settings (kept with the other reader settings in this browser), so a long chapter on a phone doesn't go dark. Acceptance: every reader; nothing stored on the server; unit tests; QA step.
-- [ ] QA133 QA pass across both houses after CL98 and L59.
+- [x] CL98 (done run 53) "Keep the screen on" on the reading page: a reader on a phone switches it on and the screen doesn't dim or lock mid-page while the page is open (the browser's Screen Wake Lock), taken again when they come back to the tab; off by default, the choice kept in this browser like the paper colour; where the browser can't, the switch says so and stays off. Acceptance: every visitor; nothing sent to the room; keyboard reachable, axe clean at 375px; tests.
+- [x] L59 (done run 53) The Library's reading room gets the same "Keep the screen on" in its settings (kept with the other reader settings in this browser), so a long chapter on a phone doesn't go dark. Acceptance: every reader; nothing stored on the server; unit tests; QA step.
+- [x] QA133 (done run 53) QA pass across both houses after CL98 and L59 (the switch checked with axe on paper, day and night in Chainline, and dark, sepia and light in the Library).
+
+### Proposals, run 66 (26 Dec; each adds something a reader or Itu can use)
+- [ ] CL99 Line spacing on the reading page: three steps (Close, Standard, Open) beside the text size, kept in this browser like the paper colour, so a reader who finds lines crowded (or a dyslexic reader) can open them up; the page count and the gate are unchanged (spacing only changes the look). Acceptance: every visitor; nothing sent to the room; keyboard reachable; axe clean and no sideways scroll at 375px at Open with the largest text; tests.
+- [ ] L60 The Library's reading room gets the same line spacing in its settings (kept with the other reader settings in this browser; the Paged layout's pages follow it). Acceptance: every reader; nothing stored on the server; unit tests; QA step.
+- [ ] QA134 QA pass across both houses after CL99 and L60.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
