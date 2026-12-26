@@ -236,6 +236,59 @@ def pages_check(base, slug, b_pages):
         tctx.close()
         check("on a touch screen a tap on the page's right edge turns forward and on its left edge back; the middle and a mouse click don't",
               (t_next, t_mid, t_back, t_mouse) == ("3", "3", "2", "2") and not t_kept, f"{t_next} {t_mid} {t_back} {t_mouse} {t_kept}")
+        # CL98: "Keep the screen on" takes the browser's Screen Wake Lock, keeps the choice in this browser,
+        # takes the lock again when the reader comes back to the tab, and says so where the browser can't
+        fake_wake = """(() => { window.__wake = {req: 0, rel: 0, live: null}; window.__vis = 'visible';
+          Object.defineProperty(document, 'visibilityState', {get: () => window.__vis, configurable: true});
+          const wl = {request: async type => { if (type !== 'screen') throw new Error('type');
+            window.__wake.req++; const t = new EventTarget(); t.released = false;
+            t.release = async () => { if (t.released) return; t.released = true; window.__wake.rel++; t.dispatchEvent(new Event('release')); };
+            window.__wake.live = t; return t; }};
+          Object.defineProperty(Navigator.prototype, 'wakeLock', {get: () => wl, configurable: true}); })()"""
+        wctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
+        wctx.add_init_script(fake_wake)
+        wp = wctx.new_page()
+        sent = []
+        wp.on("request", lambda r: sent.append(r.url + " " + (r.post_data or "")))
+        wp.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        wp.goto(base + f"/read?book={slug}&p=2", wait_until="networkidle")
+        wp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 2 of')", timeout=75000)
+        w_before = (wp.inner_text("#wake"), wp.get_attribute("#wake", "aria-pressed"), wp.evaluate("window.__wake.req"))
+        wp.focus("#wake"); wp.keyboard.press("Enter")
+        wp.wait_for_function("window.__wake.req === 1")
+        w_on = (wp.inner_text("#wake"), wp.get_attribute("#wake", "aria-pressed"), wp.inner_text("#wakemsg"), wp.evaluate("localStorage.getItem('wake')"))
+        wp.add_script_tag(content=axe)
+        w_axe = wp.evaluate("""async () => (await axe.run('main', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        w_wide = wp.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        # the tab is hidden (the browser lets go of the lock), then shown again: the lock is taken again
+        wp.evaluate("window.__vis = 'hidden'; window.__wake.live.release(); document.dispatchEvent(new Event('visibilitychange'))")
+        wp.evaluate("window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange'))")
+        wp.wait_for_function("window.__wake.req === 2")
+        # the choice is kept in this browser: a new visit takes the lock by itself
+        wp.reload(wait_until="networkidle")
+        wp.wait_for_function("window.__wake.req === 1")
+        w_kept = (wp.inner_text("#wake"), wp.get_attribute("#wake", "aria-pressed"))
+        wp.click("#wake")
+        wp.wait_for_function("window.__wake.rel === 1")
+        w_off = (wp.inner_text("#wake"), wp.get_attribute("#wake", "aria-pressed"), wp.inner_text("#wakemsg"), wp.evaluate("localStorage.getItem('wake')"))
+        w_sent = [u for u in sent if "wake" in u.lower()]
+        wctx.close()
+        nctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
+        nctx.add_init_script("Object.defineProperty(Navigator.prototype, 'wakeLock', {get: () => undefined, configurable: true})")
+        np_ = nctx.new_page()
+        np_.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        np_.goto(base + f"/read?book={slug}&p=2", wait_until="networkidle")
+        np_.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 2 of')", timeout=75000)
+        np_.click("#wake")
+        w_cant = (np_.inner_text("#wakemsg"), np_.get_attribute("#wake", "aria-pressed"), np_.evaluate("localStorage.getItem('wake')"))
+        nctx.close()
+        check("Keep the screen on takes the screen wake lock, again on coming back to the tab, keeps the choice in this browser and says so where it can't (keyboard, axe clean at 375px, nothing sent)",
+              w_before == ("Keep the screen on", "false", 0)
+              and w_on == ("Screen kept on", "true", "The screen stays on while this page is open.", "on")
+              and not w_axe and w_wide <= 0 and w_kept == ("Screen kept on", "true")
+              and w_off == ("Keep the screen on", "false", "The screen dims as usual.", "off")
+              and not w_sent and w_cant == ("This browser can't keep the screen on.", "false", None),
+              f"{w_before} {w_on} {w_axe} {w_wide} {w_kept} {w_off} {w_sent} {w_cant}")
         look("/login", "sign-in page", "#f")
         look("/privacy", "privacy page", "main h1")
         if WELCOME:

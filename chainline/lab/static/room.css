@@ -249,3 +249,10 @@ mark.findmark{background:rgba(127,127,127,.25);color:inherit;outline:1px solid c
 .foundbar .btn{color:inherit;border-color:currentColor;font-family:Literata,Georgia,serif;font-weight:400}.foundbar .btn:disabled{opacity:.45}
 
 .findhere{display:flex;align-items:center;gap:8px;margin:8px 0 0;font-size:14px;font-weight:400;text-transform:none;letter-spacing:0}.findhere input{width:20px;height:20px;margin:0}.findhere[hidden]{display:none}
+/* CL98: Keep the screen on, beside the reader mark */
+.reader .meta.wakerow{opacity:1;flex-wrap:wrap;align-items:center}
+.reader .meta.wakerow #mark{opacity:.8}
+.reader .meta.wakerow .bmmsg{margin-top:0;font-size:13px}
+.reader .meta.wakerow .wakeit{gap:8px;flex:1 1 12em;min-width:0}
+.reader .meta.wakerow .wakeit .bmmsg{flex:1 1 10em;min-width:0}
+.reader .meta.wakerow .btn{color:inherit;border-color:currentColor;font-family:Literata,Georgia,serif;font-weight:400;flex:none}

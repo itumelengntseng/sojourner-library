@@ -243,6 +243,34 @@ if (page === "reader") {
   setSize(size, false);
   $("#smaller").onclick = () => setSize(size - 1, true);
   $("#larger").onclick = () => setSize(size + 1, true);
+  // CL98: "Keep the screen on": the browser's Screen Wake Lock, so a phone doesn't dim or lock mid-page.
+  // Off by default; the choice is kept in this browser like the paper colour and never sent to the room.
+  // The lock goes when the tab is hidden (the browser lets go of it) and is taken again on coming back.
+  const canWake = !!(navigator.wakeLock && navigator.wakeLock.request);
+  let wakeOn = canWake && store("wake") === "on", wakeLock = null;
+  const drawWake = msg => { $("#wake").setAttribute("aria-pressed", String(wakeOn));
+    $("#wake").textContent = wakeOn ? "Screen kept on" : "Keep the screen on";
+    $("#wakemsg").textContent = msg !== undefined ? msg : ""; };
+  async function takeWake(say) {
+    if (!wakeOn || wakeLock || document.visibilityState !== "visible") return;
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+      if (say) drawWake("The screen stays on while this page is open.");
+    } catch (e) {
+      wakeLock = null;
+      if (say) { wakeOn = false; store("wake", "off"); drawWake("This browser won't keep the screen on just now."); }
+    }
+  }
+  drawWake();
+  $("#wake").onclick = async () => {
+    if (!canWake) { wakeOn = false; drawWake("This browser can't keep the screen on."); return; }
+    wakeOn = !wakeOn; store("wake", wakeOn ? "on" : "off"); drawWake();
+    if (wakeOn) await takeWake(true);
+    else { const l = wakeLock; wakeLock = null; if (l) try { await l.release(); } catch (e) {} drawWake("The screen dims as usual."); }
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") takeWake(false); });
+  takeWake(false);
   api("/api/shelf").then(({data}) => { const b = data.find(x => x.slug === book); if (!b) return;
     $("#title").textContent = b.title; $("#by").textContent = b.author; $("#back").href = `/book?b=${encodeURIComponent(book)}`;
     document.title = `${b.title} · Chainline`; $("#h").textContent = `${b.title} by ${b.author}`; });
