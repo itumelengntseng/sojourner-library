@@ -254,6 +254,16 @@ if (page === "reader") {
     if (say) $("#size").textContent = `Line spacing: ${name}`; };
   setSpacing(spacing, false);
   $("#spacing").onclick = () => setSpacing(spacingOrder[(spacingOrder.indexOf(spacing) + 1) % 3], true);
+  // CL104: page width (the line length) on a wide screen, in three steps, kept like line spacing. On a phone the page
+  // is the screen's width, so the button isn't shown there. Only the look changes: the room cuts the pages.
+  const WIDTHS = {narrow: [560, "Narrow"], standard: [640, "Standard"], wide: [780, "Wide"]}, widthOrder = ["narrow", "standard", "wide"];
+  let width = widthOrder.includes(store("width")) ? store("width") : "standard";
+  const setWidth = (k, say) => { width = k; store("width", k); const [px, name] = WIDTHS[k];
+    document.querySelector("main.reader").style.setProperty("--measure", px + "px");
+    $("#widthb").textContent = `Width: ${name}`; $("#widthb").setAttribute("aria-label", `Width: ${name}. Change the page width`);
+    if (say) $("#size").textContent = `Page width: ${name}`; };
+  setWidth(width, false);
+  $("#widthb").onclick = () => setWidth(widthOrder[(widthOrder.indexOf(width) + 1) % 3], true);
   // CL100: Full screen hides the browser's address bar and tabs, so a phone shows only the page. Not kept between
   // visits (a browser asks for a tap each time); not shown where the browser can't (iPhone Safari).
   const full = $("#full"), canFull = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
@@ -342,29 +352,30 @@ if (page === "reader") {
     drawRuler();
   }
   addEventListener("resize", rulerRefit);
-  ["#mode", "#smaller", "#larger", "#spacing"].forEach(id => { const was = $(id).onclick; $(id).onclick = e => { was(e); rulerRefit(); }; });
+  ["#mode", "#smaller", "#larger", "#spacing", "#widthb"].forEach(id => { const was = $(id).onclick; $(id).onclick = e => { was(e); rulerRefit(); }; });
   drawRuler();
   // CL102: a signed-in reader's reading settings (paper, text size, line spacing, ruler) follow them to their other
   // devices: the room keeps them, and a device opening the page starts from them. A visitor's stay in this browser.
   let syncOn = false, syncTimer = null;
   const syncSettings = () => { if (!syncOn) return; clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => api("/api/settings", {paper: mode, size: SIZES[size], spacing, ruler: rulerOn}), 400); };
-  ["#mode", "#smaller", "#larger", "#spacing", "#rulerb"].forEach(id => { const was = $(id).onclick; $(id).onclick = e => { was(e); syncSettings(); }; });
+    syncTimer = setTimeout(() => api("/api/settings", {paper: mode, size: SIZES[size], spacing, ruler: rulerOn, width}), 400); };
+  ["#mode", "#smaller", "#larger", "#spacing", "#rulerb", "#widthb"].forEach(id => { const was = $(id).onclick; $(id).onclick = e => { was(e); syncSettings(); }; });
   api("/api/settings").then(({data}) => {
     if (!data || !data.signed_in) return;
     let st = data.settings;
-    if (!st && data.reset) st = {paper: "paper", size: 19, spacing: "standard", ruler: false};  // CL103: reset elsewhere
+    if (!st && data.reset) st = {paper: "paper", size: 19, spacing: "standard", ruler: false, width: "standard"};  // CL103: reset elsewhere
     if (st) {
       if (paperModes.includes(st.paper) && st.paper !== mode) { mode = st.paper; setMode(mode); }
       if (SIZES.includes(st.size) && SIZES.indexOf(st.size) !== size) setSize(SIZES.indexOf(st.size), false);
       if (SPACINGS[st.spacing] && st.spacing !== spacing) setSpacing(st.spacing, false);
+      if (WIDTHS[st.width] && st.width !== width) setWidth(st.width, false);
       if (typeof st.ruler === "boolean" && st.ruler !== rulerOn) { rulerOn = st.ruler; store("ruler", rulerOn ? "on" : "off"); if (!rulerOn) rulerLine = -1; }
       rulerRefit();
     }
     syncOn = true;
     // the first device: the room keeps what this browser has, unless it is only the defaults (CL103: after a
     // reset in Your room, opening a book doesn't put the defaults back into the room)
-    if (!st && !data.reset && (mode !== "paper" || SIZES[size] !== 19 || spacing !== "standard" || rulerOn)) syncSettings();
+    if (!st && !data.reset && (mode !== "paper" || SIZES[size] !== 19 || spacing !== "standard" || rulerOn || width !== "standard")) syncSettings();
   });
   // CL98: "Keep the screen on": the browser's Screen Wake Lock, so a phone doesn't dim or lock mid-page.
   // Off by default; the choice is kept in this browser like the paper colour and never sent to the room.
@@ -751,14 +762,15 @@ if (page === "room") {
   // CL103: the reading settings the room keeps for this reader (CL102), in words, with a way to clear them
   const SET_WORDS = {paper: {paper: "Paper", day: "Day paper", night: "Night paper"},
     size: {16: "Small text", 19: "Standard text", 21: "Large text", 23: "Larger text", 26: "Largest text"},
-    spacing: {close: "Close lines", standard: "Standard lines", open: "Open lines"}};
+    spacing: {close: "Close lines", standard: "Standard lines", open: "Open lines"},
+    width: {narrow: "Narrow page", standard: "Standard width", wide: "Wide page"}};
   const settingsWords = st => [st.paper && SET_WORDS.paper[st.paper], st.size && SET_WORDS.size[st.size],
-    st.spacing && SET_WORDS.spacing[st.spacing], typeof st.ruler === "boolean" ? (st.ruler ? "Ruler on" : "Ruler off") : ""].filter(Boolean);
+    st.spacing && SET_WORDS.spacing[st.spacing], st.width && SET_WORDS.width[st.width], typeof st.ruler === "boolean" ? (st.ruler ? "Ruler on" : "Ruler off") : ""].filter(Boolean);
   const settingsLine = st => st && settingsWords(st).length
     ? `<p>The room keeps these for you, so a new device opens your books the same way: <b id="rswords">${esc(settingsWords(st).join(" · "))}</b>.</p>
       <p><button class="btn small" type="button" id="rsreset">Reset to the room's defaults</button></p>
       <p class="facts">Clears them in the room and in this browser; your other devices go back to the defaults the next time they open a book.</p>`
-    : `<p>The room keeps no reading settings for you: each device opens your books in Paper, Standard text, Standard lines, ruler off, until you change one on a reading page.</p>`;
+    : `<p>The room keeps no reading settings for you: each device opens your books in Paper, Standard text, Standard lines, Standard width, ruler off, until you change one on a reading page.</p>`;
   async function draw(note, focusGoal) {
     const {status, data} = await api("/api/room");
     if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
@@ -837,7 +849,7 @@ if (page === "room") {
     if ($("#rsreset")) $("#rsreset").onclick = async () => {  // CL103
       const r = await api("/api/settings/reset", {});
       if (r.status !== 200) { $("#rsmsg").textContent = r.data.error || "That didn't work."; $("#rsmsg").focus(); return; }
-      ["paper", "size", "spacing", "ruler"].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+      ["paper", "size", "spacing", "ruler", "width"].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
       await draw();
       $("#rsmsg").textContent = r.data.message; $("#rsmsg").focus();
     };

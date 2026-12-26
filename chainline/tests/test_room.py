@@ -437,11 +437,25 @@ def pages_check(base, slug, b_pages):
         pg.wait_for_function("document.querySelector('#spacing').textContent === 'Lines: Open'", timeout=75000)
         st_here = pg.evaluate("[document.body.classList.contains('night'), getComputedStyle(document.querySelector('.text p')).fontSize, document.querySelector('#spacing').textContent, document.querySelector('#rulerb').textContent]")
         pg.click("#mode"); pg.click("#larger")
+        # CL104: page width on a wide screen (not shown on a phone); only the look changes, so the page count stays
+        w_phone = pg.is_visible("#widthb")
+        pg.set_viewport_size({"width": 1280, "height": 900})
+        w_where = pg.inner_text("#where")
+        w_before = pg.evaluate("Math.round(document.querySelector('main.reader').getBoundingClientRect().width)")
+        pg.focus("#widthb"); pg.keyboard.press("Enter")
+        w_after = pg.evaluate("[Math.round(document.querySelector('main.reader').getBoundingClientRect().width), document.querySelector('#widthb').textContent, localStorage.getItem('width'), document.querySelector('#where').textContent]")
+        pg.add_script_tag(content=axe)
+        w_axe = pg.evaluate("async () => (await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']})).violations.map(v => v.id)")
+        w_wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        pg.set_viewport_size({"width": 375, "height": 812})
+        check("Width on the reading page: Standard → Wide on a wide screen (keyboard), kept in this browser; not shown on a phone (axe clean, no sideways scroll)",
+              not w_phone and w_before == 640 and w_after[:3] == [780, "Width: Wide", "wide"] and w_after[3] == w_where and not w_axe and w_wide <= 0,
+              f"{w_phone} {w_before} {w_after} {w_where!r} {w_axe} {w_wide}")
         pg.wait_for_timeout(900)
         st_kept = pg.evaluate("async () => (await (await fetch('/api/settings')).json()).settings")
         st_export = pg.evaluate("async () => (await (await fetch('/api/room/export')).json()).reading_settings")
         pg.unroute("**/api/page?*")
-        post({"paper": "paper", "size": 19, "spacing": "standard", "ruler": False})
+        post({"paper": "paper", "size": 19, "spacing": "standard", "ruler": False, "width": "standard"})
         pg.evaluate("w => ['paper', 'size', 'spacing', 'ruler'].forEach((k, i) => w[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, w[i]))", was_local)
         vis = urllib.request.Request(base + "/api/settings", data=b'{"paper": "day"}', headers={"Content-Type": "application/json"})
         try:
@@ -450,12 +464,12 @@ def pages_check(base, slug, b_pages):
             st_visitor = e.code
         privacy = urllib.request.urlopen(base + "/privacy", timeout=10).read().decode()
         check("a signed-in reader's reading settings follow them: the room keeps paper, size, spacing and ruler (checked; nothing else), a device starts from them, a change is kept, it's in their data and on the privacy page; visitors keep theirs in the browser",
-              st_bad == [400, 400] and st_set[0] == 200 and st_set[1]["settings"] == {"paper": "night", "size": 23, "spacing": "open", "ruler": True}
-              and st_here == [True, "23px", "Lines: Open", "Ruler on"] and st_kept == {"paper": "paper", "size": 26, "spacing": "open", "ruler": True}
+              st_bad == [400, 400] and st_set[0] == 200 and {k: st_set[1]["settings"].get(k) for k in ("paper", "size", "spacing", "ruler")} == {"paper": "night", "size": 23, "spacing": "open", "ruler": True} and "other" not in st_set[1]["settings"]
+              and st_here == [True, "23px", "Lines: Open", "Ruler on"] and st_kept == {"paper": "paper", "size": 26, "spacing": "open", "ruler": True, "width": "wide"}
               and st_export == st_kept and st_visitor == 401 and "Your reading settings" in privacy,
               f"{st_bad} {st_set} {st_here} {st_kept} {st_export} {st_visitor}")
         # CL103: Your room shows the reading settings the room keeps, and resets them (here and on other devices)
-        post({"paper": "night", "size": 23, "spacing": "open", "ruler": True})
+        post({"paper": "night", "size": 23, "spacing": "open", "ruler": True, "width": "wide"})
         pg.goto(base + "/room", wait_until="networkidle")
         pg.wait_for_selector("#rsreset")
         rs_words = pg.inner_text("#rswords")
@@ -464,7 +478,7 @@ def pages_check(base, slug, b_pages):
         pg.click("#rsreset")
         pg.wait_for_function("document.querySelector('#rsmsg').textContent.includes('defaults')")
         rs_after = [pg.inner_text("#rsmsg"), pg.evaluate("document.activeElement.id"), pg.query_selector("#rsreset") is None,
-                    pg.evaluate("['paper', 'size', 'spacing', 'ruler'].map(k => localStorage.getItem(k))")]
+                    pg.evaluate("['paper', 'size', 'spacing', 'ruler', 'width'].map(k => localStorage.getItem(k))")]
         pg.add_script_tag(content=axe)
         rs_axe = pg.evaluate("async () => (await axe.run('#rsettings', {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']})).violations.map(v => v.id)")
         rs_api = pg.evaluate("async () => await (await fetch('/api/settings')).json()")
@@ -481,8 +495,8 @@ def pages_check(base, slug, b_pages):
         pg.unroute("**/api/page?*")
         pg.evaluate("w => ['paper', 'size', 'spacing', 'ruler'].forEach((k, i) => w[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, w[i]))", was_local)
         check("Your room shows the reading settings the room keeps and resets them to the defaults: cleared in the room, this browser and (on opening a book) other devices; logged without values; none in Download my data; axe clean",
-              rs_words == "Night paper · Larger text · Open lines · Ruler on" and "defaults" in rs_after[0] and rs_after[1] == "rsmsg" and rs_after[2]
-              and rs_after[3] == [None, None, None, None] and not rs_axe and rs_api["settings"] is None and rs_api["reset"] is True
+              rs_words == "Night paper · Larger text · Open lines · Wide page · Ruler on" and "defaults" in rs_after[0] and rs_after[1] == "rsmsg" and rs_after[2]
+              and rs_after[3] == [None, None, None, None, None] and not rs_axe and rs_api["settings"] is None and rs_api["reset"] is True
               and rs_export == [None, True] and len(logged) == log_was + 1 and set(logged[-1]) <= {"t", "event", "reader", "had"}
               and rs_other == ["19px", "Reading ruler"] and rs_still is None,
               f"{rs_words!r} {rs_after} {rs_axe} {rs_api} {rs_export} {logged[-1:]} {rs_other} {rs_still}")

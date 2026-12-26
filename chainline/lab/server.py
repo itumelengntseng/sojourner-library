@@ -73,6 +73,7 @@ UI_FONTS = {f"archivo-latin{x}-{w}-normal.woff2" for x in ("", "-ext") for w in 
 
 LOCK = threading.Lock()
 READ_PAPERS, READ_SIZES, READ_SPACINGS = ("paper", "day", "night"), (16, 19, 21, 23, 26), ("close", "standard", "open")  # CL102
+READ_WIDTHS = ("narrow", "standard", "wide")  # CL104
 BEHIND_PROXY = False    # run --proxy: an HTTPS proxy (e.g. Caddy) on this machine forwards to the room
 
 
@@ -1249,8 +1250,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, {"ok": True, "count": len(to), "kept": kept, "message": msg})
 
     def set_settings(self, b):
-        """CL102: keep a signed-in reader's reading settings (paper colour, text size, line spacing, ruler), so a new
-        device starts from them. Only these four, each checked; anything else is ignored. Not logged."""
+        """CL102: keep a signed-in reader's reading settings (paper colour, text size, line spacing, ruler and, since
+        CL104, page width), so a new device starts from them. Only these five, each checked; anything else is ignored. Not logged."""
         sid, s = self.session()
         if not s:
             return self.send(401, {"error": "signin"})
@@ -1263,6 +1264,8 @@ class Handler(BaseHTTPRequestHandler):
             got["spacing"] = b["spacing"]
         if isinstance(b.get("ruler"), bool):
             got["ruler"] = b["ruler"]
+        if b.get("width") in READ_WIDTHS:
+            got["width"] = b["width"]
         if not got:
             return self.send(400, {"error": "Nothing to keep."})
         with LOCK:

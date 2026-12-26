@@ -79,7 +79,7 @@ td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--rule);vertical
 body.reading{background:var(--paper);color:var(--paperink)}
 body.reading.day{background:#fff;color:#1a1a1a}
 body.reading.night{background:#141414;color:#d8d2c4}
-.reader{max-width:640px;margin:0 auto;padding:12px max(5vw,18px) 120px;min-height:100vh;position:relative;
+.reader{max-width:var(--measure,640px);margin:0 auto;padding:12px max(5vw,18px) 120px;min-height:100vh;position:relative;
 -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .reader .meta{display:flex;justify-content:space-between;gap:12px;font:400 13px/1.35 Literata,Georgia,serif;padding:14px 0 6px;opacity:.8}
 .reader .meta a{text-decoration:none}
@@ -105,6 +105,8 @@ body.reading .bar{background:#f6f2e8f2}body.reading.day .bar{background:#fffffff
 .stack tr{display:block;border-bottom:1px solid var(--ink);padding:8px 0}
 .stack td{display:block;border:0;padding:4px 0}
 }
+/* CL104: the page width only matters where the screen is wider than the page */
+@media (max-width:700px){#widthb{display:none}}
 /* your room */
 .desk-like{margin-top:32px}
 .desk-like h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;border-bottom:1px solid var(--ink);padding-bottom:8px}
