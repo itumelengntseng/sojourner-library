@@ -779,6 +779,8 @@ if (page === "room") {
       <p><button class="btn small" type="button" id="rsreset">Reset to the room's defaults</button></p>
       <p class="facts">Clears them in the room and in this browser; your other devices go back to the defaults the next time they open a book.</p>`
     : `<p>The room keeps no reading settings for you: each device opens your books in Paper, Standard text, Standard lines, Standard width, ruler off, until you change one on a reading page.</p>`;
+  // CL106: how a finished book was read: "Read over 9 days · 24 pages · about 2 h" (from the room's log)
+  const howRead = h => !h ? "" : `<br><span class="facts howread">${h.days === 1 ? "Read in one day" : `Read over ${esc(h.days)} days`} · ${esc(h.pages)} page${h.pages === 1 ? "" : "s"} · about ${esc(nobr(hm(h.minutes)))}</span>`;
   async function draw(note, focusGoal) {
     const {status, data} = await api("/api/room");
     if (status === 401) { $("#yours").innerHTML = `<h1 style="margin-top:28px">Your room</h1><p>Sign in to see your books and devices.</p><p><a class="btn go" href="/login?next=/room">Sign in</a></p>`; return; }
@@ -814,7 +816,7 @@ if (page === "room") {
       <section class="desk-like"><h2 id="bookshead" tabindex="-1">Your books</h2><div class="scroll"><table class="stack"><thead><tr><th>Book</th><th>Where you are</th><th><span class="sr">Read</span></th></tr></thead>
       <tbody>${started.concat(rest).map(row).join("")}</tbody></table></div></section>
       ${finished.length ? `<section class="desk-like" id="finished"><h2>Finished · ${esc(finished.length)} book${finished.length === 1 ? "" : "s"}</h2>
-      <ul class="finished">${finished.map(b => `<li><span class="field" aria-hidden="true" style="background:${colourOf(b)}"></span><span class="fin"><b>${esc(b.title)}</b> · ${esc(b.author)}<br>${b.finished > 1 ? `Finished on ${esc(when(b.finished))}` : "Finished"}${b.finished_by ? `<span class="byday"> · ${esc(byDay(b.finished_by, "your"))}</span>` : ""}</span>
+      <ul class="finished">${finished.map(b => `<li><span class="field" aria-hidden="true" style="background:${colourOf(b)}"></span><span class="fin"><b>${esc(b.title)}</b> · ${esc(b.author)}<br>${b.finished > 1 ? `Finished on ${esc(when(b.finished))}` : "Finished"}${b.finished_by ? `<span class="byday"> · ${esc(byDay(b.finished_by, "your"))}</span>` : ""}${howRead(b.how_read)}</span>
         <a class="btn small" href="/read?book=${encodeURIComponent(b.slug)}&amp;p=1">Read again<span class="sr"> ${esc(b.title)} from the start</span></a></li>`).join("")}</ul></section>` : ""}
       ${marksN ? `<section class="desk-like" id="marks"><h2>Your bookmarks · ${esc(marksN)}</h2><p id="marksmsg" tabindex="-1" aria-live="polite"></p>
       ${data.bookmarks.map(b => `<h3 class="mini">${esc(b.title)} <span class="by">· ${esc(b.author)}</span></h3><ul class="plain marks">${b.marks.map(m => `<li>

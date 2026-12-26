@@ -551,6 +551,14 @@ def pages_check(base, slug, b_pages):
         check("Your room shows the Finished shelf, each book with its day and 'Read again'",
               "finished · 2 books" in fin.lower() and fin.count("Finished on") == 2 and "Itumeleng Ntseng" in fin and again.endswith("&p=1"),
               fin.replace("\n", " / ")[:140])
+        # CL106: each finished book says how it was read, matching the room's figures and Download my data
+        hr_api = pg.evaluate("async () => (await (await fetch('/api/room')).json()).books.filter(b => b.finished).map(b => b.how_read)")
+        hr_exp = pg.evaluate("async () => (await (await fetch('/api/room/export')).json()).how_you_read_finished_books")
+        hr_txt = pg.eval_on_selector_all("#finished .howread", "els => els.map(e => e.textContent)")
+        hr_ok = len(hr_api) == 2 and all(h and h["days"] >= 1 and 1 <= h["pages"] and h["minutes"] >= 1 for h in hr_api) and len(hr_txt) == 2 \
+            and sorted(t.split(" · about ")[0] for t in hr_txt) == sorted(("Read in one day" if h["days"] == 1 else f"Read over {h['days']} days") + f" · {h['pages']} page" + ("" if h["pages"] == 1 else "s") for h in hr_api) \
+            and sorted(hr_exp.values(), key=json.dumps) == sorted(hr_api, key=json.dumps)
+        check("Your room's Finished list says how each book was read (days, pages, about how long), as in Download my data", hr_ok, f"{hr_api} {hr_txt} {hr_exp}")
         # CL30: the front shelf says where this reader is in each book
         look("/", "front room, signed in", ".work .where")
         marks = pg.eval_on_selector_all(".shelf .work", "els => els.map(e => (e.querySelector('.where') || {}).textContent || '')")
@@ -2259,6 +2267,17 @@ def main():
               and po["books"]["b2"]["weeks"] == [1, 0, 0, 2, 0, 0, 0, 0] and po["books"]["b2"]["active30"] == 1
               and po["week_starts"][0] == "2026-10-28" and po["week_starts"][-1] == "2026-12-16",
               json.dumps(po)[:200])
+        # CL106: how a reader read each finished book (pure part)
+        from server import read_spans  # noqa: E402
+        rv = [("2026-12-01 09:00:00", "b1", 0), ("2026-12-01 09:05:00", "b1", 1), ("2026-12-01 09:06:00", "b1", 1),
+              ("2026-12-09 21:00:00", "b1", 9), ("2026-12-10 08:00:00", "b1", 3),  # after the finishing day: not counted
+              ("2026-12-05 10:00:00", "b2", 2), ("2026-12-05 10:00:00", "b2", 99), ("bad", "b2", 1), ("2026-12-06 10:00:00", "b2", True),
+              ("2026-12-07 10:00:00", "b3", 0), ("2026-12-07 10:00:00", "b4", 0)]
+        rs = read_spans(rv, {"b1": "2026-12-09", "b2": "\uffff", "b3": "2026-12-07"}, {"b1": 10, "b2": 4, "b3": 1})
+        check("how a finished book was read: first page to the finishing day (both counted), different pages up to that day; odd events ignored",
+              rs["b1"] == {"from": "2026-12-01", "to": "2026-12-09", "days": 9, "pages": {0, 1, 9}}
+              and rs["b2"] == {"from": "2026-12-05", "to": "2026-12-05", "days": 1, "pages": {2}}
+              and rs["b3"]["days"] == 1 and "b4" not in rs, str(rs))
         # CL36: how long a book takes readers
         from server import finish_times  # noqa: E402
         tv = [("2026-12-01 09:00:00", "a", "b1", 0), ("2026-12-03 21:00:00", "a", "b1", 9), ("2026-12-04 09:00:00", "a", "b1", 9),

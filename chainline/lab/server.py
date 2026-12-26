@@ -984,6 +984,7 @@ class Handler(BaseHTTPRequestHandler):
                 save("goals.json", goals)
         my_results = load("goal_results.json", {}).get(s["reader"], {})
         pace = recent_pace(s["reader"])  # CL56: minutes a reading day, the last 14 days
+        read_how = how_read(s["reader"], done)  # CL106
         books = []
         for b in ROOM.shelf:
             p = mine.get(b["slug"])
@@ -995,6 +996,7 @@ class Handler(BaseHTTPRequestHandler):
                           "holding": {k: v for k, v in holding(r, b["slug"]).items() if k != "message"},
                           "asked": asked.get(b["slug"]), "new_chapters": new_chapters(mine.get(b["slug"]), b["slug"]),
                           "finished": done.get(b["slug"]),
+                          "how_read": read_how.get(b["slug"]),  # CL106: days, pages and minutes it took this reader
                           # CL54: for a book finished with a "Finish by" day, how it went (CL52's result)
                           "finished_by": my_results.get(b["slug"]) if done.get(b["slug"]) else None,
                           # CL43: partway through (opened, not finished): about how long is left in the book
@@ -1080,6 +1082,7 @@ class Handler(BaseHTTPRequestHandler):
             "reading_settings_reset": my_settings(rid)[1],  # CL103: reset to the room's defaults, none kept since
             "finish_by": load("goals.json", {}).get(rid, {}),
             "finished_by_your_day": load("goal_results.json", {}).get(rid, {}),
+            "how_you_read_finished_books": how_read(rid, finished_at(rid, load("progress.json", {}).get(rid, {}))),  # CL106
             "finish_by_marks_last_14_days": export_marks(rid),
             "note_from_the_author": {k: v for k, v in load("reader_notes.json", {}).get(rid, {}).items() if k in ("text", "at")} or None,
             "answers_to_the_author": load("note_answers.json", {}).get(rid, []),
@@ -1948,6 +1951,52 @@ def reading_days(rid):
             elif e.get("event") in ("too_fast", "device_refused", "paused_for_speed", "closed"):
                 refused += 1
     return days, per_day, refused, words
+
+
+def read_spans(events, ends, page_counts):
+    """CL106, pure: from one reader's page events [(time, book, page)] and the day each book was finished ({book: day},
+    "\uffff" when the day isn't known), each book's first day, last day (the finishing day, or the first day when it
+    isn't known), the days between (both counted) and the different pages read up to the finishing day."""
+    first, pages = {}, {}
+    for t, slug, n in events:
+        d = str(t)[:10]
+        if slug not in ends or len(d) != 10 or d > ends[slug] or not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < page_counts.get(slug, 0):
+            continue
+        try:
+            datetime.date.fromisoformat(d)
+        except ValueError:
+            continue
+        first[slug] = min(first.get(slug, d), d)
+        pages.setdefault(slug, set()).add(n)
+    out = {}
+    for slug, d0 in first.items():
+        last = ends[slug] if ends[slug] != "\uffff" else d0
+        days = (datetime.date.fromisoformat(last) - datetime.date.fromisoformat(d0)).days + 1
+        out[slug] = {"from": d0, "to": last, "days": max(1, days), "pages": pages[slug]}
+    return out
+
+
+def how_read(rid, finished):
+    """CL106: for each book a reader has finished, how they read it, from room.log: the days from their first page in
+    it to the day they finished, the different pages they read, and about how many minutes those pages take.
+    Nothing is kept: worked out each time from the log."""
+    ends = {slug: (time.strftime("%Y-%m-%d", time.localtime(at)) if isinstance(at, (int, float)) and at > 1 else "\uffff")
+            for slug, at in finished.items() if at and slug in ROOM.metas}
+    events = []
+    p = DATA / "room.log"
+    if ends and p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if rid not in line or '"page"' not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("event") == "page" and e.get("reader") == rid:
+                events.append((e.get("t", ""), e.get("book"), e.get("page")))
+    spans = read_spans(events, ends, {slug: ROOM.metas[slug]["pages"] for slug in ends})
+    return {slug: {"days": x["days"], "pages": len(x["pages"]), "minutes": minutes(sum(page_words(slug)[n] for n in x["pages"])),
+                   "from": x["from"], "to": x["to"]} for slug, x in spans.items()}
 
 
 LOG_COLUMNS = ["time", "event", "reader", "email", "book", "page", "details"]
