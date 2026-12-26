@@ -149,9 +149,11 @@ export interface ReaderSettings {
   theme: ReaderTheme;
   layout: ReaderLayout;
   fontSize: number; // px
+  /** L59: hold the screen awake while a chapter is open (Screen Wake Lock). */
+  keepScreenOn: boolean;
 }
 
-export const DEFAULT_SETTINGS: ReaderSettings = { theme: "dark", layout: "scroll", fontSize: 19 };
+export const DEFAULT_SETTINGS: ReaderSettings = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false };
 export const FONT_MIN = 15;
 export const FONT_MAX = 28;
 
@@ -164,6 +166,7 @@ export function parseSettings(raw: string | null | undefined): ReaderSettings {
       fontSize: typeof v.fontSize === "number" && Number.isFinite(v.fontSize)
         ? Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(v.fontSize)))
         : DEFAULT_SETTINGS.fontSize,
+      keepScreenOn: v.keepScreenOn === true,
     };
   } catch {
     return DEFAULT_SETTINGS;

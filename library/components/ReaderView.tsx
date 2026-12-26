@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { keepScreenOn, wakeLockSupported, WAKE_MESSAGES, type WakeNavigator } from "@/lib/wakeLock";
 import { edgeTapDirection, TAP_CONTROLS } from "@/lib/edgeTap";
 import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKeys";
 import { bookmarkAction, highlightAction, noteAction, removeAction } from "@/app/works/[slug]/read/actions";
@@ -88,6 +89,26 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
       writeLocal(SETTINGS_KEY, JSON.stringify(next));
       return next;
     });
+
+  // L59: Keep the screen on (Screen Wake Lock) while a chapter is open, taken again when the tab is shown.
+  // The reader's own toggle says what happened; a saved choice taken on load stays quiet.
+  const wakeSay = useRef(false);
+  useEffect(() => {
+    if (!settings.keepScreenOn) return;
+    const say = wakeSay.current; wakeSay.current = false;
+    const keeper = keepScreenOn(navigator as unknown as WakeNavigator, document, (r) => {
+      if (r === "on") { if (say) setStatus(WAKE_MESSAGES.on); return; }
+      if (say) { setStatus(WAKE_MESSAGES[r]); updateSettings({ keepScreenOn: false }); }
+    });
+    return () => { void keeper.stop(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.keepScreenOn]);
+  const toggleScreenOn = () => {
+    if (!settings.keepScreenOn && !wakeLockSupported(navigator as unknown as WakeNavigator)) return setStatus(WAKE_MESSAGES.unsupported);
+    wakeSay.current = !settings.keepScreenOn;
+    if (settings.keepScreenOn) setStatus(WAKE_MESSAGES.off);
+    updateSettings({ keepScreenOn: !settings.keepScreenOn });
+  };
 
   // C190: library mode's live count for this book (the server's count, with this chapter as it stands now).
   const liveCount = (n: MarginNote[], h: Highlight[]) => bookAnnotations
@@ -408,6 +429,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
           <div role="group" aria-label="Page colour" className="flex gap-0.5">{themeBtn("dark", "Dark")}{themeBtn("sepia", "Sepia")}{themeBtn("light", "Light")}</div>
           <button type="button" className={`${btn} border border-sandstone/40 text-paper`} aria-pressed={paged}
             onClick={() => updateSettings({ layout: paged ? "scroll" : "paged" })}>{paged ? "Paged" : "Scroll"}</button>
+          <button type="button" data-screen-on className={`${btn} border border-sandstone/40 ${settings.keepScreenOn ? "bg-lamplight text-ink" : "text-paper"}`}
+            aria-pressed={settings.keepScreenOn} onClick={toggleScreenOn}>{settings.keepScreenOn ? "Screen kept on" : "Keep screen on"}</button>
           <div role="group" aria-label="Text size" className="flex items-center gap-0.5">
             <button type="button" className={`${btn} text-paper`} aria-label="Smaller text" disabled={settings.fontSize <= FONT_MIN}
               onClick={() => updateSettings({ fontSize: settings.fontSize - 1 })}>A−</button>

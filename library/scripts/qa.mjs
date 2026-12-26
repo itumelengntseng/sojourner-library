@@ -2113,6 +2113,61 @@ await axeCheck("375px reading room gate just returned");
   } else console.log("✓ Paged layout on a touch screen: a tap on the right edge turns forward and the left edge back; the middle and a mouse click don't");
 }
 
+// L59: Keep screen on takes the screen wake lock (a stand-in here), keeps the choice with the reader settings,
+// takes it again when the tab comes back, says so where the browser can't; nothing goes to the server
+{
+  const fake = () => { window.__wake = { req: 0, rel: 0, live: null }; window.__vis = "visible";
+    Object.defineProperty(document, "visibilityState", { get: () => window.__vis, configurable: true });
+    const wl = { request: async () => { window.__wake.req++; const t = new EventTarget();
+      t.release = async () => { if (t.done) return; t.done = true; window.__wake.rel++; t.dispatchEvent(new Event("release")); };
+      window.__wake.live = t; return t; } };
+    Object.defineProperty(Navigator.prototype, "wakeLock", { get: () => wl, configurable: true }); };
+  const wctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  await wctx.addInitScript(fake);
+  const wp = await wctx.newPage();
+  const sent = [];
+  wp.on("request", (r) => { if (/wake|screen/i.test(r.url() + (r.postData() ?? ""))) sent.push(r.url()); });
+  await wp.goto(`${BASE}/works/placeholder-work-one`);
+  await wp.getByRole("button", { name: "Borrow this work" }).click();
+  await wp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await wp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const sw = wp.locator("[data-screen-on]");
+  const before = [await sw.textContent(), await sw.getAttribute("aria-pressed")];
+  await sw.focus(); await wp.keyboard.press("Enter");
+  await wp.waitForFunction(() => window.__wake.req === 1);
+  await wp.getByText("The screen stays on while this chapter is open.").waitFor();
+  const on = [await sw.textContent(), await sw.getAttribute("aria-pressed"), await wp.evaluate(() => JSON.parse(localStorage.getItem("soj:reader-settings")).keepScreenOn)];
+  await wp.evaluate(axeSource);
+  const ax = await wp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
+  const wide = await wp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await wp.evaluate(() => { window.__vis = "hidden"; window.__wake.live.release(); document.dispatchEvent(new Event("visibilitychange"));
+    window.__vis = "visible"; document.dispatchEvent(new Event("visibilitychange")); });
+  await wp.waitForFunction(() => window.__wake.req === 2);
+  await wp.reload({ waitUntil: "networkidle" });
+  await wp.waitForFunction(() => window.__wake.req === 1);
+  const kept = [await sw.textContent(), await sw.getAttribute("aria-pressed")];
+  await sw.click();
+  await wp.waitForFunction(() => window.__wake.rel === 1);
+  const off = [await sw.textContent(), await wp.evaluate(() => JSON.parse(localStorage.getItem("soj:reader-settings")).keepScreenOn)];
+  await wctx.close();
+  const nctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  await nctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "wakeLock", { get: () => undefined, configurable: true }));
+  const np = await nctx.newPage();
+  await np.goto(`${BASE}/works/placeholder-work-one`);
+  await np.getByRole("button", { name: "Borrow this work" }).click();
+  await np.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await np.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  await np.locator("[data-screen-on]").click();
+  const cant = await np.getByText("This browser can't keep the screen on.").count();
+  const cantPressed = await np.locator("[data-screen-on]").getAttribute("aria-pressed");
+  await nctx.close();
+  const good = JSON.stringify(before) === JSON.stringify(["Keep screen on", "false"]) && JSON.stringify(on) === JSON.stringify(["Screen kept on", "true", true])
+    && !ax.length && wide <= 0 && JSON.stringify(kept) === JSON.stringify(["Screen kept on", "true"])
+    && JSON.stringify(off) === JSON.stringify(["Keep screen on", false]) && !sent.length && cant === 1 && cantPressed === "false";
+  if (!good) { failures++; console.log(`✗ Keep screen on: ${JSON.stringify({ before, on, ax, wide, kept, off, sent, cant, cantPressed })}`); }
+  else console.log("✓ Keep screen on: takes the wake lock, again on coming back to the tab, kept with the reader settings, says so where the browser can't (axe clean at 375px, nothing sent)");
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} problem(s)` : "\nAll clear");
 process.exit(failures ? 1 : 0);
