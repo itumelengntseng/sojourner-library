@@ -11,7 +11,7 @@ import { actionForKey, shortcutsFor, type ReaderKeyAction } from "@/lib/readerKe
 import { bookmarkAction, highlightAction, noteAction, removeAction } from "@/app/works/[slug]/read/actions";
 import {
   bookmarkOffset, cleanNote, DEFAULT_SETTINGS, LINE_HEIGHT, LINE_SPACING_NAME, nextLineSpacing, FONT_MAX, FONT_MIN, HIGHLIGHT_CLASSES, HIGHLIGHT_COLOURS,
-  normaliseSelection, notesByParagraph, paragraphAtWord, parseSettings, resetPlan, RESET_UNDO_MS, segmentParagraph, splitParagraphs,
+  normaliseSelection, notesByParagraph, paragraphAtWord, parseSettings, resetPlan, RESET_UNDO_MS, nextTextWidth, TEXT_WIDTH_NAME, TEXT_WIDTH_REM, segmentParagraph, splitParagraphs,
   FOCUS_RING, THEME_CLASSES, type Highlight, type HighlightColour, type MarginNote, type ReaderSettings,
 } from "@/lib/reader";
 import type { ReadingData } from "@/lib/readingRoom";
@@ -249,6 +249,15 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     resetBtn.current?.focus();
   };
 
+  // L65: text width on a wide screen; the reader stays on the paragraph they were reading as the text reflows.
+  const changeTextWidth = () => {
+    const keep = currentParagraph()?.index ?? null;
+    const next = nextTextWidth(settings.textWidth);
+    updateSettings({ textWidth: next });
+    setStatus(`Text width: ${TEXT_WIDTH_NAME[next]}`);
+    if (keep !== null) requestAnimationFrame(() => requestAnimationFrame(() => showParagraph(keep, false)));
+  };
+
   // L61: Full screen (not kept; offered only where the browser can). In the Paged layout the reader stays on the
   // paragraph they were reading as the pages take the new height.
   const [canFull, setCanFull] = useState(false);
@@ -422,7 +431,7 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
     window.addEventListener("resize", refit);
     return () => window.removeEventListener("resize", refit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.fontSize, settings.lineSpacing, settings.layout, measureRuler]);
+  }, [settings.fontSize, settings.lineSpacing, settings.layout, settings.textWidth, measureRuler]);
   const rulerAtRef = useRef(-1);
   rulerAtRef.current = rulerAt;
   const onRulerClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -584,6 +593,8 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
               onClick={toggleRuler}>{settings.ruler ? "Ruler on" : "Reading ruler"}</button>
             <button type="button" data-line-spacing className={`${btn} border border-sandstone/40 text-paper`}
               onClick={changeLineSpacing}>Lines: {LINE_SPACING_NAME[settings.lineSpacing]}</button>
+            <button type="button" data-text-width className={`${btn} hidden border border-sandstone/40 text-paper sm:inline-block`}
+              onClick={changeTextWidth}>Width: {TEXT_WIDTH_NAME[settings.textWidth]}</button>
             <div role="group" aria-label="Text size" className="flex items-center gap-0.5">
               <button type="button" className={`${btn} text-paper`} aria-label="Smaller text" disabled={settings.fontSize <= FONT_MIN}
                 onClick={() => updateSettings({ fontSize: settings.fontSize - 1 })}>A−</button>
@@ -624,7 +635,7 @@ export function ReaderView({ slug, data, wpm, minutesPerDay, readPositions = [],
         )}
       </header>
 
-      <main id="main" data-ring="" style={{ ["--ring" as string]: FOCUS_RING[settings.theme] }} className="mx-auto max-w-3xl px-5 pb-24 pt-8">
+      <main id="main" data-ring="" style={{ ["--ring" as string]: FOCUS_RING[settings.theme], maxWidth: `${TEXT_WIDTH_REM[settings.textWidth]}rem` }} className="mx-auto max-w-3xl px-5 pb-24 pt-8">
         {!proof && <DueWithinHour slug={slug} dueAt={data.dueAt} renewalsLeft={data.renewalsLeft} />}
         {/* C147: a fresh loan, not yet bookmarked — when it was taken out and when it's due. */}
         {!proof && <JustBorrowedLine borrowedAt={data.borrowedAt} dueAt={data.dueAt} hasBookmark={!!data.bookmark} />}

@@ -4,7 +4,7 @@ import { countWords } from "@/lib/engine/readingTime";
 import {
   bookmarkOffset, cleanNote, locateBookmark, normaliseSelection, notesByParagraph, paragraphAtWord,
   parseSettings, nextLineSpacing, LINE_HEIGHT, segmentParagraph, splitParagraphs, wordsBeforeChapter, DEFAULT_SETTINGS, FONT_MAX,
-  resetPlan, sameSettings, RESET_UNDO_MS,
+  resetPlan, sameSettings, RESET_UNDO_MS, nextTextWidth, TEXT_WIDTH_REM,
 } from "@/lib/reader";
 
 const body = "First line here.\n\n  Second para\nstill second.\n\n\nThird one.";
@@ -89,7 +89,7 @@ describe("reader settings", () => {
   });
   it("keeps valid choices and clamps the font size", () => {
     expect(parseSettings(JSON.stringify({ theme: "sepia", layout: "paged", fontSize: 99 })))
-      .toEqual({ theme: "sepia", layout: "paged", fontSize: FONT_MAX, keepScreenOn: false, lineSpacing: "standard", ruler: false });
+      .toEqual({ theme: "sepia", layout: "paged", fontSize: FONT_MAX, keepScreenOn: false, lineSpacing: "standard", ruler: false, textWidth: "standard" });
     expect(parseSettings(JSON.stringify({ keepScreenOn: true })).keepScreenOn).toBe(true);
     expect(parseSettings(JSON.stringify({ keepScreenOn: "yes" })).keepScreenOn).toBe(false);
     expect(parseSettings(JSON.stringify({ theme: "neon" })).theme).toBe("dark");
@@ -126,7 +126,7 @@ describe("L64: Reset reading settings", () => {
     expect(resetPlan({ ...DEFAULT_SETTINGS }).message).toMatch(/already/);
   });
   it("a single changed setting is enough to reset", () => {
-    for (const patch of [{ theme: "sepia" }, { layout: "paged" }, { fontSize: 20 }, { keepScreenOn: true }, { lineSpacing: "close" }, { ruler: true }] as const) {
+    for (const patch of [{ theme: "sepia" }, { layout: "paged" }, { fontSize: 20 }, { keepScreenOn: true }, { lineSpacing: "close" }, { ruler: true }, { textWidth: "wide" }] as const) {
       expect(resetPlan({ ...DEFAULT_SETTINGS, ...patch }).undo).not.toBeNull();
     }
   });
@@ -134,5 +134,24 @@ describe("L64: Reset reading settings", () => {
     expect(sameSettings(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS })).toBe(true);
     expect(sameSettings(DEFAULT_SETTINGS, changed)).toBe(false);
     expect(parseSettings(JSON.stringify(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("L65: text width", () => {
+  it("steps Narrow → Standard → Wide and round again", () => {
+    expect(nextTextWidth("narrow")).toBe("standard");
+    expect(nextTextWidth("standard")).toBe("wide");
+    expect(nextTextWidth("wide")).toBe("narrow");
+  });
+  it("keeps Standard at the room's long-standing width, Narrow narrower and Wide wider", () => {
+    expect(TEXT_WIDTH_REM.standard).toBe(48);
+    expect(TEXT_WIDTH_REM.narrow).toBeLessThan(48);
+    expect(TEXT_WIDTH_REM.wide).toBeGreaterThan(48);
+  });
+  it("is kept with the settings, and anything else reads as Standard", () => {
+    expect(parseSettings(JSON.stringify({ textWidth: "wide" })).textWidth).toBe("wide");
+    expect(parseSettings(JSON.stringify({ textWidth: "narrow" })).textWidth).toBe("narrow");
+    expect(parseSettings(JSON.stringify({ textWidth: "huge" })).textWidth).toBe("standard");
+    expect(parseSettings(null).textWidth).toBe("standard");
   });
 });

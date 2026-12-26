@@ -155,6 +155,17 @@ export interface ReaderSettings {
   lineSpacing: LineSpacing;
   /** L62: the reading ruler behind the line tapped or clicked. */
   ruler: boolean;
+  /** L65: how wide the text runs on a wide screen (the line length); a phone's text is the screen's width. */
+  textWidth: TextWidth;
+}
+
+export type TextWidth = "narrow" | "standard" | "wide";
+export const TEXT_WIDTHS: TextWidth[] = ["narrow", "standard", "wide"];
+/** The reading column's widest, in rem (Standard is the room's long-standing max-w-3xl), and its name on the button. */
+export const TEXT_WIDTH_REM: Record<TextWidth, number> = { narrow: 36, standard: 48, wide: 64 };
+export const TEXT_WIDTH_NAME: Record<TextWidth, string> = { narrow: "Narrow", standard: "Standard", wide: "Wide" };
+export function nextTextWidth(w: TextWidth): TextWidth {
+  return TEXT_WIDTHS[(TEXT_WIDTHS.indexOf(w) + 1) % TEXT_WIDTHS.length];
 }
 
 export type LineSpacing = "close" | "standard" | "open";
@@ -166,7 +177,7 @@ export function nextLineSpacing(s: LineSpacing): LineSpacing {
   return LINE_SPACINGS[(LINE_SPACINGS.indexOf(s) + 1) % LINE_SPACINGS.length];
 }
 
-export const DEFAULT_SETTINGS: ReaderSettings = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false, lineSpacing: "standard", ruler: false };
+export const DEFAULT_SETTINGS: ReaderSettings = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false, lineSpacing: "standard", ruler: false, textWidth: "standard" };
 export const FONT_MIN = 15;
 export const FONT_MAX = 28;
 
@@ -182,6 +193,7 @@ export function parseSettings(raw: string | null | undefined): ReaderSettings {
       keepScreenOn: v.keepScreenOn === true,
       lineSpacing: v.lineSpacing === "close" || v.lineSpacing === "open" ? v.lineSpacing : "standard",
       ruler: v.ruler === true,
+      textWidth: v.textWidth === "narrow" || v.textWidth === "wide" ? v.textWidth : "standard",
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -190,7 +202,7 @@ export function parseSettings(raw: string | null | undefined): ReaderSettings {
 
 // L64: "Reset reading settings" puts every setting back to DEFAULT_SETTINGS in one tap, with an Undo for a few seconds.
 export const RESET_UNDO_MS = 8000;
-const SETTING_KEYS: (keyof ReaderSettings)[] = ["theme", "layout", "fontSize", "keepScreenOn", "lineSpacing", "ruler"];
+const SETTING_KEYS: (keyof ReaderSettings)[] = ["theme", "layout", "fontSize", "keepScreenOn", "lineSpacing", "ruler", "textWidth"];
 /** True when two settings agree on every field. */
 export function sameSettings(a: ReaderSettings, b: ReaderSettings): boolean {
   return SETTING_KEYS.every((k) => a[k] === b[k]);

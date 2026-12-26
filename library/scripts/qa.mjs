@@ -2348,7 +2348,7 @@ const openSettings = async (pg) => { const t = pg.locator("[data-settings-toggle
 // kept in this browser only (no request goes to the server)
 {
   const rctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
-  const changed = { theme: "light", layout: "paged", fontSize: 24, keepScreenOn: false, lineSpacing: "open", ruler: true };
+  const changed = { theme: "light", layout: "paged", fontSize: 24, keepScreenOn: false, lineSpacing: "open", ruler: true, textWidth: "wide" };
   await rctx.addInitScript((c) => { if (!sessionStorage.getItem("qa64")) { sessionStorage.setItem("qa64", "1"); localStorage.setItem("soj:reader-settings", JSON.stringify(c)); } }, changed);
   const rp = await rctx.newPage();
   await rp.goto(`${BASE}/works/placeholder-work-one`);
@@ -2378,12 +2378,43 @@ const openSettings = async (pg) => { const t = pg.locator("[data-settings-toggle
   await rp.reload({ waitUntil: "networkidle" });
   const afterReload = await kept();
   await rctx.close();
-  const def = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false, lineSpacing: "standard", ruler: false };
+  const def = { theme: "dark", layout: "scroll", fontSize: 19, keepScreenOn: false, lineSpacing: "standard", ruler: false, textWidth: "standard" };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (!same(before, changed) || !same(afterReset, def) || !/Undo within 8 seconds/.test(said) || !focusStays || looksDefault[0] !== "Lines: Standard" || looksDefault[1] !== "Reading ruler"
     || ax.length || !same(afterUndo, changed) || !undoGone || !expired || !same(afterReload, def) || posts.length) {
     failures++; console.log(`✗ Reset reading settings: ${JSON.stringify({ before, afterReset, said, focusStays, looksDefault, ax, afterUndo, undoGone, expired, afterReload, posts })}`);
   } else console.log("✓ Reset reading settings: one tap back to the defaults, Undo restores them for 8 seconds, focus stays on the button; nothing sent to the server (axe clean at 375px)");
+}
+
+// L65: Width (the text's line length) on a wide screen: Standard → Wide → Narrow, kept with the reader settings;
+// not shown on a phone, where the text is the screen's width
+{
+  const wctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const wp = await wctx.newPage();
+  await wp.goto(`${BASE}/works/placeholder-work-one`);
+  await wp.getByRole("button", { name: "Borrow this work" }).click();
+  await wp.getByRole("link", { name: /^Start reading/ }).waitFor();
+  await wp.goto(`${BASE}/works/placeholder-work-one/read?ch=1`, { waitUntil: "networkidle" });
+  const mainW = () => wp.evaluate(() => Math.round(document.querySelector("main#main").getBoundingClientRect().width));
+  const btnW = wp.locator("[data-text-width]");
+  const w0 = await mainW();
+  await btnW.focus(); await wp.keyboard.press("Enter");
+  const w1 = await mainW(); const label1 = await btnW.innerText();
+  await btnW.click();
+  const w2 = await mainW();
+  await wp.reload({ waitUntil: "networkidle" });
+  const w3 = await mainW();
+  const keptW = await wp.evaluate(() => JSON.parse(localStorage.getItem("soj:reader-settings") || "{}").textWidth);
+  await wp.evaluate(axeSource);
+  const ax = await wp.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => v.id));
+  await wp.setViewportSize({ width: 375, height: 900 });
+  await openSettings(wp);
+  const phoneHidden = !(await btnW.isVisible());
+  const wide = await wp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await wctx.close();
+  if (w0 !== 768 || w1 !== 1024 || !/Wide/i.test(label1) || w2 !== 576 || w3 !== 576 || keptW !== "narrow" || ax.length || !phoneHidden || wide > 0) {
+    failures++; console.log(`✗ Text width: ${JSON.stringify({ w0, w1, label1, w2, w3, keptW, ax, phoneHidden, wide })}`);
+  } else console.log(`✓ Text width on a wide screen: Standard ${w0}px → Wide ${w1}px → Narrow ${w2}px, kept after a reload; not shown on a phone (axe clean, no sideways scroll)`);
 }
 
 await browser.close();
