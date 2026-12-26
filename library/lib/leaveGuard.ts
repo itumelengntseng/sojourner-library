@@ -25,6 +25,17 @@ export function kitSignature(k: PitchKit): string {
   return kitFormSignature((n) => form[n]);
 }
 
+/** L57: a text editor (the glossary) has changes when its text, tidied, differs from what was last saved. */
+export function textChanged(current: string, saved: string): boolean {
+  return tidy(current) !== tidy(saved);
+}
+
+/** L57: "Shelve a manuscript" has unsaved work when its box holds text that hasn't just been shelved; an empty box (untouched or cleared) has none. */
+export function manuscriptUnsaved(md: string, shelved: string): boolean {
+  const t = tidy(md);
+  return t !== "" && t !== tidy(shelved);
+}
+
 /** While `dirty`, leaving the page asks first (the browser words the question; the page can't). */
 export function useLeaveGuard(dirty: boolean) {
   useEffect(() => {

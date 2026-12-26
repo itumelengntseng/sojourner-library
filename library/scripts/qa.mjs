@@ -401,6 +401,37 @@ await page.setViewportSize({ width: 375, height: 900 });
   } else console.log(`✓ The kit and atlas editors say "Unsaved changes" and ask before the page is left; untouched or undone, they let it go (axe clean at 375px)`);
 }
 
+// L57: "Shelve a manuscript" says "Unsaved changes" for text not yet shelved and asks before the page is left;
+// untouched or cleared, it lets the page go
+{
+  const asked = [];
+  const onDialog = async (d) => { asked.push(d.type()); await d.accept().catch(() => {}); };
+  page.on("dialog", onDialog);
+  await page.goto(`${BASE}/writers-room`, { waitUntil: "networkidle" });
+  const box = page.locator("section[aria-labelledby='import']");
+  const before = await box.locator("[data-unsaved]").count();
+  const md = "# QA Placeholder Shelving\n\n## Placeholder chapter\n\nPlaceholder text, never shelved.";
+  await box.locator("textarea[name=manuscript]").fill(md);
+  await box.locator("[data-unsaved]").waitFor({ timeout: 5000 }).catch(() => {});
+  const note = await box.locator("[data-unsaved]").innerText().catch(() => "");
+  await page.evaluate(axeSource);
+  const mAxe = (await page.evaluate(async () => await axe.run({ include: [["section[aria-labelledby='import']"]] }, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] }))).violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  await box.getByRole("button", { name: "Clear the box" }).click().catch(() => {});
+  const cleared = (await box.locator("textarea[name=manuscript]").inputValue().catch(() => "x")) === "" && (await box.locator("[data-unsaved]").count()) === 0;
+  await page.goto(`${BASE}/writers-room/atlas`, { waitUntil: "networkidle" }).catch(() => {});
+  const askedCleared = asked.length;
+  await page.goto(`${BASE}/writers-room`, { waitUntil: "networkidle" });
+  await page.locator("section[aria-labelledby='import'] textarea[name=manuscript]").fill(md);
+  await page.locator("section[aria-labelledby='import'] [data-unsaved]").waitFor({ timeout: 5000 }).catch(() => {});
+  await page.goto(`${BASE}/writers-room/atlas`, { waitUntil: "networkidle" }).catch(() => {});
+  await page.goto(`${BASE}/writers-room`, { waitUntil: "networkidle" }).catch(() => {});
+  page.off("dialog", onDialog);
+  if (before !== 0 || note !== "Unsaved changes (this preview can't save them)" || !cleared || askedCleared !== 0
+    || asked.length !== 1 || asked[0] !== "beforeunload" || mAxe.length) {
+    failures++; console.log(`✗ Shelve a manuscript, unsaved: before ${before}, note "${note}", cleared ${cleared}, asked ${JSON.stringify(asked)} (${askedCleared} after clearing), axe ${mAxe.map((v) => v.id)}`);
+  } else console.log(`✓ "Shelve a manuscript" says "Unsaved changes" and asks before the page is left; untouched or cleared, it lets the page go (axe clean at 375px)`);
+}
+
 // QA5: the re-import preview with a title already on the shelves, the glance tiles, the
 // end-of-chapter card on the last chapter, and "Recently returned" on the card.
 for (const width of WIDTHS) {

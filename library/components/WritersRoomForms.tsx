@@ -4,6 +4,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { archiveAction, descriptionAction, glossaryAction, hallAction, importAction, inviteAction, revokeAction, workSettingsAction, type RoomState } from "@/app/writers-room/actions";
 import { formatDuration, minutesFor, DEFAULT_WPM } from "@/lib/engine/readingTime";
 import { glossaryText, parseGlossary, GLOSSARY_MAX_WORDS } from "@/lib/glossary";
+import { manuscriptUnsaved, textChanged, useLeaveGuard } from "@/lib/leaveGuard";
 import { importPlan, parseManuscript, PLAN_LABEL, planSummary, slugify, type PlanStatus, type ShelvedWork } from "@/lib/manuscript";
 import { IMPORT_EVENT } from "@/lib/backupCheck";
 
@@ -35,6 +36,15 @@ export function ManuscriptImport({ canSave, shelf = {}, initialTitle = "" }: { c
   const parsed = useMemo(() => parseManuscript(md), [md]);
   const shownTitle = title || parsed.title || "";
   const plan = useMemo(() => importPlan(parsed, shownTitle ? shelf[slugify(shownTitle)] : undefined), [parsed, shownTitle, shelf]);
+  // L57: text in the box not yet shelved is named beside Save, and leaving the page asks first; Clear empties the box
+  const [shelved, setShelved] = useState("");
+  const lastMd = useRef(md);
+  lastMd.current = md;
+  useEffect(() => { if (state.ok) setShelved(lastMd.current); }, [state]);
+  const dirty = manuscriptUnsaved(md, shelved);
+  useLeaveGuard(dirty);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const clear = () => { setMd(""); setTitle(initialTitle); if (fileInput.current) fileInput.current.value = ""; area.current?.focus(); };
 
   const loadFile = async (f: File | undefined) => {
     if (!f) return;
@@ -72,7 +82,7 @@ export function ManuscriptImport({ canSave, shelf = {}, initialTitle = "" }: { c
           </select>
         </label>
         <label className="flex flex-col gap-1 font-sans text-xs uppercase tracking-wider text-sandstone">Markdown file
-          <input type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={(e) => loadFile(e.target.files?.[0])} className="font-sans text-sm text-paper file:mr-3 file:rounded file:border-0 file:bg-timber file:px-3 file:py-1.5 file:text-paper" />
+          <input ref={fileInput} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={(e) => loadFile(e.target.files?.[0])} className="font-sans text-sm text-paper file:mr-3 file:rounded file:border-0 file:bg-timber file:px-3 file:py-1.5 file:text-paper" />
         </label>
       </div>
       <label className="flex flex-col gap-1 font-sans text-xs uppercase tracking-wider text-sandstone">Or paste the manuscript
@@ -103,6 +113,8 @@ export function ManuscriptImport({ canSave, shelf = {}, initialTitle = "" }: { c
         <button type="submit" disabled={!canSave || pending || parsed.chapters.length === 0} className={button}>
           {pending ? "Shelving…" : "Save to the library"}
         </button>
+        {md !== "" && !pending && <button type="button" onClick={clear} className="font-sans text-sm text-sandstone underline underline-offset-2 hover:text-lamplight">Clear the box</button>}
+        {dirty && !pending && <span data-unsaved className="font-sans text-xs text-ember">Unsaved changes{canSave ? "" : " (this preview can't save them)"}</span>}
         {!canSave && <span className="font-sans text-xs text-sandstone">Preview only — saving starts once the library is connected.</span>}
       </div>
       <Status s={state} />
@@ -165,6 +177,14 @@ export function GlossaryForm({ id, title, glossary }: { id: string; title: strin
   const [text, setText] = useState(saved);
   const check = useMemo(() => parseGlossary(text), [text]);
   const n = Object.keys(check.words).length;
+  // L57: changes not yet saved are named beside Save, and leaving the page asks first
+  const [kept, setKept] = useState(saved);
+  useEffect(() => { setKept(saved); }, [saved]);
+  const lastText = useRef(text);
+  lastText.current = text;
+  useEffect(() => { if (state.ok) setKept(lastText.current); }, [state]);
+  const dirty = textChanged(text, kept);
+  useLeaveGuard(dirty);
   return (
     <details className="font-sans text-xs">
       <summary className="cursor-pointer text-lamplight underline underline-offset-2">Glossary{Object.keys(glossary).length ? ` (${Object.keys(glossary).length})` : ""}<span className="sr-only"> of {title}</span></summary>
@@ -175,8 +195,9 @@ export function GlossaryForm({ id, title, glossary }: { id: string; title: strin
         <textarea id={`g-${id}`} name="glossary" rows={5} value={text} onChange={(e) => setText(e.target.value)} className={field} spellCheck={false} />
         {!check.ok && <ul className="text-ember">{check.errors.slice(0, 3).map((e) => <li key={e}>{e}</li>)}</ul>}
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" disabled={pending || !check.ok || text.trim() === saved.trim()} className="rounded border border-lamplight/60 px-2 py-1 text-lamplight hover:bg-lamplight hover:text-ink disabled:opacity-50">Save glossary</button>
+          <button type="submit" disabled={pending || !check.ok || !dirty} className="rounded border border-lamplight/60 px-2 py-1 text-lamplight hover:bg-lamplight hover:text-ink disabled:opacity-50">Save glossary</button>
           <span className="text-sandstone">{n}/{GLOSSARY_MAX_WORDS} words</span>
+          {dirty && !pending && <span data-unsaved className="text-ember">Unsaved changes</span>}
           {state.message && <span role="status" className={state.ok ? "text-lamplight" : "text-ember"}>{state.message}</span>}
         </div>
       </form>

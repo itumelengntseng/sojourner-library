@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { kitFormSignature, kitSignature } from "@/lib/leaveGuard";
+import { kitFormSignature, kitSignature, manuscriptUnsaved, textChanged } from "@/lib/leaveGuard";
 import { PITCHES } from "@/content/pitches";
 
 const k = PITCHES[0];
@@ -31,5 +31,28 @@ describe("L56: the editors know when there are changes not yet saved", () => {
       expect(src).toContain("useLeaveGuard(dirty)");
       expect(src).toContain("Unsaved changes");
     }
+  });
+});
+
+describe("L57: the glossary and Shelve a manuscript know when there is work not yet saved", () => {
+  it("the glossary changes only when its text does, not its line endings or edges", () => {
+    expect(textChanged("word = meaning", "word = meaning")).toBe(false);
+    expect(textChanged("  word = meaning\r\n", "word = meaning")).toBe(false);
+    expect(textChanged("word = another", "word = meaning")).toBe(true);
+    expect(textChanged("", "word = meaning")).toBe(true);
+  });
+  it("an empty manuscript box (untouched or cleared) or one just shelved asks nothing; new text does", () => {
+    expect(manuscriptUnsaved("", "")).toBe(false);
+    expect(manuscriptUnsaved("  \n", "")).toBe(false);
+    expect(manuscriptUnsaved("# Title\n\n## One\n\nText", "")).toBe(true);
+    expect(manuscriptUnsaved("# Title\n\n## One\n\nText", "# Title\n\n## One\n\nText\n")).toBe(false);
+    expect(manuscriptUnsaved("# Title\n\n## One\n\nMore", "# Title\n\n## One\n\nText")).toBe(true);
+  });
+  it("both forms say Unsaved changes and guard leaving; Shelve a manuscript can be cleared", () => {
+    const src = readFileSync("components/WritersRoomForms.tsx", "utf8");
+    expect(src.match(/useLeaveGuard\(dirty\)/g)?.length).toBe(2);
+    expect(src.match(/data-unsaved/g)?.length).toBe(2);
+    expect(src).toContain("Clear the box");
+    expect(src).not.toMatch(/localStorage|sessionStorage/);
   });
 });
