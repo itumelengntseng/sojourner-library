@@ -322,9 +322,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA131 (done run 52) QA pass across both houses after CL96 and L57.
 
 ### Proposals, run 64 (26 Dec; each adds something a reader or Itu can use)
-- [ ] CL97 On a phone or tablet, tapping the right edge of the reading page turns to the next page and the left edge back, as in any e-reader, so a reader holding the phone in one hand needn't reach for the buttons at the foot. Not on a marked word, a link or a button, not while quoting or with text selected, and not with a mouse (the buttons and arrow keys stay). Counts as a turn by hand (lets go of CL96's "Back to page N"). Acceptance: every visitor; nothing stored; the gate unchanged; tests with a touch screen.
-- [ ] L58 The Library's reading room, in the Paged layout, turns a page when Itu taps the right or left edge of the text on a phone or tablet (not on a highlight, note, link or button, not with text selected, not with a mouse). Acceptance: every reader; nothing stored; unit tests; QA step with a touch screen.
-- [ ] QA132 QA pass across both houses after CL97 and L58.
+- [x] CL97 (done run 52) On a phone or tablet, tapping the right edge of the reading page turns to the next page and the left edge back, as in any e-reader, so a reader holding the phone in one hand needn't reach for the buttons at the foot. Not on a marked word, a link or a button, not while quoting or with text selected, and not with a mouse (the buttons and arrow keys stay). Counts as a turn by hand (lets go of CL96's "Back to page N"). Acceptance: every visitor; nothing stored; the gate unchanged; tests with a touch screen.
+- [x] L58 (done run 52) The Library's reading room, in the Paged layout, turns a page when Itu taps the right or left edge of the text on a phone or tablet (not on a highlight, note, link or button, not with text selected, not with a mouse). Acceptance: every reader; nothing stored; unit tests; QA step with a touch screen.
+- [x] QA132 (done run 52) QA pass across both houses after CL97 and L58.
+
+### Proposals, run 65 (26 Dec; each adds something a reader or Itu can use)
+- [ ] CL98 "Keep the screen on" on the reading page: a reader on a phone switches it on and the screen doesn't dim or lock mid-page while the page is open (the browser's Screen Wake Lock), taken again when they come back to the tab; off by default, the choice kept in this browser like the paper colour; where the browser can't, the switch says so and stays off. Acceptance: every visitor; nothing sent to the room; keyboard reachable, axe clean at 375px; tests.
+- [ ] L59 The Library's reading room gets the same "Keep the screen on" in its settings (kept with the other reader settings in this browser), so a long chapter on a phone doesn't go dark. Acceptance: every reader; nothing stored on the server; unit tests; QA step.
+- [ ] QA133 QA pass across both houses after CL98 and L59.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
