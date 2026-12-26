@@ -243,6 +243,17 @@ if (page === "reader") {
   setSize(size, false);
   $("#smaller").onclick = () => setSize(size - 1, true);
   $("#larger").onclick = () => setSize(size + 1, true);
+  // CL99: line spacing in three steps, kept in this browser like the paper colour. Spacing only changes the look:
+  // the room cuts the pages, so the page count and the gate are the same at every step.
+  const SPACINGS = {close: [1.5, ".7em", "Close"], standard: [1.68, ".85em", "Standard"], open: [2.0, "1.15em", "Open"]};
+  const spacingOrder = ["close", "standard", "open"];
+  let spacing = spacingOrder.includes(store("spacing")) ? store("spacing") : "standard";
+  const setSpacing = (k, say) => { spacing = k; store("spacing", k); const [lh, gap, name] = SPACINGS[k];
+    $("#text").style.setProperty("--lh", String(lh)); $("#text").style.setProperty("--pgap", gap);
+    $("#spacing").textContent = `Lines: ${name}`; $("#spacing").setAttribute("aria-label", `Lines: ${name}. Change line spacing`);
+    if (say) $("#size").textContent = `Line spacing: ${name}`; };
+  setSpacing(spacing, false);
+  $("#spacing").onclick = () => setSpacing(spacingOrder[(spacingOrder.indexOf(spacing) + 1) % 3], true);
   // CL98: "Keep the screen on": the browser's Screen Wake Lock, so a phone doesn't dim or lock mid-page.
   // Off by default; the choice is kept in this browser like the paper colour and never sent to the room.
   // The lock goes when the tab is hidden (the browser lets go of it) and is taken again on coming back.

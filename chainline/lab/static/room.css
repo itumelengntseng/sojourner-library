@@ -83,8 +83,8 @@ body.reading.night{background:#141414;color:#d8d2c4}
 .reader .meta{display:flex;justify-content:space-between;gap:12px;font:400 13px/1.35 Literata,Georgia,serif;padding:14px 0 6px;opacity:.8}
 .reader .meta a{text-decoration:none}
 .reader .running{font:italic 400 15px/1.4 Literata,Georgia,serif;opacity:.75;margin:10px 0 22px}
-.text{font-family:RoomSession,Literata,Georgia,serif;font-size:var(--size,19px);overflow-wrap:break-word;line-height:1.68;font-kerning:normal;font-feature-settings:"liga","kern"}
-.text p{margin:0 0 .85em}
+.text{font-family:RoomSession,Literata,Georgia,serif;font-size:var(--size,19px);overflow-wrap:break-word;line-height:var(--lh,1.68);font-kerning:normal;font-feature-settings:"liga","kern"}
+.text p{margin:0 0 var(--pgap,.85em)}
 .text p.break{text-align:center;opacity:.6}
 .chlines{position:fixed;inset:0;pointer-events:none;opacity:.07}
 .night .chlines{opacity:.06;filter:invert(1)}

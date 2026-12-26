@@ -145,6 +145,31 @@ def pages_check(base, slug, b_pages):
         check("the reader sets the text size (16–26px); it's kept, with no sideways scroll at the largest",
               (base_fs, big, kept, small) == ("19px", "26px", "26px", "16px") and top_off and bottom_off and wide_big <= 0 and fs() == "19px",
               f"{base_fs} {big} {kept} {small} {wide_big}px over")
+        # CL99: line spacing in three steps (Close, Standard, Open), kept in this browser; the page count stays
+        lh = lambda: pg.evaluate("(() => { const p = document.querySelector('.text p'); return Math.round(parseFloat(getComputedStyle(p).lineHeight) / parseFloat(getComputedStyle(p).fontSize) * 100) / 100; })()")
+        sp_where = pg.inner_text("#where")
+        sp_base = (pg.inner_text("#spacing"), lh())
+        pg.focus("#spacing"); pg.keyboard.press("Enter")
+        sp_open = (pg.inner_text("#spacing"), lh(), pg.inner_text("#size"), pg.get_attribute("#spacing", "aria-label"))
+        for _ in range(3):
+            pg.click("#larger")
+        sp_wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        sp_axe = pg.evaluate("""async () => (await axe.run('main', {runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa']})).violations.map(v => v.id)""")
+        pg.reload(wait_until="networkidle")
+        pg.wait_for_selector(".text p:nth-child(2)")
+        pg.add_script_tag(content=axe)
+        sp_kept = (pg.inner_text("#spacing"), lh(), pg.inner_text("#where"), pg.evaluate("localStorage.getItem('spacing')"))
+        pg.click("#spacing")
+        sp_close = (pg.inner_text("#spacing"), lh())
+        pg.click("#spacing")
+        for _ in range(4):
+            pg.click("#smaller")
+        pg.click("#larger")
+        check("the reader sets line spacing (Close, Standard, Open); it's kept in this browser, the page count stays, no sideways scroll at Open with the largest text (axe clean)",
+              sp_base == ("Lines: Standard", 1.68) and sp_open == ("Lines: Open", 2.0, "Line spacing: Open", "Lines: Open. Change line spacing")
+              and sp_wide <= 0 and not sp_axe and sp_kept == ("Lines: Open", 2.0, sp_where, "open")
+              and sp_close == ("Lines: Close", 1.5) and pg.inner_text("#spacing") == "Lines: Standard" and fs() == "19px",
+              f"{sp_base} {sp_open} {sp_wide} {sp_axe} {sp_kept} {sp_where!r} {sp_close}")
         if pg.query_selector(".text .gl"):
             pg.click(".text .gl")
             opened = pg.is_visible("#glossbox") and pg.evaluate("document.activeElement.id") == "gclose"
