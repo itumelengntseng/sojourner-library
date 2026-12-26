@@ -254,6 +254,18 @@ if (page === "reader") {
     if (say) $("#size").textContent = `Line spacing: ${name}`; };
   setSpacing(spacing, false);
   $("#spacing").onclick = () => setSpacing(spacingOrder[(spacingOrder.indexOf(spacing) + 1) % 3], true);
+  // CL100: Full screen hides the browser's address bar and tabs, so a phone shows only the page. Not kept between
+  // visits (a browser asks for a tap each time); not shown where the browser can't (iPhone Safari).
+  const full = $("#full"), canFull = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+  const drawFull = () => { const on = !!document.fullscreenElement; full.textContent = on ? "Leave full screen" : "Full screen"; };
+  if (canFull) {
+    full.hidden = false; drawFull();
+    full.onclick = async () => {
+      try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen({navigationUI: "hide"}); }
+      catch (e) { $("#wakemsg").textContent = "This browser won't go full screen just now."; }
+    };
+    document.addEventListener("fullscreenchange", () => { drawFull(); full.focus(); });
+  }
   // CL98: "Keep the screen on": the browser's Screen Wake Lock, so a phone doesn't dim or lock mid-page.
   // Off by default; the choice is kept in this browser like the paper colour and never sent to the room.
   // The lock goes when the tab is hidden (the browser lets go of it) and is taken again on coming back.

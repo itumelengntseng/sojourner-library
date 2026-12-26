@@ -319,6 +319,38 @@ def pages_check(base, slug, b_pages):
               and w_off == ("Keep the screen on", "false", "The screen dims as usual.", "off")
               and not w_sent and w_cant == ("This browser can't keep the screen on.", "false", None),
               f"{w_before} {w_on} {w_axe} {w_wide} {w_kept} {w_off} {w_sent} {w_cant}")
+        # CL100: Full screen asks the browser for full screen and comes back; it's not shown where the browser can't
+        fctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
+        fp = fctx.new_page()
+        fp.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        fp.goto(base + f"/read?book={slug}&p=2", wait_until="networkidle")
+        fp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 2 of')", timeout=75000)
+        f_shown = fp.is_visible("#full") and fp.inner_text("#full") == "Full screen"
+        fp.focus("#full"); fp.keyboard.press("Enter")
+        fp.wait_for_function("!!document.fullscreenElement", timeout=10000)
+        fp.wait_for_function("document.querySelector('#full').textContent === 'Leave full screen'")
+        fp.add_script_tag(content=axe)
+        f_axe = fp.evaluate("""async () => (await axe.run('main', {runOnly: ['wcag2a', 'wcag2aa']})).violations.map(v => v.id)""")
+        f_wide = fp.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        f_focus = fp.evaluate("document.activeElement.id")
+        fp.click("#full")
+        fp.wait_for_function("!document.fullscreenElement && document.querySelector('#full').textContent === 'Full screen'", timeout=10000)
+        f_back = fp.inner_text("#full")
+        f_kept = fp.evaluate("Object.keys(localStorage).filter(k => /full/i.test(k))")
+        fctx.close()
+        gctx = browser.new_context(viewport={"width": 375, "height": 812}, bypass_csp=True)
+        gctx.add_init_script("Object.defineProperty(Document.prototype, 'fullscreenEnabled', {get: () => false, configurable: true})")
+        gp = gctx.new_page()
+        gp.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        gp.goto(base + f"/read?book={slug}&p=2", wait_until="networkidle")
+        gp.wait_for_function("document.querySelector('#where').textContent.startsWith('Page 2 of')", timeout=75000)
+        f_none = gp.is_hidden("#full")
+        bm_visitor = gp.is_hidden("#bm")  # a hidden button stays hidden: a visitor (not signed in) has no Bookmark
+        gctx.close()
+        check("a visitor who isn't signed in sees no Bookmark button on the reading page", bm_visitor)
+        check("Full screen takes the page full screen and back (keyboard, axe clean at 375px, not kept); not shown where the browser can't",
+              f_shown and not f_axe and f_wide <= 0 and f_focus == "full" and f_back == "Full screen" and not f_kept and f_none,
+              f"{f_shown} {f_axe} {f_wide} {f_focus} {f_back!r} {f_kept} {f_none}")
         look("/login", "sign-in page", "#f")
         look("/privacy", "privacy page", "main h1")
         if WELCOME:
