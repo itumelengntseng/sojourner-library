@@ -342,9 +342,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA135 (done run 53) QA pass across both houses after CL100 and L61.
 
 ### Proposals, run 68 (26 Dec; each adds something a reader or Itu can use)
-- [ ] CL101 A reading ruler on the reading page: switched on beside Lines, a faint band of the book's own colour sits behind the line the reader taps or clicks (and moves with ↑/↓ on a keyboard), so a reader who loses their line (or a dyslexic reader) keeps their place; off by default, the choice kept in this browser. Not on a marked word, a link or a button, and not while quoting. Acceptance: every visitor; nothing sent to the room; the band keeps the text's contrast (AA) on paper, day and night; keyboard reachable; axe clean at 375px; tests.
-- [ ] L62 The Library's reading room gets the same reading ruler in its settings (kept with the reader settings in this browser; works in Scroll and Paged). Acceptance: every reader; nothing stored on the server; contrast AA on dark, sepia and light; unit tests; QA step.
-- [ ] QA136 QA pass across both houses after CL101 and L62.
+- [x] CL101 (done run 53) A reading ruler on the reading page: switched on beside Lines, a faint band of the book's own colour sits behind the line the reader taps or clicks (and moves with ↑/↓ on a keyboard), so a reader who loses their line (or a dyslexic reader) keeps their place; off by default, the choice kept in this browser. Not on a marked word, a link or a button, and not while quoting. Acceptance: every visitor; nothing sent to the room; the band keeps the text's contrast (AA) on paper, day and night; keyboard reachable; axe clean at 375px; tests.
+- [x] L62 (done run 53) The Library's reading room gets the same reading ruler in its settings (kept with the reader settings in this browser; works in Scroll and Paged). Acceptance: every reader; nothing stored on the server; contrast AA on dark, sepia and light; unit tests; QA step.
+- [x] QA136 (done run 53) QA pass across both houses after CL101 and L62.
+
+### Proposals, run 69 (26 Dec; each adds something a reader or Itu can use, or fixes a real cost)
+- [ ] L63 On a phone, the reading room's settings (page colour, Scroll/Paged, Keep screen on, Full screen, Reading ruler, Lines, text size) fold into one "Reading settings" panel that opens from a single button, so the tools take one row instead of four and the text starts higher; Contents, Bookmark here, Note and Keys stay out. On a wide screen nothing changes. Acceptance: every reader; keyboard reachable, Esc closes and returns focus; axe clean at 375px; unit tests; QA step measuring the header's height.
+- [ ] CL102 A signed-in reader's reading settings (paper colour, text size, line spacing, ruler) follow them to their other devices: the room keeps them with the reader's place, and a new device starts from them; a visitor's stay in the browser as now. Acceptance: kept only for signed-in readers; in "Download my data"; the privacy page's list names them (flag NEEDS ITU 6 for Itu's read); tests.
+- [ ] QA137 QA pass across both houses after L63 and CL102.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
