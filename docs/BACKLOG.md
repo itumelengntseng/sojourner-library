@@ -362,9 +362,14 @@ Chainline is the shopfront and the Library is the back of house (see README.md).
 - [x] QA139 (done run 54) QA pass across both houses after CL104 and L65.
 
 ### Proposals, run 72 (26 Dec; each adds something a reader or Itu can use)
-- [ ] CL105 Your room's "Your reading settings" can be changed there (paper, text size, lines, width, ruler as plain choices with Save), so a signed-in reader sets up how books open on every device before opening one, e.g. for a new phone or for someone they're helping. Acceptance: signed-in only; values allow-listed as /api/settings; keyboard reachable; axe clean at 375px; Download my data shows the saved values; tests.
-- [ ] L66 The Library's reading settings follow a signed-in card holder to their other devices (library mode): a `reading_settings` jsonb on `readers` (migration 0017, written and checked on PGlite, applied by Itu → NEEDS ITU 1), read on opening the reading room and kept on change (debounced); preview mode stays in the browser as now; Reset clears them there too. Acceptance: RLS — a reader reads and writes only their own; values validated by `parseSettings` on read; unit tests; security test for 0017; QA step in preview mode unchanged.
-- [ ] QA140 QA pass across both houses after CL105 and L66.
+- [x] CL105 (done run 54) Your room's "Your reading settings" can be changed there (paper, text size, lines, width, ruler as plain choices with Save), so a signed-in reader sets up how books open on every device before opening one, e.g. for a new phone or for someone they're helping. Acceptance: signed-in only; values allow-listed as /api/settings; keyboard reachable; axe clean at 375px; Download my data shows the saved values; tests.
+- [x] L66 (done run 54; migration 0017 → NEEDS ITU 1) The Library's reading settings follow a signed-in card holder to their other devices (library mode): a `reading_settings` jsonb on `readers` (migration 0017, written and checked on PGlite, applied by Itu → NEEDS ITU 1), read on opening the reading room and kept on change (debounced); preview mode stays in the browser as now; Reset clears them there too. Acceptance: RLS — a reader reads and writes only their own; values validated by `parseSettings` on read; unit tests; security test for 0017; QA step in preview mode unchanged.
+- [x] QA140 (done run 54) QA pass across both houses after CL105 and L66.
+
+### Proposals, run 73 (26 Dec; away from reading settings, which runs 53–54 have covered; each adds something a reader or Itu can use)
+- [ ] CL106 Your room's Finished list says how each book was read: "Read over 9 days · 24 pages · about 2 h" (first and last day the reader read in it, from room.log, and minutes from the words on the pages they read), so a reader sees their own reading of a book at a glance. Acceptance: signed-in only, the reader's own; nothing new kept (computed from the log); in Download my data; axe clean at 375px; tests.
+- [ ] L67 The Library's ledger gets the same line per finished book ("Read over 9 days · about 2 h", from the reader's own sessions), on the ledger and the work page's "You finished this" stamp. Acceptance: reader's own sessions only (preview and library mode); unit tests; QA step.
+- [ ] QA141 QA pass across both houses after CL106 and L67.
 
 ### Parked (placeholder-only polish; don't start)
 - C243, C244.
